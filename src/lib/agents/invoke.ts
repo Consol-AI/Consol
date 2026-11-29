@@ -4,6 +4,7 @@ import type {
   AgentInvokeResult,
   AgentToolName,
 } from "@/lib/agents/types";
+import { knowledgeContextFor } from "@/lib/knowledge";
 import { getTextModel, MOCK_MODEL_HINT } from "@/lib/models";
 import { getTeammateBySlug } from "@/lib/teammates/registry";
 import { runTeammateTurn } from "@/lib/teammates/runtime";
@@ -44,6 +45,14 @@ function mockAgentReply(input: AgentInvokeInput, tools: AgentToolName[]): string
 export async function invokeAgent(
   input: AgentInvokeInput,
 ): Promise<AgentInvokeResult> {
+  const knowledge = await knowledgeContextFor(input.organizationId, [
+    input.workItemTitle,
+    ...Object.values(input.workItemInputs ?? {}),
+    input.userHint,
+    input.workItemBody,
+  ]);
+  const knowledgeIds = knowledge.documents.map((doc) => doc.id);
+
   const teammate = await getTeammateBySlug(input.agentKey);
   if (teammate) {
     const rolePrompt = input.rolePrompt?.trim();
@@ -54,6 +63,7 @@ export async function invokeAgent(
       formatInputsForPrompt(input.workItemInputs),
       `Brief:\n${input.workItemBody || "(none)"}`,
       input.userHint ? `Hint: ${input.userHint}` : "",
+      knowledge.text,
       input.allowedTools?.length
         ? `Allowed tools: ${input.allowedTools.join(", ")}`
         : teammate.tools.length
@@ -80,6 +90,7 @@ export async function invokeAgent(
       content: turn.reply,
       toolsUsed,
       mock: turn.source === "mock",
+      knowledgeIds,
     };
   }
 
@@ -100,6 +111,7 @@ export async function invokeAgent(
     formatInputsForPrompt(input.workItemInputs),
     `Brief:\n${input.workItemBody || "(none)"}`,
     input.userHint ? `Hint: ${input.userHint}` : "",
+    knowledge.text,
     `Allowed tools: ${allowedTools.join(", ") || "none"}`,
     "Produce a concrete stage deliverable teammates can review.",
   ]
@@ -114,6 +126,7 @@ export async function invokeAgent(
       content: mockAgentReply(input, toolsUsed),
       toolsUsed,
       mock: true,
+      knowledgeIds,
     };
   }
 
@@ -130,5 +143,6 @@ export async function invokeAgent(
     content,
     toolsUsed,
     mock: false,
+    knowledgeIds,
   };
 }

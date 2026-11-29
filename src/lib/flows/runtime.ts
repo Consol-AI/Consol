@@ -98,8 +98,10 @@ export async function runAgentStage(input: {
   const agentKey = asString(config.agentKey, "forge");
   const rolePrompt = asString(config.rolePrompt);
   const allowedTools = asToolList(config.allowedTools);
+  const flowProcess = await getProcess(input.item.process_id);
 
   const result = await invokeAgent({
+    organizationId: flowProcess?.organization_id,
     agentKey,
     rolePrompt: rolePrompt || undefined,
     allowedTools: allowedTools.length ? allowedTools : undefined,
@@ -145,6 +147,9 @@ export async function runAgentStage(input: {
     outcome: "done",
     summary: `${result.agentName} produced a ${input.stage.name} draft.`,
     createdBy: input.actorSub,
+    metadata: result.knowledgeIds?.length
+      ? { knowledgeIds: result.knowledgeIds }
+      : undefined,
   });
 
   return {

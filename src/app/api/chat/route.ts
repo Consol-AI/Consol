@@ -1,6 +1,7 @@
 import { formatWorkspaceBriefForPrompt, mockAssistantReply } from "@/lib/ai";
 import { getRequestViewer } from "@/lib/auth";
 import { getFlow, listFlows } from "@/lib/flows";
+import { knowledgeContextFor } from "@/lib/knowledge";
 import { getTextModel } from "@/lib/models";
 import {
   addMessage,
@@ -157,7 +158,12 @@ export async function POST(request: Request) {
     return Response.json({ reply, mock: true });
   }
 
-  const system = workspaceBriefText
+  const knowledge = await knowledgeContextFor(organizationId, [
+    message,
+    contextLabel,
+  ]);
+
+  const baseSystem = workspaceBriefText
     ? [
         "You are Forge, the AI coordinator on the Consol product-factory home screen.",
         "Help the user coordinate tasks and decisions across flows, work items, and teammates.",
@@ -177,6 +183,9 @@ export async function POST(request: Request) {
       ]
         .filter(Boolean)
         .join(" ");
+  const system = knowledge.text
+    ? `${baseSystem}\n\n${knowledge.text}`
+    : baseSystem;
 
   const textModel = model;
   const encoder = new TextEncoder();
