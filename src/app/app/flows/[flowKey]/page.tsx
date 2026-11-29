@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, Pencil } from "lucide-react";
+import { createCustomFlowAction } from "@/app/flow-actions";
 import { FlowPreview } from "@/components/flow-preview";
 import { Button } from "@/components/ui/button";
 import { getViewer } from "@/lib/auth";
@@ -45,12 +46,25 @@ export default async function FlowDetailPage({
             </p>
           </div>
         </div>
-        <Link href={`/app/work/new?flow=${flow.key}`}>
-          <Button className="h-9 gap-1.5 bg-[var(--console-ink)] text-[13px] text-white hover:bg-[var(--console-accent)]">
-            Start in Work
-            <ArrowRight className="size-3.5" />
-          </Button>
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <form action={createCustomFlowAction}>
+            <input type="hidden" name="templateKey" value={flow.key} />
+            <Button
+              type="submit"
+              variant="outline"
+              className="h-9 gap-1.5 border-[var(--console-line)] text-[13px]"
+            >
+              <Pencil className="size-3.5" />
+              Customize
+            </Button>
+          </form>
+          <Link href={`/app/work/new?flow=${flow.key}`}>
+            <Button className="h-9 gap-1.5 bg-[var(--console-ink)] text-[13px] text-white hover:bg-[var(--console-accent)]">
+              Start in Work
+              <ArrowRight className="size-3.5" />
+            </Button>
+          </Link>
+        </div>
       </div>
 
       <section className="animate-rise-delay overflow-hidden rounded-xl bg-[var(--console-surface)] shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]">
