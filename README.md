@@ -12,6 +12,7 @@ Consol is a **product factory** for cross-functional teams: one shared workspace
 6. Advance **work items** through the flow (run agents, open PRs, approve human gates, run scripts).
 7. Chat with **Forge AI** on Home, a process, or a specific item.
 8. **Create teammate agents** (preset or blank) — each one is a Consol specialist and a deployable Agent SDK project under `agents/<slug>/`.
+9. Keep a **Knowledge** base of markdown notes (write them in the app or import `.md` files; frontmatter `title` / `tags` are understood). Agent stages, teammates, and Forge chat search the workspace's notes and pull the relevant ones into their prompt; tag a note `pinned` to include it every time. Notes are one source behind the `KnowledgeSource` interface in `src/lib/knowledge/types.ts` — register another source (Notion, Drive, GitHub…) in `knowledgeBaseForOrg` and it is searched alongside notes.
 
 ## Run locally
 

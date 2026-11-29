@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
+  BookOpen,
   Briefcase,
   Cable,
   GitBranch,
@@ -22,6 +23,7 @@ const NAV: {
   { href: "/app", label: "Home", icon: Home, exact: true },
   { href: "/app/work", label: "Work", icon: Briefcase },
   { href: "/app/flows", label: "Flows", icon: GitBranch },
+  { href: "/app/knowledge", label: "Knowledge", icon: BookOpen },
   { href: "/app/connectors", label: "Connectors", icon: Cable },
   { href: "/app/teammates", label: "Teammates", icon: Users },
 ];

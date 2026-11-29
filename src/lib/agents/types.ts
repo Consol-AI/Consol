@@ -23,6 +23,8 @@ export type AgentInvokeInput = {
   workItemInputs?: Record<string, string>;
   stageName: string;
   userHint?: string;
+  /** Workspace whose knowledge base notes are added to the prompt. */
+  organizationId?: string;
   /** Model ref "<provider>:<model>"; default CONSOL_MODEL / first configured key. */
   model?: string;
   /** Aborts the model call / agent turn (flow stopped). */
@@ -35,4 +37,6 @@ export type AgentInvokeResult = {
   content: string;
   toolsUsed: AgentToolName[];
   mock: boolean;
+  /** Knowledge base document ids included in the prompt. */
+  knowledgeIds?: string[];
 };
