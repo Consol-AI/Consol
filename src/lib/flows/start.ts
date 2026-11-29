@@ -40,6 +40,7 @@ export async function startFlowWorkItem(input: {
     organizationId: input.organizationId,
     templateKey: flow.key,
     createdBy: input.actorSub,
+    flow,
   });
   const stages = await listStages(process.id);
   const entry = stages.find((s) => s.stage_key === flow.entry) ?? stages[0];

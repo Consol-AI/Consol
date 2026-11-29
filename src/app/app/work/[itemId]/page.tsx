@@ -10,7 +10,7 @@ import {
   listStageTransitions,
   listStages,
 } from "@/lib/factory";
-import { getFlow } from "@/lib/flows";
+import { resolveFlowForOrg } from "@/lib/flows/custom";
 import { listWorkItemExternalLinks } from "@/lib/integrations";
 import { listAgentRunsForWorkItem } from "@/lib/integrations/agent-runs";
 import { workActivity, workItemJobState } from "@/lib/jobs/queue";
@@ -57,7 +57,10 @@ export default async function WorkItemPage({
   const flowBacked =
     transitions.length > 0 &&
     stages.some((s) => s.stage_type && s.stage_type !== "legacy");
-  const flow = getFlow(process.template_key);
+  const flow = await resolveFlowForOrg(
+    process.template_key,
+    process.organization_id,
+  );
 
   return (
     <div className="mx-auto w-full max-w-[1200px] space-y-5 px-5 py-6 md:px-8 md:py-8">

@@ -6,7 +6,7 @@ Consol is a **product factory** for cross-functional teams: one shared workspace
 
 1. Open the factory and land on **Home** — a Forge chat for coordinating tasks and decisions across the workspace. Ask it to do something ("implement X") and it proposes a flow you can confirm and start right from the chat.
 2. Open **Work** to see running jobs (where you are needed) and **start a flow** with required input context.
-3. Browse **Flows** to preview process templates (stages, owners, inputs, transitions) before starting or attaching them.
+3. Browse **Flows** to preview process templates (stages, owners, inputs, transitions) before starting or attaching them — or build your own: **New flow** (or **Customize** on a template) opens a canvas editor where you drag in nodes, connect outcomes, and edit settings, or describe the flow and let the model draft it. Every save is a version; **Save & activate** makes it startable from Work. Node types live in one registry (`src/lib/flows/graph/registry.ts`) — add an entry there to get a new palette item, config form, validation, and AI drafting support.
 4. Start process flow templates (PM, software delivery, design, data analysis) — typed stages (`agent` / `human` / `script`) with transitions.
 5. Open **Connectors** to see how GitHub and Cursor are wired up.
 6. Advance **work items** through the flow (run agents, open PRs, approve human gates, run scripts).

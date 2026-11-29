@@ -1,0 +1,1014 @@
+"use client";
+
+import "@xyflow/react/style.css";
+
+import { useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import Link from "next/link";
+import {
+  Background,
+  Controls,
+  MarkerType,
+  MiniMap,
+  ReactFlow,
+  ReactFlowProvider,
+  useReactFlow,
+  type Connection,
+  type FinalConnectionState,
+} from "@xyflow/react";
+import {
+  AlertTriangle,
+  ArrowLeft,
+  Check,
+  History,
+  LayoutGrid,
+  Loader2,
+  Maximize,
+  Redo2,
+  Sparkles,
+  Undo2,
+  X,
+} from "lucide-react";
+import {
+  draftCustomFlowAction,
+  restoreCustomFlowVersionAction,
+  saveCustomFlowAction,
+} from "@/app/flow-actions";
+import { NodeConfigForm } from "@/components/flow-editor/config-form";
+import {
+  FlowCanvasContext,
+  FlowNode,
+  NodeIconGlyph,
+  type NodeHighlight,
+} from "@/components/flow-editor/flow-node";
+import {
+  EDITOR_NODE_TYPE,
+  elementsToGraph,
+  graphToElements,
+  type EditorEdge,
+  type EditorNode,
+} from "@/components/flow-editor/rf-mapping";
+import { Button } from "@/components/ui/button";
+import type {
+  CustomFlowSource,
+  CustomFlowStatus,
+  CustomFlowVersionSummary,
+} from "@/lib/flows/custom";
+import { diffGraphs, isEmptyDiff, type GraphDiff } from "@/lib/flows/graph/diff";
+import { applyLayout } from "@/lib/flows/graph/layout";
+import { nodeDisplayName, nodeRegistry } from "@/lib/flows/graph/registry";
+import {
+  FLOW_GRAPH_SCHEMA_VERSION,
+  type FlowGraph,
+  type GraphNode,
+  type ValidationIssue,
+} from "@/lib/flows/graph/types";
+import {
+  checkConnection,
+  hasErrors,
+  hasUnsupportedNodes,
+  validateGraph,
+} from "@/lib/flows/graph/validate";
+import { formatRelativeTime } from "@/lib/issues/stage-meta";
+import { cn } from "@/lib/utils";
+
+const NODE_TYPES = { [EDITOR_NODE_TYPE]: FlowNode };
+const DRAG_MIME = "application/x-consol-node";
+const HISTORY_LIMIT = 50;
+
+type Notice = { kind: "error" | "info" | "success"; text: string } | null;
+
+type Proposal = {
+  graph: FlowGraph;
+  diff: GraphDiff | null;
+  prompt: string;
+  nodes: EditorNode[];
+  edges: EditorEdge[];
+};
+
+export type FlowEditorProps = {
+  flowId: string;
+  initialName: string;
+  initialDescription: string;
+  initialGraph: FlowGraph;
+  initialStatus: CustomFlowStatus;
+  initialSource: CustomFlowSource;
+  versions: CustomFlowVersionSummary[];
+  hasModel: boolean;
+};
+
+function saveKey(graph: FlowGraph, name: string, description: string): string {
+  return JSON.stringify({ graph, name, description });
+}
+
+function uniqueId(base: string, taken: Set<string>): string {
+  let n = 1;
+  while (taken.has(`${base}-${n}`)) n += 1;
+  return `${base}-${n}`;
+}
+
+function randomSuffix(): string {
+  return Math.random().toString(36).slice(2, 7);
+}
+
+function isTypingTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return (
+    target.isContentEditable ||
+    ["INPUT", "TEXTAREA", "SELECT"].includes(target.tagName)
+  );
+}
+
+function sourceLabel(source: CustomFlowSource): string {
+  switch (source) {
+    case "ai":
+      return "AI";
+    case "ai+edited":
+      return "AI + edits";
+    case "restore":
+      return "Restored";
+    case "template":
+      return "Template";
+    default:
+      return "Manual";
+  }
+}
+
+export function FlowEditor(props: FlowEditorProps) {
+  return (
+    <ReactFlowProvider>
+      <FlowEditorInner {...props} />
+    </ReactFlowProvider>
+  );
+}
+
+function FlowEditorInner({
+  flowId,
+  initialName,
+  initialDescription,
+  initialGraph,
+  initialStatus,
+  initialSource,
+  versions,
+  hasModel,
+}: FlowEditorProps) {
+  const { fitView, screenToFlowPosition } = useReactFlow<EditorNode, EditorEdge>();
+  const canvasRef = useRef<HTMLDivElement>(null);
+  const editKeyRef = useRef<string | null>(null);
+  const clipboardRef = useRef<FlowGraph | null>(null);
+
+  const initial = useMemo(() => graphToElements(initialGraph), [initialGraph]);
+  const [nodes, setNodes] = useState<EditorNode[]>(initial.nodes);
+  const [edges, setEdges] = useState<EditorEdge[]>(initial.edges);
+  const [name, setName] = useState(initialName);
+  const [description, setDescription] = useState(initialDescription);
+  const [status, setStatus] = useState<CustomFlowStatus>(initialStatus);
+  const [source, setSource] = useState<CustomFlowSource>(initialSource);
+  const [lastPrompt, setLastPrompt] = useState<string | null>(null);
+  const [past, setPast] = useState<FlowGraph[]>([]);
+  const [future, setFuture] = useState<FlowGraph[]>([]);
+  const [savedKey, setSavedKey] = useState(() =>
+    saveKey(initialGraph, initialName, initialDescription),
+  );
+  const [notice, setNotice] = useState<Notice>(null);
+  const [saving, setSaving] = useState<CustomFlowStatus | null>(null);
+  const [drafting, setDrafting] = useState(false);
+  const [prompt, setPrompt] = useState("");
+  const [replaceAll, setReplaceAll] = useState(false);
+  const [proposal, setProposal] = useState<Proposal | null>(null);
+  const [showVersions, setShowVersions] = useState(false);
+  const [restoring, setRestoring] = useState<string | null>(null);
+
+  const graph = useMemo(() => elementsToGraph(nodes, edges), [nodes, edges]);
+  const viewGraph = proposal ? elementsToGraph(proposal.nodes, proposal.edges) : graph;
+  const issues = useMemo(() => validateGraph(viewGraph, nodeRegistry), [viewGraph]);
+  const unsupported = hasUnsupportedNodes(graph, nodeRegistry);
+  const readOnly = proposal !== null || unsupported;
+  const dirty = saveKey(graph, name, description) !== savedKey;
+
+  const issuesByNode = useMemo(() => {
+    const map = new Map<string, ValidationIssue[]>();
+    for (const issue of issues) {
+      if (!issue.nodeId) continue;
+      map.set(issue.nodeId, [...(map.get(issue.nodeId) ?? []), issue]);
+    }
+    return map;
+  }, [issues]);
+
+  const highlights = useMemo(() => {
+    const map = new Map<string, NodeHighlight>();
+    if (proposal?.diff) {
+      for (const id of proposal.diff.addedNodes) map.set(id, "added");
+      for (const id of proposal.diff.changedNodes) map.set(id, "changed");
+    }
+    return map;
+  }, [proposal]);
+
+  const canvasContext = useMemo(
+    () => ({ issuesByNode, highlights }),
+    [issuesByNode, highlights],
+  );
+
+  const shownNodes = proposal ? proposal.nodes : nodes;
+  const shownEdges = useMemo(() => {
+    const list = proposal ? proposal.edges : edges;
+    const sourceNodes = new Map(
+      (proposal ? proposal.nodes : nodes).map((n) => [n.id, n]),
+    );
+    const badEdges = new Set(issues.flatMap((i) => (i.edgeId ? [i.edgeId] : [])));
+    const added = new Set(proposal?.diff?.addedEdges ?? []);
+    return list.map((edge): EditorEdge => {
+      const spec = nodeRegistry.get(sourceNodes.get(edge.source)?.data.nodeType ?? "");
+      const port = spec?.outputs.find((p) => p.id === edge.sourceHandle);
+      const loop = port?.outcome === "reject" || port?.outcome === "failure";
+      const stroke = badEdges.has(edge.id)
+        ? "#f87171"
+        : added.has(edge.id)
+          ? "#10b981"
+          : loop
+            ? "#f59e0b"
+            : undefined;
+      return {
+        ...edge,
+        label: port && port.outcome !== "default" ? port.label : undefined,
+        labelStyle: { fontSize: 10, fill: "#52525b" },
+        style: stroke ? { stroke, strokeWidth: 2 } : undefined,
+        markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
+      };
+    });
+  }, [proposal, edges, nodes, issues]);
+
+  const selectedNodes = nodes.filter((node) => node.selected);
+  const selected = selectedNodes.length === 1 ? selectedNodes[0]! : null;
+  const selectedSpec = selected ? nodeRegistry.get(selected.data.nodeType) : undefined;
+
+  const errorCount = issues.filter((i) => i.severity === "error").length;
+  const warningCount = issues.length - errorCount;
+
+  const categories = useMemo(() => {
+    const groups = new Map<string, ReturnType<typeof nodeRegistry.list>>();
+    for (const spec of nodeRegistry.list()) {
+      groups.set(spec.category, [...(groups.get(spec.category) ?? []), spec]);
+    }
+    return [...groups.entries()];
+  }, []);
+
+  // ---- history -------------------------------------------------------------
+
+  function pushHistory() {
+    setPast((prev) => [...prev.slice(-(HISTORY_LIMIT - 1)), graph]);
+    setFuture([]);
+    setSource((prev) => (prev === "ai" ? "ai+edited" : prev));
+    editKeyRef.current = null;
+  }
+
+  function loadGraph(next: FlowGraph) {
+    const elements = graphToElements(next);
+    setNodes(elements.nodes);
+    setEdges(elements.edges);
+  }
+
+  function undo() {
+    const previous = past.at(-1);
+    if (!previous || readOnly) return;
+    setPast((prev) => prev.slice(0, -1));
+    setFuture((prev) => [graph, ...prev]);
+    editKeyRef.current = null;
+    loadGraph(previous);
+  }
+
+  function redo() {
+    const next = future[0];
+    if (!next || readOnly) return;
+    setFuture((prev) => prev.slice(1));
+    setPast((prev) => [...prev, graph]);
+    editKeyRef.current = null;
+    loadGraph(next);
+  }
+
+  // ---- canvas edits ----------------------------------------------------------
+
+  function addNode(type: string, position?: { x: number; y: number }) {
+    if (readOnly) return;
+    const spec = nodeRegistry.get(type);
+    if (!spec) return;
+    let at = position;
+    if (!at) {
+      const rect = canvasRef.current?.getBoundingClientRect();
+      at = rect
+        ? screenToFlowPosition({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 })
+        : { x: 0, y: 0 };
+      at = { x: at.x - 105 + (nodes.length % 5) * 16, y: at.y - 40 + (nodes.length % 5) * 16 };
+    }
+    const id = uniqueId(type.split(".").pop() ?? "node", new Set(nodes.map((n) => n.id)));
+    pushHistory();
+    setNodes((prev) => [
+      ...prev.map((n) => (n.selected ? { ...n, selected: false } : n)),
+      {
+        id,
+        type: EDITOR_NODE_TYPE,
+        position: at,
+        selected: true,
+        data: { nodeType: spec.type, typeVersion: spec.version, config: { ...spec.defaults } },
+      },
+    ]);
+  }
+
+  function updateConfig(nodeId: string, key: string, value: unknown) {
+    if (readOnly) return;
+    const editKey = `${nodeId}:${key}`;
+    if (editKeyRef.current !== editKey) {
+      pushHistory();
+      editKeyRef.current = editKey;
+    }
+    setNodes((prev) =>
+      prev.map((node) =>
+        node.id === nodeId
+          ? { ...node, data: { ...node.data, config: { ...node.data.config, [key]: value } } }
+          : node,
+      ),
+    );
+  }
+
+  function connectionFor(conn: Connection) {
+    return {
+      source: conn.source,
+      sourcePort: conn.sourceHandle ?? "",
+      target: conn.target,
+      targetPort: conn.targetHandle ?? "",
+    };
+  }
+
+  function onConnect(conn: Connection) {
+    if (readOnly) return;
+    const edge = connectionFor(conn);
+    const check = checkConnection(graph, edge, nodeRegistry);
+    if (!check.ok) {
+      setNotice({ kind: "error", text: check.reason });
+      return;
+    }
+    pushHistory();
+    setNotice(null);
+    setEdges((prev) => [
+      ...prev,
+      {
+        id: `e-${edge.source}-${edge.sourcePort}-${randomSuffix()}`,
+        source: edge.source,
+        target: edge.target,
+        sourceHandle: edge.sourcePort,
+        targetHandle: edge.targetPort,
+      },
+    ]);
+  }
+
+  /** Explain why a dropped connection was refused. */
+  function onConnectEnd(_event: MouseEvent | TouchEvent, state: FinalConnectionState) {
+    if (readOnly || !state.fromHandle || !state.toHandle || state.isValid !== false) return;
+    if (state.fromHandle.type === state.toHandle.type) {
+      setNotice({ kind: "error", text: "Connect an output (right side) to an input (left side)." });
+      return;
+    }
+    const [from, to] =
+      state.fromHandle.type === "source"
+        ? [state.fromHandle, state.toHandle]
+        : [state.toHandle, state.fromHandle];
+    const check = checkConnection(
+      graph,
+      { source: from.nodeId, sourcePort: from.id ?? "", target: to.nodeId, targetPort: to.id ?? "" },
+      nodeRegistry,
+    );
+    if (!check.ok) setNotice({ kind: "error", text: check.reason });
+  }
+
+  function copySelection() {
+    const ids = new Set(selectedNodes.map((n) => n.id));
+    if (!ids.size) return;
+    clipboardRef.current = {
+      schemaVersion: FLOW_GRAPH_SCHEMA_VERSION,
+      nodes: graph.nodes.filter((n) => ids.has(n.id)),
+      edges: graph.edges.filter((e) => ids.has(e.source) && ids.has(e.target)),
+    };
+  }
+
+  function paste() {
+    const clip = clipboardRef.current;
+    if (!clip || readOnly) return;
+    const taken = new Set(nodes.map((n) => n.id));
+    const idMap = new Map<string, string>();
+    const pasted: GraphNode[] = clip.nodes.map((node) => {
+      const id = uniqueId(node.type.split(".").pop() ?? "node", taken);
+      taken.add(id);
+      idMap.set(node.id, id);
+      return { ...node, id, position: { x: node.position.x + 40, y: node.position.y + 40 } };
+    });
+    const pastedElements = graphToElements({
+      schemaVersion: FLOW_GRAPH_SCHEMA_VERSION,
+      nodes: pasted,
+      edges: clip.edges.map((edge) => ({
+        ...edge,
+        id: `e-${idMap.get(edge.source)}-${edge.sourcePort}-${randomSuffix()}`,
+        source: idMap.get(edge.source)!,
+        target: idMap.get(edge.target)!,
+      })),
+    });
+    pushHistory();
+    setNodes((prev) => [
+      ...prev.map((n) => (n.selected ? { ...n, selected: false } : n)),
+      ...pastedElements.nodes.map((n) => ({ ...n, selected: true })),
+    ]);
+    setEdges((prev) => [...prev, ...pastedElements.edges]);
+    clipboardRef.current = {
+      ...clip,
+      nodes: clip.nodes.map((n) => ({ ...n, position: { x: n.position.x + 40, y: n.position.y + 40 } })),
+    };
+  }
+
+  function autoArrange() {
+    if (readOnly) return;
+    pushHistory();
+    const trigger = graph.nodes.find((n) => nodeRegistry.get(n.type)?.role === "trigger");
+    loadGraph(applyLayout(graph, trigger?.id));
+    setTimeout(() => void fitView({ padding: 0.2, duration: 250 }), 50);
+  }
+
+  function focusNode(nodeId: string) {
+    setNodes((prev) => prev.map((n) => ({ ...n, selected: n.id === nodeId })));
+    void fitView({ nodes: [{ id: nodeId }], padding: 0.6, duration: 250, maxZoom: 1.2 });
+  }
+
+  function onDrop(event: DragEvent<HTMLDivElement>) {
+    const type = event.dataTransfer.getData(DRAG_MIME);
+    if (!type) return;
+    event.preventDefault();
+    const at = screenToFlowPosition({ x: event.clientX, y: event.clientY });
+    addNode(type, { x: at.x - 105, y: at.y - 30 });
+  }
+
+  // ---- server round-trips ---------------------------------------------------
+
+  async function save(nextStatus: CustomFlowStatus) {
+    if (proposal || saving) return;
+    if (nextStatus === "active" && hasErrors(issues)) {
+      setNotice({
+        kind: "error",
+        text: "Fix the highlighted errors before activating, or save as a draft.",
+      });
+      return;
+    }
+    setSaving(nextStatus);
+    try {
+      const result = await saveCustomFlowAction({
+        flowId,
+        name,
+        description,
+        graph,
+        status: nextStatus,
+        source,
+        prompt: lastPrompt,
+      });
+      if (!result.ok) {
+        setNotice({ kind: "error", text: result.error });
+        return;
+      }
+      setSavedKey(saveKey(graph, name, description));
+      setStatus(result.status);
+      setSource("manual");
+      setLastPrompt(null);
+      setNotice({
+        kind: "success",
+        text:
+          result.status === "active"
+            ? `Saved v${result.versionNumber} — active and ready to start from Work.`
+            : `Saved v${result.versionNumber} as a draft.`,
+      });
+    } catch {
+      setNotice({ kind: "error", text: "Couldn't save. Check your connection and try again." });
+    } finally {
+      setSaving(null);
+    }
+  }
+
+  async function restore(version: CustomFlowVersionSummary) {
+    if (dirty && !window.confirm("Discard unsaved changes and restore this version?")) return;
+    setRestoring(version.id);
+    try {
+      const result = await restoreCustomFlowVersionAction({ flowId, versionId: version.id });
+      if (!result.ok) {
+        setNotice({ kind: "error", text: result.error });
+        return;
+      }
+      pushHistory();
+      loadGraph(result.graph);
+      setStatus(result.status);
+      setSource("manual");
+      setSavedKey(saveKey(result.graph, name, description));
+      setNotice({
+        kind: "success",
+        text: `Restored v${version.versionNumber} as v${result.versionNumber}.`,
+      });
+      setTimeout(() => void fitView({ padding: 0.2, duration: 250 }), 50);
+    } finally {
+      setRestoring(null);
+    }
+  }
+
+  async function draft() {
+    const text = prompt.trim();
+    if (!text || drafting || proposal) return;
+    setDrafting(true);
+    setNotice(null);
+    try {
+      const empty: FlowGraph = { schemaVersion: FLOW_GRAPH_SCHEMA_VERSION, nodes: [], edges: [] };
+      const result = await draftCustomFlowAction({
+        flowId,
+        prompt: text,
+        graph: replaceAll ? empty : graph,
+      });
+      if (!result.ok) {
+        setNotice({ kind: "error", text: `${result.error} Your flow is unchanged.` });
+        return;
+      }
+      const diff = replaceAll ? null : diffGraphs(graph, result.graph);
+      if (diff && isEmptyDiff(diff)) {
+        setNotice({ kind: "info", text: "The draft didn't change anything." });
+        return;
+      }
+      const elements = graphToElements(result.graph);
+      setProposal({ graph: result.graph, diff, prompt: text, ...elements });
+      setTimeout(() => void fitView({ padding: 0.2, duration: 250 }), 50);
+    } catch {
+      setNotice({ kind: "error", text: "Drafting failed. Your flow is unchanged." });
+    } finally {
+      setDrafting(false);
+    }
+  }
+
+  function acceptProposal() {
+    if (!proposal) return;
+    pushHistory();
+    loadGraph(elementsToGraph(proposal.nodes, proposal.edges));
+    setSource("ai");
+    setLastPrompt(proposal.prompt);
+    setProposal(null);
+    setPrompt("");
+    setReplaceAll(false);
+    const missing = validateGraph(proposal.graph, nodeRegistry).filter(
+      (i) => i.code === "missing_value",
+    ).length;
+    setNotice({
+      kind: "info",
+      text: missing
+        ? `Draft applied. ${missing} value${missing === 1 ? "" : "s"} need${missing === 1 ? "s" : ""} your input — look for “Needs input”. Undo to revert.`
+        : "Draft applied. Review it, then save. Undo to revert.",
+    });
+  }
+
+  function rejectProposal() {
+    setProposal(null);
+    setNotice({ kind: "info", text: "Draft discarded. Your flow is unchanged." });
+    setTimeout(() => void fitView({ padding: 0.2, duration: 250 }), 50);
+  }
+
+  // Keyboard shortcuts (undo/redo/copy/paste/save). The handler is re-bound
+  // each render so it always sees current state.
+  const keyHandler = useRef<(event: KeyboardEvent) => void>(() => {});
+  useEffect(() => {
+    keyHandler.current = (event: KeyboardEvent) => {
+      if (isTypingTarget(event.target)) return;
+      const mod = event.metaKey || event.ctrlKey;
+      if (!mod) return;
+      const key = event.key.toLowerCase();
+      if (key === "z" && !event.shiftKey) {
+        event.preventDefault();
+        undo();
+      } else if ((key === "z" && event.shiftKey) || key === "y") {
+        event.preventDefault();
+        redo();
+      } else if (key === "c") {
+        copySelection();
+      } else if (key === "v") {
+        event.preventDefault();
+        paste();
+      } else if (key === "s") {
+        event.preventDefault();
+        void save("draft");
+      }
+    };
+  });
+  useEffect(() => {
+    const listener = (event: KeyboardEvent) => keyHandler.current(event);
+    window.addEventListener("keydown", listener);
+    return () => window.removeEventListener("keydown", listener);
+  }, []);
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const removedNames = proposal?.diff
+    ? proposal.diff.removedNodes.map((id) => {
+        const node = graph.nodes.find((n) => n.id === id);
+        return node ? nodeDisplayName(node.config, nodeRegistry.get(node.type)) : id;
+      })
+    : [];
+
+  // ---- render --------------------------------------------------------------
+
+  return (
+    <div className="flex h-dvh min-h-[560px] flex-col">
+      <header className="flex flex-wrap items-center gap-3 border-b border-[var(--console-line)] bg-[var(--console-surface)] px-4 py-2.5">
+        <Link
+          href="/app/flows"
+          className="inline-flex items-center gap-1 text-[12px] text-[var(--console-faint)] transition hover:text-[var(--console-accent)]"
+        >
+          <ArrowLeft className="size-3" />
+          Flows
+        </Link>
+        <div className="flex min-w-0 flex-1 flex-col">
+          <input
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            maxLength={80}
+            aria-label="Flow name"
+            className="min-w-0 bg-transparent text-[15px] font-semibold tracking-tight text-[var(--console-ink)] outline-none"
+          />
+          <input
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            maxLength={600}
+            placeholder="Add a description"
+            aria-label="Flow description"
+            className="min-w-0 bg-transparent text-[12px] text-[var(--console-muted)] outline-none placeholder:text-[var(--console-faint)]"
+          />
+        </div>
+        <span
+          className={cn(
+            "rounded-md px-1.5 py-0.5 text-[10px] font-medium",
+            status === "active"
+              ? "bg-emerald-50 text-emerald-700"
+              : "bg-[var(--console-panel)] text-[var(--console-muted)]",
+          )}
+        >
+          {status === "active" ? "Active" : "Draft"}
+        </span>
+        {dirty ? (
+          <span className="text-[11px] text-[var(--console-faint)]">Unsaved changes</span>
+        ) : null}
+        <div className="flex items-center gap-1">
+          <Button variant="ghost" size="icon-sm" title="Undo (Ctrl+Z)" aria-label="Undo" disabled={!past.length || readOnly} onClick={undo}>
+            <Undo2 />
+          </Button>
+          <Button variant="ghost" size="icon-sm" title="Redo (Ctrl+Shift+Z)" aria-label="Redo" disabled={!future.length || readOnly} onClick={redo}>
+            <Redo2 />
+          </Button>
+          <Button variant="ghost" size="icon-sm" title="Auto-arrange" aria-label="Auto-arrange" disabled={readOnly} onClick={autoArrange}>
+            <LayoutGrid />
+          </Button>
+          <Button variant="ghost" size="icon-sm" title="Zoom to fit" aria-label="Zoom to fit" onClick={() => void fitView({ padding: 0.2, duration: 250 })}>
+            <Maximize />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title="Version history"
+            aria-label="Version history"
+            aria-pressed={showVersions}
+            onClick={() => setShowVersions((v) => !v)}
+          >
+            <History />
+          </Button>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button
+            variant="outline"
+            className="h-8 border-[var(--console-line)] text-[12px]"
+            disabled={Boolean(saving) || readOnly}
+            onClick={() => void save("draft")}
+          >
+            {saving === "draft" ? <Loader2 className="animate-spin" /> : null}
+            Save draft
+          </Button>
+          <Button
+            className="h-8 bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
+            disabled={Boolean(saving) || readOnly || errorCount > 0}
+            title={errorCount > 0 ? "Fix errors to activate" : undefined}
+            onClick={() => void save("active")}
+          >
+            {saving === "active" ? <Loader2 className="animate-spin" /> : <Check />}
+            Save &amp; activate
+          </Button>
+        </div>
+      </header>
+
+      {notice ? (
+        <div
+          role="status"
+          className={cn(
+            "flex items-start justify-between gap-3 px-4 py-2 text-[12px]",
+            notice.kind === "error" && "bg-red-50 text-red-700",
+            notice.kind === "success" && "bg-emerald-50 text-emerald-800",
+            notice.kind === "info" && "bg-[var(--console-accent-soft)] text-[var(--console-accent)]",
+          )}
+        >
+          <span>{notice.text}</span>
+          <button type="button" aria-label="Dismiss" onClick={() => setNotice(null)}>
+            <X className="size-3.5" />
+          </button>
+        </div>
+      ) : null}
+      {unsupported ? (
+        <div className="flex items-center gap-2 bg-amber-50 px-4 py-2 text-[12px] text-amber-800">
+          <AlertTriangle className="size-3.5" />
+          This flow uses node types this version of Consol can&apos;t edit. It&apos;s shown read-only.
+        </div>
+      ) : null}
+
+      <div className="flex min-h-0 flex-1">
+        <aside className="hidden w-[200px] shrink-0 overflow-y-auto border-r border-[var(--console-line)] bg-[var(--console-surface)] p-3 md:block">
+          {categories.map(([category, specs]) => (
+            <div key={category} className="mb-4">
+              <p className="mb-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--console-faint)]">
+                {category}
+              </p>
+              <ul className="space-y-1">
+                {specs.map((spec) => {
+                  return (
+                    <li key={spec.type}>
+                      <button
+                        type="button"
+                        draggable={!readOnly}
+                        disabled={readOnly}
+                        onDragStart={(event) => {
+                          event.dataTransfer.setData(DRAG_MIME, spec.type);
+                          event.dataTransfer.effectAllowed = "move";
+                        }}
+                        onClick={() => addNode(spec.type)}
+                        title={spec.description}
+                        className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] transition hover:bg-[var(--console-hover)] hover:ring-[var(--console-accent)] disabled:opacity-50"
+                      >
+                        <NodeIconGlyph icon={spec.icon} className="size-3.5 text-[var(--console-muted)]" />
+                        {spec.label}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ))}
+          <p className="text-[11px] leading-relaxed text-[var(--console-faint)]">
+            Click or drag to add. Drag from an output to an input to connect.
+            Backspace deletes; Ctrl+C / Ctrl+V copies.
+          </p>
+        </aside>
+
+        <div className="relative flex min-w-0 flex-1 flex-col">
+          <div
+            ref={canvasRef}
+            className="min-h-0 flex-1"
+            onDragOver={(event) => {
+              if (event.dataTransfer.types.includes(DRAG_MIME)) {
+                event.preventDefault();
+                event.dataTransfer.dropEffect = "move";
+              }
+            }}
+            onDrop={onDrop}
+          >
+            <FlowCanvasContext.Provider value={canvasContext}>
+              <ReactFlow<EditorNode, EditorEdge>
+                nodes={shownNodes}
+                edges={shownEdges}
+                nodeTypes={NODE_TYPES}
+                onNodesChange={(changes) => {
+                  if (proposal) {
+                    setProposal((prev) => (prev ? { ...prev, nodes: changes.applyTo(prev.nodes) } : prev));
+                  } else {
+                    setNodes((prev) => changes.applyTo(prev));
+                  }
+                }}
+                onEdgesChange={(changes) => {
+                  if (proposal) return;
+                  setEdges((prev) => changes.applyTo(prev));
+                }}
+                onBeforeDelete={async () => {
+                  if (readOnly) return false;
+                  pushHistory();
+                  return true;
+                }}
+                onNodeDragStart={() => {
+                  if (!readOnly) pushHistory();
+                }}
+                onConnect={onConnect}
+                onConnectEnd={onConnectEnd}
+                isValidConnection={(conn) =>
+                  checkConnection(
+                    graph,
+                    {
+                      source: conn.source,
+                      sourcePort: conn.sourceHandle ?? "",
+                      target: conn.target,
+                      targetPort: conn.targetHandle ?? "",
+                    },
+                    nodeRegistry,
+                  ).ok
+                }
+                nodesDraggable={!readOnly}
+                nodesConnectable={!readOnly}
+                edgesReconnectable={false}
+                deleteKeyCode={readOnly ? null : ["Backspace", "Delete"]}
+                fitView
+                fitViewOptions={{ padding: 0.2 }}
+                minZoom={0.2}
+              >
+                <Background gap={20} size={1} />
+                <Controls showInteractive={false} />
+                <MiniMap pannable zoomable className="!hidden lg:!block" />
+              </ReactFlow>
+            </FlowCanvasContext.Provider>
+          </div>
+
+          {proposal ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--console-line)] bg-[var(--console-accent-soft)] px-4 py-2.5 text-[12px]">
+              <div className="min-w-0 text-[var(--console-ink)]">
+                <p className="font-medium">Proposed flow — nothing is saved until you accept.</p>
+                {proposal.diff ? (
+                  <p className="mt-0.5 text-[var(--console-muted)]">
+                    <span className="text-emerald-700">{proposal.diff.addedNodes.length} added</span>
+                    {" · "}
+                    <span className="text-amber-700">{proposal.diff.changedNodes.length} changed</span>
+                    {" · "}
+                    <span className="text-red-700">
+                      {proposal.diff.removedNodes.length} removed
+                      {removedNames.length ? ` (${removedNames.join(", ")})` : ""}
+                    </span>
+                  </p>
+                ) : (
+                  <p className="mt-0.5 text-[var(--console-muted)]">Replaces the whole canvas.</p>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <Button variant="outline" className="h-8 border-[var(--console-line)] bg-white text-[12px]" onClick={rejectProposal}>
+                  Reject
+                </Button>
+                <Button className="h-8 bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]" onClick={acceptProposal}>
+                  <Check />
+                  Accept
+                </Button>
+              </div>
+            </div>
+          ) : null}
+
+          <form
+            className="flex items-end gap-2 border-t border-[var(--console-line)] bg-[var(--console-surface)] px-4 py-2.5"
+            onSubmit={(event) => {
+              event.preventDefault();
+              void draft();
+            }}
+          >
+            <div className="min-w-0 flex-1">
+              <textarea
+                value={prompt}
+                onChange={(event) => setPrompt(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && !event.shiftKey) {
+                    event.preventDefault();
+                    void draft();
+                  }
+                }}
+                rows={1}
+                disabled={!hasModel || drafting || proposal !== null}
+                placeholder={
+                  hasModel
+                    ? "Describe the flow, or a change — e.g. “add a human review before build, and loop back to spec on reject”"
+                    : "Set a model API key to draft flows from a description"
+                }
+                aria-label="Describe the flow"
+                className="max-h-32 min-h-9 w-full resize-y rounded-lg border border-[var(--console-line)] bg-white px-3 py-2 text-[12px] outline-none placeholder:text-[var(--console-faint)] focus:border-[var(--console-accent)] disabled:bg-[var(--console-panel)]"
+              />
+              <label className="mt-1 flex items-center gap-1.5 text-[11px] text-[var(--console-muted)]">
+                <input
+                  type="checkbox"
+                  checked={replaceAll}
+                  onChange={(event) => setReplaceAll(event.target.checked)}
+                  className="accent-[var(--console-accent)]"
+                />
+                Start over (replace the whole flow)
+              </label>
+            </div>
+            <Button
+              type="submit"
+              className="mb-5 h-9 gap-1.5 bg-[var(--console-accent)] text-[12px] text-white hover:bg-[var(--console-accent-hover)]"
+              disabled={!hasModel || drafting || !prompt.trim() || proposal !== null}
+            >
+              {drafting ? <Loader2 className="animate-spin" /> : <Sparkles />}
+              {drafting ? "Drafting…" : "Draft"}
+            </Button>
+          </form>
+        </div>
+
+        <aside className="hidden w-[300px] shrink-0 overflow-y-auto border-l border-[var(--console-line)] bg-[var(--console-surface)] lg:block">
+          {showVersions ? (
+            <section className="p-4">
+              <h2 className="text-[13px] font-semibold text-[var(--console-ink)]">Version history</h2>
+              <p className="mt-0.5 text-[11px] text-[var(--console-muted)]">
+                Every save is kept. Restoring copies a version forward.
+              </p>
+              <ul className="mt-3 space-y-1.5">
+                {versions.map((version) => (
+                  <li
+                    key={version.id}
+                    className="flex items-start justify-between gap-2 rounded-lg px-2.5 py-2 ring-1 ring-[var(--console-line)]"
+                  >
+                    <div className="min-w-0">
+                      <p className="text-[12px] font-medium text-[var(--console-ink)]">
+                        v{version.versionNumber}
+                        <span className="ml-1.5 font-normal text-[var(--console-faint)]">
+                          {sourceLabel(version.source)} · {version.status}
+                        </span>
+                      </p>
+                      <p className="text-[11px] text-[var(--console-faint)]">
+                        {formatRelativeTime(version.createdAt)}
+                      </p>
+                      {version.prompt ? (
+                        <p className="mt-0.5 line-clamp-2 text-[11px] text-[var(--console-muted)]">
+                          “{version.prompt}”
+                        </p>
+                      ) : null}
+                    </div>
+                    {version.current ? (
+                      <span className="text-[10px] font-medium text-[var(--console-accent)]">Current</span>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        className="border-[var(--console-line)]"
+                        disabled={restoring !== null || proposal !== null}
+                        onClick={() => void restore(version)}
+                      >
+                        {restoring === version.id ? <Loader2 className="animate-spin" /> : null}
+                        Restore
+                      </Button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ) : selected && selectedSpec ? (
+            <section className="p-4">
+              <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--console-faint)]">
+                {selectedSpec.label}
+              </p>
+              <h2 className="mt-0.5 text-[13px] font-semibold text-[var(--console-ink)]">
+                {nodeDisplayName(selected.data.config, selectedSpec)}
+              </h2>
+              <p className="mt-1 text-[11px] leading-relaxed text-[var(--console-muted)]">
+                {selectedSpec.description}
+              </p>
+              <div className="mt-4">
+                <NodeConfigForm
+                  spec={selectedSpec}
+                  config={selected.data.config}
+                  issues={issuesByNode.get(selected.id) ?? []}
+                  readOnly={readOnly || selected.data.typeVersion > selectedSpec.version}
+                  onChange={(key, value) => updateConfig(selected.id, key, value)}
+                />
+              </div>
+            </section>
+          ) : (
+            <section className="p-4">
+              <h2 className="text-[13px] font-semibold text-[var(--console-ink)]">Checks</h2>
+              <p className="mt-0.5 text-[11px] text-[var(--console-muted)]">
+                {errorCount === 0 && warningCount === 0
+                  ? "No problems — this flow can be activated."
+                  : `${errorCount} error${errorCount === 1 ? "" : "s"}, ${warningCount} warning${warningCount === 1 ? "" : "s"}. Errors block activation; drafts can still be saved.`}
+              </p>
+              <ul className="mt-3 space-y-1.5">
+                {issues.map((issue, index) => (
+                  <li key={`${issue.code}-${issue.nodeId ?? issue.edgeId ?? ""}-${index}`}>
+                    <button
+                      type="button"
+                      disabled={!issue.nodeId || proposal !== null}
+                      onClick={() => issue.nodeId && focusNode(issue.nodeId)}
+                      className={cn(
+                        "w-full rounded-md px-2 py-1.5 text-left text-[11px] leading-snug ring-1",
+                        issue.severity === "error"
+                          ? "bg-red-50 text-red-700 ring-red-100"
+                          : "bg-amber-50 text-amber-800 ring-amber-100",
+                      )}
+                    >
+                      {issue.message}
+                    </button>
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-4 text-[11px] text-[var(--console-faint)]">
+                Select a node to edit its settings.
+              </p>
+            </section>
+          )}
+        </aside>
+      </div>
+    </div>
+  );
+}

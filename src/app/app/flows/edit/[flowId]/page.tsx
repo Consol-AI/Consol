@@ -1,0 +1,38 @@
+import { notFound } from "next/navigation";
+import { FlowEditor } from "@/components/flow-editor/flow-editor";
+import { getViewer } from "@/lib/auth";
+import { assertOrgAccess, ensureWorkspace } from "@/lib/factory";
+import { getCustomFlow, listCustomFlowVersions } from "@/lib/flows/custom";
+import { hasTextModel } from "@/lib/models";
+
+export default async function EditFlowPage({
+  params,
+}: {
+  params: Promise<{ flowId: string }>;
+}) {
+  const { flowId } = await params;
+  const viewer = await getViewer();
+  if (!viewer) notFound();
+  const org = await ensureWorkspace(viewer);
+  if (!(await assertOrgAccess(org.id, viewer.sub))) notFound();
+
+  // Scoped to the viewer's workspace: other workspaces' flows read as missing.
+  const [loaded, versions] = await Promise.all([
+    getCustomFlow(org.id, flowId),
+    listCustomFlowVersions(org.id, flowId),
+  ]);
+  if (!loaded) notFound();
+
+  return (
+    <FlowEditor
+      flowId={loaded.flow.id}
+      initialName={loaded.flow.name}
+      initialDescription={loaded.flow.description}
+      initialGraph={loaded.graph}
+      initialStatus={loaded.version.status}
+      initialSource={loaded.version.source}
+      versions={versions}
+      hasModel={hasTextModel()}
+    />
+  );
+}

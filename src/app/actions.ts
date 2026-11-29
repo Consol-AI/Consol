@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
-import { getFlow, validateFlowInputs } from "@/lib/flows";
+import { validateFlowInputs } from "@/lib/flows";
 import {
   advanceWorkItem,
   queueCurrentStage,
@@ -54,7 +54,8 @@ export async function startWorkFlowAction(
   }
 
   const flowKey = String(formData.get("flowKey") ?? "").trim();
-  const flow = getFlow(flowKey);
+  const { resolveFlowForOrg } = await import("@/lib/flows/custom");
+  const flow = await resolveFlowForOrg(flowKey, org.id);
   if (!flow) return { error: "Unknown flow" };
 
   const rawInputs: Record<string, string> = {};

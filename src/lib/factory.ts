@@ -427,7 +427,10 @@ export async function setWorkItemStatus(
 }
 
 export function isFlowBackedProcess(process: Process): boolean {
-  return Boolean(getFlow(process.template_key));
+  return (
+    Boolean(getFlow(process.template_key)) ||
+    Boolean(process.template_key?.startsWith("custom:"))
+  );
 }
 
 export { listFlows };
@@ -645,8 +648,13 @@ export async function ensureOrgProcess(input: {
   organizationId: string;
   templateKey: string;
   createdBy: string;
+  /** Already-resolved definition (custom flows aren't in the static list). */
+  flow?: FlowDefinition;
 }): Promise<Process> {
-  const flow = getFlow(input.templateKey);
+  const flow =
+    input.flow?.key === input.templateKey
+      ? input.flow
+      : getFlow(input.templateKey);
   if (!flow) throw new Error("Unknown template");
 
   const existing = (
