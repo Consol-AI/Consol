@@ -2,6 +2,14 @@ import { formatWorkspaceBriefForPrompt, mockAssistantReply } from "@/lib/ai";
 import { getRequestViewer } from "@/lib/auth";
 import { getFlow, listFlows } from "@/lib/flows";
 import { knowledgeContextFor } from "@/lib/knowledge";
+import {
+  createKnowledgeProposal,
+  gatherKnowledgeContext,
+} from "@/lib/knowledge-proposals";
+import {
+  inferKnowledgeProposal,
+  mightRequestKnowledgeWrite,
+} from "@/lib/knowledge-proposals/infer";
 import { getTextModel } from "@/lib/models";
 import {
   addMessage,
@@ -63,6 +71,7 @@ export async function POST(request: Request) {
   let contextLabel = "this workspace";
   let stageNames: string[] = [];
   let workspaceBriefText: string | undefined;
+  let briefWorkItemIds: string[] = [];
 
   if (workItemId) {
     const item = await getWorkItem(workItemId);
@@ -114,6 +123,7 @@ export async function POST(request: Request) {
     }
     const brief = await buildWorkspaceBrief(organizationId);
     workspaceBriefText = formatWorkspaceBriefForPrompt(brief);
+    briefWorkItemIds = brief.attention.map((item) => item.id);
     contextLabel = "your factory floor";
   } else {
     return Response.json({ error: "context required" }, { status: 400 });
@@ -140,6 +150,76 @@ export async function POST(request: Request) {
   });
 
   const model = getTextModel(body.model?.trim() || null);
+
+  // Home chat: "document this in the knowledge base" → a knowledge base
+  // proposal block. Checked before work proposals, whose verbs ("add",
+  // "write", "update") would otherwise claim these requests. Nothing is
+  // written until the user confirms.
+  if (
+    organizationId &&
+    sessionId &&
+    !body.skipProposal &&
+    mightRequestKnowledgeWrite(message)
+  ) {
+    const recent = history
+      .slice(-8)
+      .map((m) => ({ role: m.role, content: m.content }));
+    const context = await gatherKnowledgeContext({
+      organizationId,
+      sessionId,
+      message,
+      history: recent,
+      briefWorkItemIds,
+    });
+    const inferred = await inferKnowledgeProposal({
+      message,
+      history: recent,
+      ...context,
+      model,
+    });
+    if (inferred?.kind === "needs-model") {
+      const reply = model
+        ? "I couldn't draft that knowledge base entry just now — the model request failed. Try again in a moment, or add the entry from **Knowledge → New note**."
+        : "I can save entries to the knowledge base, but drafting one needs a model. Connect one under **Connectors → Models**, or add the entry from **Knowledge → New note**.";
+      const assistantMessage = await addMessage({
+        organizationId,
+        sessionId,
+        role: "assistant",
+        content: reply,
+        authorName: "Forge AI",
+      });
+      return Response.json(
+        { reply, message: assistantMessage, sessionId },
+        { headers: sessionHeaders },
+      );
+    }
+    if (inferred?.kind === "draft") {
+      const { draft } = inferred;
+      const reply =
+        draft.action === "update"
+          ? `Here's how I'd update **${draft.targetTitle ?? draft.title}** in the knowledge base. Review it and press **Save** — nothing is written until you do.`
+          : "Here's what I'll add to the knowledge base. Review it and press **Save** — nothing is written until you do.";
+      const assistantMessage = await addMessage({
+        organizationId,
+        sessionId,
+        role: "assistant",
+        content: reply,
+        authorName: "Forge AI",
+      });
+      const knowledgeProposal = await createKnowledgeProposal({
+        organizationId,
+        sessionId,
+        messageId: assistantMessage.id,
+        sourceMessageId: userMessage.id,
+        draft,
+        createdBy: viewer.sub,
+      });
+      return Response.json(
+        { reply, message: assistantMessage, knowledgeProposal, sessionId },
+        { headers: sessionHeaders },
+      );
+    }
+  }
 
   // Home chat: when the message asks to start work, reply with a Work
   // Proposal block instead of acting. Nothing starts until the user confirms.
@@ -227,6 +307,7 @@ export async function POST(request: Request) {
         "Be concrete and concise. Surface what needs a human decision first, then agent work, then waiting items.",
         "When useful, point to a work item by name and suggest the next decision or handoff.",
         "Users can start work from chat by asking for it, e.g. \"implement a footer changelog link in owner/repo\". Forge then shows a work proposal they confirm; you never start work yourself.",
+        "Users can also ask Forge to document things in the knowledge base, e.g. \"document this work item in the knowledge base\". Forge then shows a draft entry (create or update) they review and save. You never write to the knowledge base yourself in this reply, and you must never say an entry was saved or updated unless the user confirmed it and a \"Saved …\" message appears in the conversation.",
         "Do not invent work that is not in the workspace brief unless the user asks to draft something new.",
         "",
         `Workspace brief:\n${workspaceBriefText}`,
