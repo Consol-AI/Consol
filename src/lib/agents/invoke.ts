@@ -4,10 +4,54 @@ import type {
   AgentInvokeResult,
   AgentToolName,
 } from "@/lib/agents/types";
+import { withRepoCheckout } from "@/lib/coding-agents/repo-checkout";
+import type { CodingAgentRepo } from "@/lib/coding-agents/types";
 import { knowledgeContextFor } from "@/lib/knowledge";
-import { getTextModel, MOCK_MODEL_HINT } from "@/lib/models";
+import {
+  getTextModel,
+  MOCK_MODEL_HINT,
+  type ModelWorkspace,
+} from "@/lib/models";
 import { getTeammateBySlug } from "@/lib/teammates/registry";
 import { runTeammateTurn } from "@/lib/teammates/runtime";
+
+/**
+ * Stage `allowedTools` (read_work_item, update_brief, …) are not wired to the
+ * model as callable tools — the CLI runs with tools disabled. Listing them in
+ * the prompt made the model try to call them and report missing permissions,
+ * so instead state that everything it needs is already inline.
+ */
+const INLINE_CONTEXT_NOTE =
+  "The work item, its brief, the current stage and any relevant knowledge are all included above — you don't need tools to read them. Answer directly from this context; don't mention tool access.";
+
+/**
+ * Run `fn` with the repo checked out read-only when there is one. If the
+ * clone/checkout fails (no gh login, no network), fall back to no workspace
+ * rather than failing the stage.
+ */
+async function withOptionalWorkspace<T>(
+  repo: CodingAgentRepo | null | undefined,
+  fn: (workspace?: ModelWorkspace) => Promise<T>,
+): Promise<T> {
+  if (!repo) return fn();
+  let ran = false;
+  try {
+    return await withRepoCheckout(repo, (dir) => {
+      ran = true;
+      return fn({
+        dir,
+        label: `${repo.owner}/${repo.repo} @ ${repo.baseBranch}`,
+      });
+    });
+  } catch (error) {
+    if (ran) throw error;
+    console.warn(
+      `[agents] couldn't check out ${repo.owner}/${repo.repo}; running without codebase access:`,
+      error,
+    );
+    return fn();
+  }
+}
 
 function formatInputsForPrompt(inputs?: Record<string, string>): string {
   if (!inputs) return "";
@@ -64,11 +108,7 @@ export async function invokeAgent(
       `Brief:\n${input.workItemBody || "(none)"}`,
       input.userHint ? `Hint: ${input.userHint}` : "",
       knowledge.text,
-      input.allowedTools?.length
-        ? `Allowed tools: ${input.allowedTools.join(", ")}`
-        : teammate.tools.length
-          ? `Allowed tools: ${teammate.tools.join(", ")}`
-          : "",
+      INLINE_CONTEXT_NOTE,
       "Produce a concrete stage deliverable teammates can review.",
     ]
       .filter(Boolean)
@@ -112,7 +152,7 @@ export async function invokeAgent(
     `Brief:\n${input.workItemBody || "(none)"}`,
     input.userHint ? `Hint: ${input.userHint}` : "",
     knowledge.text,
-    `Allowed tools: ${allowedTools.join(", ") || "none"}`,
+    INLINE_CONTEXT_NOTE,
     "Produce a concrete stage deliverable teammates can review.",
   ]
     .filter(Boolean)
@@ -130,12 +170,15 @@ export async function invokeAgent(
     };
   }
 
-  const content = await model.generate({
-    system: rolePrompt,
-    prompt: userPrompt,
-    effort: "high",
-    abortSignal: input.signal,
-  });
+  const content = await withOptionalWorkspace(input.repo, (workspace) =>
+    model.generate({
+      system: rolePrompt,
+      prompt: userPrompt,
+      effort: "high",
+      abortSignal: input.signal,
+      workspace,
+    }),
+  );
 
   return {
     agentKey: agent.key,

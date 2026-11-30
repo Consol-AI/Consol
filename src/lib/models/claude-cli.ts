@@ -3,13 +3,29 @@ import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { createInterface } from "node:readline";
-import type { ChatTurn, ModelEffort, TextModel } from "@/lib/models/types";
+import type {
+  ChatTurn,
+  ModelEffort,
+  ModelWorkspace,
+  TextModel,
+} from "@/lib/models/types";
 
 /**
  * Claude via the local Claude Code CLI (`claude -p`), using whatever login the
  * CLI already has — no API key needed. Tools are disabled, so this is a plain
- * text model.
+ * text model — unless a `workspace` is given, which runs it inside that
+ * checkout with read-only file tools (Read, Glob, Grep).
  */
+
+const READ_ONLY_TOOLS = "Read,Glob,Grep";
+
+function workspaceSystemNote(workspace: ModelWorkspace): string {
+  return [
+    `The repository ${workspace.label} is checked out in your current working directory.`,
+    "Use Read, Glob and Grep to inspect the code relevant to this task, and ground your answer in what you find (cite file paths).",
+    "Access is read-only: do not try to edit files or run commands.",
+  ].join(" ");
+}
 
 export function claudeCliPath(): string | null {
   const explicit = process.env.CONSOL_CLAUDE_BIN?.trim();
@@ -47,6 +63,7 @@ async function* runClaude(input: {
   prompt: string;
   effort: ModelEffort;
   signal?: AbortSignal;
+  workspace?: ModelWorkspace;
 }): AsyncGenerator<string> {
   const bin = claudeCliPath();
   if (!bin) throw new Error("claude CLI not found on PATH");
@@ -54,9 +71,12 @@ async function* runClaude(input: {
   const args = [
     "-p",
     "--tools",
-    "",
+    input.workspace ? READ_ONLY_TOOLS : "",
+    ...(input.workspace ? ["--allowedTools", READ_ONLY_TOOLS] : []),
     "--system-prompt",
-    input.system,
+    input.workspace
+      ? `${input.system}\n\n${workspaceSystemNote(input.workspace)}`
+      : input.system,
     "--output-format",
     "stream-json",
     "--verbose",
@@ -71,7 +91,7 @@ async function* runClaude(input: {
   if (input.model) args.push("--model", input.model);
 
   const child = spawn(bin, args, {
-    cwd: tmpdir(),
+    cwd: input.workspace?.dir ?? tmpdir(),
     stdio: ["pipe", "pipe", "pipe"],
     env: process.env,
     signal: input.signal,
@@ -96,7 +116,10 @@ async function* runClaude(input: {
     } catch {
       continue;
     }
+    // With tools, deltas include narration between tool calls ("Let me look
+    // at…"); only the final result is the answer.
     if (
+      !input.workspace &&
       event.type === "stream_event" &&
       event.event?.type === "content_block_delta" &&
       event.event.delta?.type === "text_delta" &&
@@ -122,7 +145,7 @@ async function* runClaude(input: {
 export function claudeCliModel(model?: string): TextModel {
   return {
     ref: `claude-cli:${model ?? "default"}`,
-    async generate({ system, prompt, effort = "high", abortSignal }) {
+    async generate({ system, prompt, effort = "high", abortSignal, workspace }) {
       let text = "";
       for await (const chunk of runClaude({
         model,
@@ -130,6 +153,7 @@ export function claudeCliModel(model?: string): TextModel {
         prompt,
         effort,
         signal: abortSignal,
+        workspace,
       })) {
         text += chunk;
       }

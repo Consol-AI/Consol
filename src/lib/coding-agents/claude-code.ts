@@ -1,13 +1,11 @@
-import { execFile, spawn } from "node:child_process";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync } from "node:fs";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { promisify } from "node:util";
+import { dataDir, ensureClone, git } from "@/lib/coding-agents/repo-checkout";
 import { claudeCliPath } from "@/lib/models/claude-cli";
 import type {
   CodingAgentProvider,
-  CodingAgentRepo,
   CodingAgentRunState,
 } from "@/lib/coding-agents/types";
 
@@ -17,8 +15,6 @@ import type {
  * .data/repos; a detached runner (scripts/local-agent-runner.mjs) lets the
  * agent edit, then commits, pushes with the gh login, and opens the PR.
  */
-
-const exec = promisify(execFile);
 
 const DEFAULT_ALLOWED_TOOLS = [
   "Read",
@@ -36,41 +32,8 @@ const DEFAULT_ALLOWED_TOOLS = [
   "Bash(npx tsc:*)",
 ];
 
-function dataDir(...parts: string[]): string {
-  return path.join(process.cwd(), ".data", ...parts);
-}
-
 function runDirFor(runId: string): string {
   return dataDir("agent-runs", runId);
-}
-
-async function git(args: string[], cwd?: string): Promise<string> {
-  const { stdout } = await exec("git", args, { cwd, timeout: 300_000 });
-  return stdout.trim();
-}
-
-/** A Consol-managed clone (never the user's own working checkout). */
-async function ensureClone(repo: CodingAgentRepo): Promise<string> {
-  const dir = dataDir("repos", repo.owner, repo.repo);
-  if (!existsSync(path.join(dir, ".git"))) {
-    await mkdir(path.dirname(dir), { recursive: true });
-    await exec("gh", ["repo", "clone", `${repo.owner}/${repo.repo}`, dir], {
-      timeout: 600_000,
-    });
-  }
-  await git(
-    [
-      "-c",
-      "credential.helper=",
-      "-c",
-      "credential.helper=!gh auth git-credential",
-      "fetch",
-      "origin",
-      repo.baseBranch,
-    ],
-    dir,
-  );
-  return dir;
 }
 
 async function commitIdentity(): Promise<{ email: string }> {

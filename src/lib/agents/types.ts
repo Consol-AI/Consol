@@ -1,3 +1,5 @@
+import type { CodingAgentRepo } from "@/lib/coding-agents/types";
+
 export type AgentToolName =
   | "read_work_item"
   | "update_brief"
@@ -29,6 +31,8 @@ export type AgentInvokeInput = {
   model?: string;
   /** Aborts the model call / agent turn (flow stopped). */
   signal?: AbortSignal;
+  /** Repo the agent may read (checked out at the base branch for the call). */
+  repo?: CodingAgentRepo | null;
 };
 
 export type AgentInvokeResult = {
