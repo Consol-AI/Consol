@@ -108,6 +108,8 @@ export type Message = {
   organization_id: string | null;
   process_id: string | null;
   work_item_id: string | null;
+  /** Home chat session (chat_sessions.id); null for work-item/process chat. */
+  session_id: string | null;
   role: string;
   content: string;
   author_sub: string | null;
@@ -515,8 +517,14 @@ export async function updateWorkItem(input: {
 export async function listMessages(input: {
   workItemId?: string;
   processId?: string;
-  organizationId?: string;
+  sessionId?: string;
 }): Promise<Message[]> {
+  if (input.sessionId) {
+    return sql<Message>(
+      `select * from messages where session_id = $1 order by created_at asc, id asc`,
+      [input.sessionId],
+    );
+  }
   if (input.workItemId) {
     return sql<Message>(
       `select * from messages where work_item_id = $1 order by created_at asc`,
@@ -529,16 +537,6 @@ export async function listMessages(input: {
       [input.processId],
     );
   }
-  if (input.organizationId) {
-    return sql<Message>(
-      `select * from messages
-       where organization_id = $1
-         and process_id is null
-         and work_item_id is null
-       order by created_at asc`,
-      [input.organizationId],
-    );
-  }
   return [];
 }
 
@@ -546,6 +544,8 @@ export async function addMessage(input: {
   organizationId?: string | null;
   processId?: string | null;
   workItemId?: string | null;
+  /** Home chat session; bumps the session's last activity. */
+  sessionId?: string | null;
   role: "user" | "assistant" | "system";
   content: string;
   authorSub?: string | null;
@@ -554,19 +554,26 @@ export async function addMessage(input: {
   const id = createId("msg");
   await sql(
     `insert into messages (
-       id, organization_id, process_id, work_item_id, role, content, author_sub, author_name
-     ) values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+       id, organization_id, process_id, work_item_id, session_id, role, content, author_sub, author_name
+     ) values ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
     [
       id,
       input.organizationId ?? null,
       input.processId ?? null,
       input.workItemId ?? null,
+      input.sessionId ?? null,
       input.role,
       input.content,
       input.authorSub ?? null,
       input.authorName ?? "",
     ],
   );
+  if (input.sessionId) {
+    await sql(
+      `update chat_sessions set last_message_at = now() where id = $1`,
+      [input.sessionId],
+    );
+  }
   return (
     await sql<Message>(`select * from messages where id = $1`, [id])
   )[0];
@@ -701,6 +708,18 @@ export async function buildWorkspaceBrief(organizationId: string): Promise<{
     needsYou,
     agentsWorking,
   };
+}
+
+export async function getOrganization(
+  organizationId: string,
+): Promise<Organization | null> {
+  return (
+    (
+      await sql<Organization>(`select * from organizations where id = $1`, [
+        organizationId,
+      ])
+    )[0] ?? null
+  );
 }
 
 export async function assertOrgAccess(

@@ -8,7 +8,15 @@ import {
   usePreferredModelRef,
 } from "@/components/model-picker";
 import { WorkProposalBlock } from "@/components/work-proposal-block";
-import { useCallback, useMemo, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import {
   ArrowUpRight,
   Loader2,
@@ -42,9 +50,40 @@ function tempMessageId(prefix: string): string {
   return `${prefix}_${tempMessageSeq}`;
 }
 
+const DRAFT_PREFIX = "consol:session-draft:";
+
+/** Unsent text per session survives switching sessions within the tab. */
+function draftKey(sessionId: string | null): string {
+  return `${DRAFT_PREFIX}${sessionId ?? "new"}`;
+}
+
+function readDraft(sessionId: string | null): string {
+  try {
+    return window.sessionStorage.getItem(draftKey(sessionId)) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function writeDraft(sessionId: string | null, value: string) {
+  try {
+    if (value) window.sessionStorage.setItem(draftKey(sessionId), value);
+    else window.sessionStorage.removeItem(draftKey(sessionId));
+  } catch {
+    // Storage unavailable (private mode, quota): drafts just aren't kept.
+  }
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === "AbortError";
+}
+
 type Props = {
   organizationId: string;
   orgName: string;
+  /** null = a new session; the row is created on the first send. */
+  sessionId: string | null;
+  title: string;
   initialMessages: Message[];
   initialProposals: WorkProposalView[];
   flows: ProposalFlowOption[];
@@ -56,9 +95,15 @@ type Props = {
   defaultModelRef: string | null;
 };
 
-export function HomeChat({
+/**
+ * One Home chat session. Render with `key={sessionId}` so switching sessions
+ * resets all local state (messages, proposals, draft, pending reply).
+ */
+export function SessionChat({
   organizationId,
   orgName,
+  sessionId,
+  title,
   initialMessages,
   initialProposals,
   flows,
@@ -69,14 +114,40 @@ export function HomeChat({
   modelOptions,
   defaultModelRef,
 }: Props) {
+  const router = useRouter();
   const [messages, setMessages] = useState(initialMessages);
   const [proposals, setProposals] = useState(initialProposals);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraftState] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [modelRef, setModelRef] = usePreferredModelRef(
     modelOptions,
     defaultModelRef,
+  );
+  const abortRef = useRef<AbortController | null>(null);
+
+  // Restore this session's unsent draft after hydration.
+  useEffect(() => {
+    const saved = readDraft(sessionId);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- sessionStorage is client-only
+    if (saved) setDraftState(saved);
+  }, [sessionId]);
+
+  // Leaving the session (switch / navigate) stops reading the reply; the
+  // server keeps generating and saves it, so it's there on return.
+  useEffect(
+    () => () => {
+      abortRef.current?.abort();
+    },
+    [],
+  );
+
+  const setDraft = useCallback(
+    (value: string) => {
+      setDraftState(value);
+      writeDraft(sessionId, value);
+    },
+    [sessionId],
   );
 
   /** Proposal blocks render directly under the assistant message they belong to. */
@@ -91,7 +162,8 @@ export function HomeChat({
   const upsertProposal = useCallback((next: WorkProposalView) => {
     setProposals((prev) => {
       const others = prev.filter((p) => p.id !== next.id);
-      // A new open proposal supersedes any other open one (mirrors the server).
+      // A new open proposal supersedes any other open one in this session
+      // (mirrors the server).
       const updated =
         next.state === "proposed"
           ? others.map((p) =>
@@ -115,27 +187,37 @@ export function HomeChat({
     if (!content || pending) return;
     setError(null);
     setDraft("");
-    const optimistic: Message = {
-      id: tempMessageId("tmp"),
+    const localMessage = (
+      role: "user" | "assistant",
+      text: string,
+    ): Message => ({
+      id: tempMessageId(role === "user" ? "tmp" : "tmp_ai"),
       organization_id: organizationId,
       process_id: null,
       work_item_id: null,
-      role: "user",
-      content,
+      session_id: sessionId,
+      role,
+      content: text,
       author_sub: null,
-      author_name: "You",
+      author_name: role === "user" ? "You" : "Forge AI",
       created_at: new Date().toISOString(),
-    };
-    setMessages((prev) => [...prev, optimistic]);
+    });
+    setMessages((prev) => [...prev, localMessage("user", content)]);
+
+    const controller = new AbortController();
+    abortRef.current = controller;
 
     startTransition(async () => {
+      let savedSessionId = sessionId;
       try {
         const res = await fetch("/api/chat", {
           method: "POST",
           headers: { "content-type": "application/json" },
+          signal: controller.signal,
           body: JSON.stringify({
             message: content,
             organizationId,
+            sessionId: sessionId ?? undefined,
             model: modelRef || undefined,
           }),
         });
@@ -143,67 +225,57 @@ export function HomeChat({
           const detail = await res.text().catch(() => "");
           throw new Error(detail || "AI request failed");
         }
+        savedSessionId = res.headers.get("x-chat-session-id") ?? sessionId;
         const contentType = res.headers.get("content-type") ?? "";
         if (contentType.includes("application/json")) {
           const data = (await res.json()) as {
             reply: string;
             message?: Message;
             proposal?: WorkProposalView;
+            sessionId?: string;
           };
-          appendMessage(
-            data.message ?? {
-              id: tempMessageId("tmp_ai"),
-              organization_id: organizationId,
-              process_id: null,
-              work_item_id: null,
-              role: "assistant",
-              content: data.reply,
-              author_sub: null,
-              author_name: "Forge AI",
-              created_at: new Date().toISOString(),
-            },
-          );
+          savedSessionId = data.sessionId ?? savedSessionId;
+          appendMessage(data.message ?? localMessage("assistant", data.reply));
           if (data.proposal) upsertProposal(data.proposal);
-          return;
-        }
-
-        const reader = res.body?.getReader();
-        if (!reader) throw new Error("No stream");
-        const decoder = new TextDecoder();
-        let text = "";
-        const streamId = tempMessageId("tmp_ai");
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: streamId,
-            organization_id: organizationId,
-            process_id: null,
-            work_item_id: null,
-            role: "assistant",
-            content: "",
-            author_sub: null,
-            author_name: "Forge AI",
-            created_at: new Date().toISOString(),
-          },
-        ]);
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          text += decoder.decode(value, { stream: true });
-          const snapshot = text;
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === streamId ? { ...m, content: snapshot } : m,
-            ),
-          );
+        } else {
+          const reader = res.body?.getReader();
+          if (!reader) throw new Error("No stream");
+          const decoder = new TextDecoder();
+          let text = "";
+          const streaming = localMessage("assistant", "");
+          setMessages((prev) => [...prev, streaming]);
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            text += decoder.decode(value, { stream: true });
+            const snapshot = text;
+            setMessages((prev) =>
+              prev.map((m) =>
+                m.id === streaming.id ? { ...m, content: snapshot } : m,
+              ),
+            );
+          }
         }
       } catch (err) {
+        if (isAbortError(err) || controller.signal.aborted) return;
         const message =
           err instanceof Error && err.message
             ? err.message
             : "Could not reach Forge. Try again.";
         setError(message.slice(0, 240));
+      } finally {
+        if (abortRef.current === controller) abortRef.current = null;
       }
+      if (controller.signal.aborted) return;
+      if (!sessionId && savedSessionId) {
+        // First message of a new session: move to its own URL. The page
+        // remounts from the server copy (the reply is saved before the
+        // stream ends), and the refresh puts it at the top of the sidebar.
+        writeDraft(null, "");
+        router.replace(`/app/sessions/${savedSessionId}`);
+      }
+      // Re-sort the sidebar by last activity.
+      router.refresh();
     });
   }
 
@@ -219,11 +291,16 @@ export function HomeChat({
               <Sparkles className="size-3.5" aria-hidden />
             </span>
             <div className="min-w-0">
-              <h1 className="text-[18px] font-semibold tracking-tight text-[var(--console-ink)]">
-                Forge
+              <h1
+                className="truncate text-[18px] font-semibold tracking-tight text-[var(--console-ink)]"
+                title={title}
+              >
+                {title}
               </h1>
               <p className="text-[12px] text-[var(--console-muted)]">
-                Coordinate tasks and decisions across the factory
+                {sessionId
+                  ? "Session with Forge"
+                  : "New session · Forge coordinates tasks and decisions across the factory"}
               </p>
             </div>
           </div>
@@ -258,8 +335,8 @@ export function HomeChat({
                       </p>
                       <p className="mt-1 text-[12px] leading-relaxed text-[var(--console-muted)]">
                         Clear decisions, prioritize open work, brief a new
-                        initiative, or steer agent stages — one thread for the
-                        whole floor.
+                        initiative, or steer agent stages. Each session keeps
+                        its own context — start a new one any time.
                       </p>
                     </div>
                   </div>

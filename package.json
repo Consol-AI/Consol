@@ -19,6 +19,7 @@
     "smoke:work-flow": "tsx scripts/smoke-work-flow.ts",
     "smoke:worker": "tsx scripts/smoke-worker.ts",
     "smoke:stop": "tsx scripts/smoke-stop.ts",
+    "smoke:sessions": "tsx scripts/smoke-sessions.ts",
     "smoke:model-failover": "tsx scripts/smoke-model-failover.ts"
   },
   "dependencies": {

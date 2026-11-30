@@ -12,6 +12,10 @@ import {
 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { NavPending } from "@/components/nav-pending";
+import {
+  SidebarSessions,
+  type SessionNavItem,
+} from "@/components/session-nav";
 import { SignOutButton } from "@/components/sign-out-button";
 import { cn } from "@/lib/utils";
 
@@ -33,10 +37,12 @@ export function AppSidebar({
   orgName,
   viewerName,
   canSignOut = false,
+  sessions = [],
 }: {
   orgName: string;
   viewerName: string;
   canSignOut?: boolean;
+  sessions?: SessionNavItem[];
 }) {
   const pathname = usePathname();
   const initials = viewerName
@@ -62,7 +68,7 @@ export function AppSidebar({
         </Link>
       </div>
 
-      <nav className="flex flex-1 flex-col gap-0.5 px-2.5 pt-1">
+      <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2.5 pt-1">
         <p className="mb-1.5 px-2.5 text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--console-faint)]">
           Menu
         </p>
@@ -97,6 +103,7 @@ export function AppSidebar({
             </Link>
           );
         })}
+        <SidebarSessions sessions={sessions} />
       </nav>
 
       <div className="px-3 pb-4 pt-2">
