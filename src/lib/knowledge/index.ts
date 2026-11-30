@@ -7,7 +7,13 @@ import {
 import { notesSource } from "@/lib/knowledge/notes-source";
 
 export type * from "@/lib/knowledge/types";
-export { KnowledgeBase, KnowledgeError, parseDocumentId } from "@/lib/knowledge/base";
+export {
+  KnowledgeBase,
+  KnowledgeError,
+  knowledgeErrorStatus,
+  parseDocumentId,
+  type KnowledgeErrorCode,
+} from "@/lib/knowledge/base";
 export { PINNED_TAG } from "@/lib/knowledge/context";
 export { NOTES_SOURCE_ID } from "@/lib/knowledge/notes-source";
 

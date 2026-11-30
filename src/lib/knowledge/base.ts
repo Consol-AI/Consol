@@ -7,7 +7,55 @@ import type {
   KnowledgeWriteInput,
 } from "@/lib/knowledge/types";
 
-export class KnowledgeError extends Error {}
+export type KnowledgeErrorCode =
+  | "invalid"
+  | "not_found"
+  | "read_only"
+  | "unknown_source";
+
+/** Expected knowledge-base failures; `code` maps to an HTTP status. */
+export class KnowledgeError extends Error {
+  readonly code: KnowledgeErrorCode;
+
+  constructor(message: string, code: KnowledgeErrorCode = "invalid") {
+    super(message);
+    this.name = "KnowledgeError";
+    this.code = code;
+  }
+}
+
+export function knowledgeErrorStatus(code: KnowledgeErrorCode): number {
+  switch (code) {
+    case "read_only":
+      return 403;
+    case "not_found":
+    case "unknown_source":
+      return 404;
+    case "invalid":
+      return 400;
+  }
+}
+
+export const MAX_NOTE_TITLE = 200;
+export const MAX_NOTE_BODY = 100_000;
+
+/**
+ * Shared write checks for writable sources: returns the cleaned title
+ * (trimmed, capped) or throws `KnowledgeError("…", "invalid")`.
+ */
+export function validateNoteWrite(input: { title: string; body: string }): {
+  title: string;
+} {
+  const title = input.title.trim().slice(0, MAX_NOTE_TITLE);
+  if (!title) throw new KnowledgeError("A note needs a title.", "invalid");
+  if (input.body.length > MAX_NOTE_BODY) {
+    throw new KnowledgeError(
+      `Notes are limited to ${MAX_NOTE_BODY.toLocaleString("en-US")} characters.`,
+      "invalid",
+    );
+  }
+  return { title };
+}
 
 /** `notes:kbn_abc` → { sourceId: "notes", localId: "kbn_abc" }. */
 export function parseDocumentId(
@@ -84,9 +132,11 @@ export class KnowledgeBase {
     input: KnowledgeWriteInput,
   ): Promise<KnowledgeDocument> {
     const source = this.sources.get(sourceId);
-    if (!source) throw new KnowledgeError(`Unknown knowledge source: ${sourceId}`);
+    if (!source) {
+      throw new KnowledgeError(`Unknown knowledge source: ${sourceId}`, "unknown_source");
+    }
     if (!source.capabilities.write || !source.write) {
-      throw new KnowledgeError(`${source.name} is read-only`);
+      throw new KnowledgeError(`${source.name} is read-only`, "read_only");
     }
     return source.write(input);
   }

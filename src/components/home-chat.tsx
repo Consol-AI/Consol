@@ -7,6 +7,7 @@ import {
   ModelPicker,
   usePreferredModelRef,
 } from "@/components/model-picker";
+import { KnowledgeProposalBlock } from "@/components/knowledge-proposal-block";
 import { WorkProposalBlock } from "@/components/work-proposal-block";
 import { useRouter } from "next/navigation";
 import {
@@ -28,6 +29,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { Message, WorkspaceAttentionItem } from "@/lib/factory";
+import type { KnowledgeProposalView } from "@/lib/knowledge-proposals/types";
 import type { ModelOption } from "@/lib/models";
 import type {
   ProposalFlowOption,
@@ -86,6 +88,7 @@ type Props = {
   title: string;
   initialMessages: Message[];
   initialProposals: WorkProposalView[];
+  initialKnowledgeProposals: KnowledgeProposalView[];
   flows: ProposalFlowOption[];
   knownRepos: string[];
   attention: WorkspaceAttentionItem[];
@@ -106,6 +109,7 @@ export function SessionChat({
   title,
   initialMessages,
   initialProposals,
+  initialKnowledgeProposals,
   flows,
   knownRepos,
   attention,
@@ -176,6 +180,32 @@ export function SessionChat({
     });
   }, []);
 
+  const [knowledgeProposals, setKnowledgeProposals] = useState(
+    initialKnowledgeProposals,
+  );
+
+  const knowledgeByMessage = useMemo(() => {
+    const map = new Map<string, KnowledgeProposalView>();
+    for (const proposal of knowledgeProposals) {
+      if (proposal.message_id) map.set(proposal.message_id, proposal);
+    }
+    return map;
+  }, [knowledgeProposals]);
+
+  /** Same rule as work proposals: one open knowledge draft per session. */
+  const upsertKnowledgeProposal = useCallback((next: KnowledgeProposalView) => {
+    setKnowledgeProposals((prev) => {
+      const others = prev.filter((p) => p.id !== next.id);
+      const updated =
+        next.state === "proposed"
+          ? others.map((p) =>
+              p.state === "proposed" ? { ...p, state: "superseded" as const } : p,
+            )
+          : others;
+      return [...updated, next];
+    });
+  }, []);
+
   const appendMessage = useCallback((message: Message) => {
     setMessages((prev) =>
       prev.some((m) => m.id === message.id) ? prev : [...prev, message],
@@ -232,11 +262,15 @@ export function SessionChat({
             reply: string;
             message?: Message;
             proposal?: WorkProposalView;
+            knowledgeProposal?: KnowledgeProposalView;
             sessionId?: string;
           };
           savedSessionId = data.sessionId ?? savedSessionId;
           appendMessage(data.message ?? localMessage("assistant", data.reply));
           if (data.proposal) upsertProposal(data.proposal);
+          if (data.knowledgeProposal) {
+            upsertKnowledgeProposal(data.knowledgeProposal);
+          }
         } else {
           const reader = res.body?.getReader();
           if (!reader) throw new Error("No stream");
@@ -358,6 +392,7 @@ export function SessionChat({
 
               {messages.map((m) => {
                 const proposal = proposalsByMessage.get(m.id);
+                const knowledgeProposal = knowledgeByMessage.get(m.id);
                 return (
                   <div key={m.id} className="flex flex-col gap-2">
                     <div
@@ -383,6 +418,13 @@ export function SessionChat({
                         flows={flows}
                         knownRepos={knownRepos}
                         onChange={upsertProposal}
+                        onMessage={appendMessage}
+                      />
+                    ) : null}
+                    {knowledgeProposal ? (
+                      <KnowledgeProposalBlock
+                        proposal={knowledgeProposal}
+                        onChange={upsertKnowledgeProposal}
                         onMessage={appendMessage}
                       />
                     ) : null}

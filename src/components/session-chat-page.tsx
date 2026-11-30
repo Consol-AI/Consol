@@ -14,6 +14,10 @@ import {
   getActiveModelRef,
   listConfiguredModelOptions,
 } from "@/lib/models";
+import {
+  listKnowledgeProposals,
+  type KnowledgeProposalView,
+} from "@/lib/knowledge-proposals";
 import { knownRepos, listProposals } from "@/lib/proposals";
 import {
   toProposalFlowOption,
@@ -38,6 +42,7 @@ export async function SessionChatPage({
   let title = UNTITLED_SESSION;
   let messages: Message[] = [];
   let proposals: WorkProposalView[] = [];
+  let knowledgeProposals: KnowledgeProposalView[] = [];
 
   if (sessionId) {
     const access = await assertSessionAccess(sessionId, viewer.sub);
@@ -57,9 +62,10 @@ export async function SessionChatPage({
     const { session } = access;
     organizationId = session.organization_id;
     title = session.title || UNTITLED_SESSION;
-    [messages, proposals] = await Promise.all([
+    [messages, proposals, knowledgeProposals] = await Promise.all([
       listMessages({ sessionId: session.id }),
       listProposals(session.organization_id, { sessionId: session.id }),
+      listKnowledgeProposals(session.organization_id, { sessionId: session.id }),
     ]);
     const org = await getOrganization(organizationId);
     orgName = org?.name ?? "";
@@ -83,6 +89,7 @@ export async function SessionChatPage({
       title={title}
       initialMessages={messages}
       initialProposals={proposals}
+      initialKnowledgeProposals={knowledgeProposals}
       flows={listFlows().map(toProposalFlowOption)}
       knownRepos={repos}
       attention={brief.attention}
