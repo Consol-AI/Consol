@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { NavPending } from "@/components/nav-pending";
+import { SignOutButton } from "@/components/sign-out-button";
 import { cn } from "@/lib/utils";
 
 const NAV: {
@@ -31,9 +32,11 @@ const NAV: {
 export function AppSidebar({
   orgName,
   viewerName,
+  canSignOut = false,
 }: {
   orgName: string;
   viewerName: string;
+  canSignOut?: boolean;
 }) {
   const pathname = usePathname();
   const initials = viewerName
@@ -101,7 +104,7 @@ export function AppSidebar({
           <div className="flex size-7 items-center justify-center rounded-full bg-[var(--console-panel)] text-[10px] font-semibold text-[var(--console-ink)] ring-1 ring-[var(--console-line)]">
             {initials}
           </div>
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <p className="truncate text-[12px] font-medium text-[var(--console-ink)]">
               {viewerName}
             </p>
@@ -109,6 +112,7 @@ export function AppSidebar({
               Signed in
             </p>
           </div>
+          {canSignOut ? <SignOutButton /> : null}
         </div>
       </div>
     </aside>

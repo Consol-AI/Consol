@@ -103,6 +103,27 @@ That runs `npx @grok/agent-sdk@0.7.0 serve` against `agents/<slug>/` on the port
 
 Production deploy UX for agents is intentionally out of scope for this slice.
 
+## Sign in with Google
+
+`/login` offers **Continue with Google** (OIDC authorization code + PKCE). After Google verifies the account, Consol issues its own `HttpOnly` session cookie (`consol_session`, 14 days). Sign out from the sidebar. A gate-signed Cursor identity still takes precedence when the app is published on Cursor. Locally, a Google session takes precedence over the simulated Cursor viewer.
+
+Users are matched by Google `sub`. On first login, a Google account whose **verified** email matches an existing workspace member is linked to that member. Otherwise a new user `google:<sub>` is created with their own workspace. Unverified Google emails are rejected.
+
+**Google Cloud Console setup** (once per environment: local, staging, prod):
+
+1. In **APIs & Services → OAuth consent screen**, configure the app with scopes `openid`, `email`, `profile`. Add test users while the app is unverified (Google caps unverified apps at 100 users). Publish or verify it before production.
+2. In **APIs & Services → Credentials → Create credentials → OAuth client ID**, choose type **Web application**.
+3. Under **Authorized redirect URIs**, add `<origin>/api/auth/google/callback`. Locally that is `http://127.0.0.1:43123/api/auth/google/callback`. It must match exactly: scheme, host, port, and path.
+4. Set the env vars below from your secret manager. Never commit them.
+
+| Variable | Purpose |
+| --- | --- |
+| `GOOGLE_CLIENT_ID` | OAuth client id (enables the Google button) |
+| `GOOGLE_CLIENT_SECRET` | OAuth client secret |
+| `GOOGLE_REDIRECT_URI` | Optional; overrides `<request origin>/api/auth/google/callback`. Set it when behind a proxy that rewrites the host |
+| `GOOGLE_ALLOWED_HD` | Optional; restricts sign-in to one Google Workspace domain (`hd` claim) |
+| `CONSOL_SESSION_SECRET` | **Required in production.** Signs session and OAuth-state cookies. Generate with `openssl rand -base64 32`. Dev falls back to a fixed value |
+
 ## Optional environment
 
 | Variable | Purpose |

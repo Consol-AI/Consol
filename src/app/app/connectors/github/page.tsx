@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { GithubOauthCard } from "@/components/github-oauth-card";
+import { SignInRequired } from "@/components/sign-in-required";
 import { getViewer } from "@/lib/auth";
 import { ensureWorkspace } from "@/lib/factory";
 import { getGithubTokenWithSource, resolveRepo } from "@/lib/integrations/local";
@@ -18,13 +19,7 @@ export default async function GithubConnectorPage({
   const viewer = await getViewer();
   const { error, connected: connectedParam } = await searchParams;
   if (!viewer) {
-    return (
-      <div className="m-6 rounded-xl bg-[var(--console-surface)] p-8 text-center shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)] md:m-10">
-        <h1 className="text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
-          Sign in required
-        </h1>
-      </div>
-    );
+    return <SignInRequired />;
   }
 
   const org = await ensureWorkspace(viewer);

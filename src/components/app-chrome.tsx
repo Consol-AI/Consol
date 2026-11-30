@@ -14,7 +14,11 @@ async function DesktopSidebar() {
   const org = await ensureWorkspace(viewer);
   return (
     <div className="hidden md:flex">
-      <AppSidebar orgName={org.name} viewerName={viewer.name} />
+      <AppSidebar
+        orgName={org.name}
+        viewerName={viewer.name}
+        canSignOut={viewer.via === "google"}
+      />
     </div>
   );
 }
@@ -23,7 +27,13 @@ async function MobileChrome() {
   const viewer = await getViewer();
   if (!viewer) return null;
   const org = await ensureWorkspace(viewer);
-  return <AppMobileBar orgName={org.name} viewerName={viewer.name} />;
+  return (
+    <AppMobileBar
+      orgName={org.name}
+      viewerName={viewer.name}
+      canSignOut={viewer.via === "google"}
+    />
+  );
 }
 
 /**
