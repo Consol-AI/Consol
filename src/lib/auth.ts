@@ -13,9 +13,14 @@ export type AppViewer = {
   name: string;
   kind: "person" | "key";
   demo?: boolean;
-  /** How the viewer authenticated; only app sessions ("google") can sign out. */
-  via: "cursor" | "google" | "demo";
+  /** How the viewer authenticated; only app sessions ("google" / "github") can sign out. */
+  via: "cursor" | "google" | "github" | "demo";
 };
+
+/** True when the viewer holds a Consol login session (and can sign out). */
+export function hasAppSession(viewer: Pick<AppViewer, "via"> | null | undefined): boolean {
+  return viewer?.via === "google" || viewer?.via === "github";
+}
 
 const DEMO_VIEWER: AppViewer = {
   sub: "user:demo",
@@ -27,7 +32,7 @@ const DEMO_VIEWER: AppViewer = {
 };
 
 /**
- * Precedence: a real (gate-signed) Cursor identity, then a Google login
+ * Precedence: a real (gate-signed) Cursor identity, then a Google/GitHub login
  * session, then the local simulated Cursor viewer, then the demo teammate.
  */
 async function resolveViewer(
@@ -55,7 +60,7 @@ async function resolveViewer(
       email: session.email,
       name: session.name || session.email || "Teammate",
       kind: "person",
-      via: "google",
+      via: session.provider,
     };
   }
 
