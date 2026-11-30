@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { NoteEditor } from "@/components/knowledge/note-editor";
-import { getViewer } from "@/lib/auth";
+import { requirePageViewer } from "@/lib/auth";
 import { assertOrgAccess, ensureWorkspace } from "@/lib/factory";
 import { formatRelativeTime } from "@/lib/issues/stage-meta";
 import { knowledgeBaseForOrg, NOTES_SOURCE_ID } from "@/lib/knowledge";
@@ -16,8 +16,7 @@ export default async function NotePage({
 }) {
   const { noteId } = await params;
   const { saved } = await searchParams;
-  const viewer = await getViewer();
-  if (!viewer) notFound();
+  const viewer = await requirePageViewer();
   const org = await ensureWorkspace(viewer);
   if (!(await assertOrgAccess(org.id, viewer.sub))) notFound();
 

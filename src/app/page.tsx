@@ -266,7 +266,7 @@ const FAQ = [
   },
   {
     q: "Can I try Consol without setting anything up?",
-    a: "Yes. Open the workspace to explore flows, work, and teammates in a demo environment.",
+    a: "Yes. Sign in with Google or GitHub and you get your own workspace to explore flows, work, and teammates.",
   },
 ];
 

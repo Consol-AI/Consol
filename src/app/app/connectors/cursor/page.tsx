@@ -1,17 +1,13 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { CursorApiKeyCard } from "@/components/cursor-api-key-card";
-import { SignInRequired } from "@/components/sign-in-required";
-import { getViewer } from "@/lib/auth";
+import { requirePageViewer } from "@/lib/auth";
 import { ensureWorkspace } from "@/lib/factory";
 import { cursorEnvApiKey } from "@/lib/integrations/cursor/client";
 import { getPublicCursorConnection } from "@/lib/integrations/cursor/credentials";
 
 export default async function CursorConnectorPage() {
-  const viewer = await getViewer();
-  if (!viewer) {
-    return <SignInRequired />;
-  }
+  const viewer = await requirePageViewer();
 
   const org = await ensureWorkspace(viewer);
   const connection = await getPublicCursorConnection(org.id);

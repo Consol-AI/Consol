@@ -4,7 +4,7 @@ import { ArrowLeft, ArrowRight, Pencil } from "lucide-react";
 import { createCustomFlowAction } from "@/app/flow-actions";
 import { FlowPreview } from "@/components/flow-preview";
 import { Button } from "@/components/ui/button";
-import { getViewer } from "@/lib/auth";
+import { requirePageViewer } from "@/lib/auth";
 import { getFlow } from "@/lib/flows";
 
 export default async function FlowDetailPage({
@@ -13,8 +13,7 @@ export default async function FlowDetailPage({
   params: Promise<{ flowKey: string }>;
 }) {
   const { flowKey } = await params;
-  const viewer = await getViewer();
-  if (!viewer) notFound();
+  await requirePageViewer();
 
   const flow = getFlow(flowKey);
   if (!flow) notFound();

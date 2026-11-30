@@ -1,7 +1,6 @@
 import { notFound } from "next/navigation";
 import { SessionChat } from "@/components/home-chat";
-import { SignInRequired } from "@/components/sign-in-required";
-import { getViewer } from "@/lib/auth";
+import { requirePageViewer } from "@/lib/auth";
 import {
   buildWorkspaceBrief,
   ensureWorkspace,
@@ -30,8 +29,7 @@ export async function SessionChatPage({
 }: {
   sessionId: string | null;
 }) {
-  const viewer = await getViewer();
-  if (!viewer) return <SignInRequired />;
+  const viewer = await requirePageViewer();
 
   let organizationId: string;
   let orgName: string;

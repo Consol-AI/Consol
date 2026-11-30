@@ -1,12 +1,10 @@
 import Link from "next/link";
-import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 import { NoteEditor } from "@/components/knowledge/note-editor";
-import { getViewer } from "@/lib/auth";
+import { requirePageViewer } from "@/lib/auth";
 
 export default async function NewNotePage() {
-  const viewer = await getViewer();
-  if (!viewer) notFound();
+  await requirePageViewer();
 
   return (
     <div className="mx-auto w-full max-w-[760px] space-y-5 px-5 py-6 md:px-8 md:py-8">

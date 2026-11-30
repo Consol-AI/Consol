@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { ModelSettingsCard } from "@/components/model-settings-card";
-import { SignInRequired } from "@/components/sign-in-required";
-import { getViewer } from "@/lib/auth";
+import { requirePageViewer } from "@/lib/auth";
 import {
   getActiveModelRef,
   getModelFailoverRefs,
@@ -11,10 +10,7 @@ import {
 } from "@/lib/models";
 
 export default async function ModelsConnectorPage() {
-  const viewer = await getViewer();
-  if (!viewer) {
-    return <SignInRequired />;
-  }
+  await requirePageViewer();
 
   const options = listConfiguredModelOptions();
   const preference = await readModelPreference();

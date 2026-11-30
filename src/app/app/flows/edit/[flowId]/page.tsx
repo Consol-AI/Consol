@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import { FlowEditor } from "@/components/flow-editor/flow-editor";
-import { getViewer } from "@/lib/auth";
+import { requirePageViewer } from "@/lib/auth";
 import { assertOrgAccess, ensureWorkspace } from "@/lib/factory";
 import { getCustomFlow, listCustomFlowVersions } from "@/lib/flows/custom";
 import { hasTextModel } from "@/lib/models";
@@ -11,8 +11,7 @@ export default async function EditFlowPage({
   params: Promise<{ flowId: string }>;
 }) {
   const { flowId } = await params;
-  const viewer = await getViewer();
-  if (!viewer) notFound();
+  const viewer = await requirePageViewer();
   const org = await ensureWorkspace(viewer);
   if (!(await assertOrgAccess(org.id, viewer.sub))) notFound();
 

@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { SessionRow } from "@/components/session-nav";
-import { SignInRequired } from "@/components/sign-in-required";
-import { getViewer } from "@/lib/auth";
+import { requirePageViewer } from "@/lib/auth";
 import { ensureWorkspace } from "@/lib/factory";
 import { listChatSessions } from "@/lib/sessions";
 import { cn } from "@/lib/utils";
@@ -12,8 +11,7 @@ export default async function SessionsPage({
 }: {
   searchParams: Promise<{ archived?: string }>;
 }) {
-  const viewer = await getViewer();
-  if (!viewer) return <SignInRequired />;
+  const viewer = await requirePageViewer();
   const { archived } = await searchParams;
   const showArchived = archived === "1";
   const org = await ensureWorkspace(viewer);
