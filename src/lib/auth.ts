@@ -1,6 +1,11 @@
 import { cache } from "react";
-import { headers } from "next/headers";
-import { getIdentity } from "../../cursor/identity";
+import { cookies, headers } from "next/headers";
+import { getIdentity, type Identity } from "../../cursor/identity";
+import {
+  cookieFromHeader,
+  readSessionToken,
+  SESSION_COOKIE,
+} from "@/lib/google-auth/session";
 
 export type AppViewer = {
   sub: string;
@@ -8,6 +13,8 @@ export type AppViewer = {
   name: string;
   kind: "person" | "key";
   demo?: boolean;
+  /** How the viewer authenticated; only app sessions ("google") can sign out. */
+  via: "cursor" | "google" | "demo";
 };
 
 const DEMO_VIEWER: AppViewer = {
@@ -16,20 +23,43 @@ const DEMO_VIEWER: AppViewer = {
   name: "Demo Teammate",
   kind: "person",
   demo: true,
+  via: "demo",
 };
 
-/** Per-request memo so layout + page share one identity lookup. */
-export const getViewer = cache(async (): Promise<AppViewer | null> => {
-  const h = await headers();
-  const identity = await getIdentity(h);
-  if (identity.verified && identity.kind === "person") {
+/**
+ * Precedence: a real (gate-signed) Cursor identity, then a Google login
+ * session, then the local simulated Cursor viewer, then the demo teammate.
+ */
+async function resolveViewer(
+  identity: Identity,
+  sessionToken: string | undefined,
+): Promise<AppViewer | null> {
+  const cursorViewer =
+    identity.verified && identity.kind === "person"
+      ? {
+          sub: identity.sub,
+          email: identity.email,
+          name: identity.name || identity.email || "Teammate",
+          kind: identity.kind,
+          via: "cursor" as const,
+        }
+      : null;
+  if (cursorViewer && identity.verified && !identity.simulated) {
+    return cursorViewer;
+  }
+
+  const session = await readSessionToken(sessionToken);
+  if (session) {
     return {
-      sub: identity.sub,
-      email: identity.email,
-      name: identity.name || identity.email || "Teammate",
-      kind: identity.kind,
+      sub: session.sub,
+      email: session.email,
+      name: session.name || session.email || "Teammate",
+      kind: "person",
+      via: "google",
     };
   }
+
+  if (cursorViewer) return cursorViewer;
 
   // Vercel / public previews have no Cursor identity header. Keep the factory
   // usable with a clearly labeled demo teammate until real auth is wired.
@@ -38,23 +68,23 @@ export const getViewer = cache(async (): Promise<AppViewer | null> => {
   }
 
   return null;
+}
+
+/** Per-request memo so layout + page share one identity lookup. */
+export const getViewer = cache(async (): Promise<AppViewer | null> => {
+  const [h, jar] = await Promise.all([headers(), cookies()]);
+  return resolveViewer(await getIdentity(h), jar.get(SESSION_COOKIE)?.value);
 });
 
 /** Viewer for a Route Handler request (same rules as `getViewer`). */
 export async function getRequestViewer(
   request: Request,
 ): Promise<{ sub: string; name: string } | null> {
-  const identity = await getIdentity(request);
-  if (identity.verified && identity.kind === "person") {
-    return {
-      sub: identity.sub,
-      name: identity.name || identity.email || "Teammate",
-    };
-  }
-  if (process.env.VERCEL || process.env.CONSOL_DEMO_AUTH === "1") {
-    return { sub: DEMO_VIEWER.sub, name: DEMO_VIEWER.name };
-  }
-  return null;
+  const viewer = await resolveViewer(
+    await getIdentity(request),
+    cookieFromHeader(request.headers.get("cookie"), SESSION_COOKIE),
+  );
+  return viewer ? { sub: viewer.sub, name: viewer.name } : null;
 }
 
 export async function requireViewer(): Promise<AppViewer> {
