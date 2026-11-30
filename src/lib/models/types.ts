@@ -2,6 +2,13 @@
 
 export type ModelEffort = "low" | "medium" | "high";
 
+export type ModelWorkspace = {
+  /** Absolute path of the checkout; becomes the model's working directory. */
+  dir: string;
+  /** Human label, e.g. "owner/repo @ main". */
+  label: string;
+};
+
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
 export interface TextModel {
@@ -13,6 +20,11 @@ export interface TextModel {
     effort?: ModelEffort;
     /** Cancels the call (e.g. the flow was stopped). */
     abortSignal?: AbortSignal;
+    /**
+     * A checked-out repo the model may read (Read/Glob/Grep). Only providers
+     * that can run file tools (claude-cli) use it; the rest ignore it.
+     */
+    workspace?: ModelWorkspace;
   }): Promise<string>;
   stream(input: {
     system: string;

@@ -3,6 +3,7 @@ import type { AgentToolName } from "@/lib/agents/types";
 import { FlowStoppedError, isStoppedStatus } from "@/lib/flows/errors";
 import { runFlowScript } from "@/lib/flows/scripts";
 import { cancelAgentRunsForWorkItem } from "@/lib/flows/stop";
+import { resolveRepo } from "@/lib/integrations/local";
 import { enqueueStageExecution } from "@/lib/jobs/enqueue";
 import {
   resolveTransition,
@@ -99,6 +100,7 @@ export async function runAgentStage(input: {
   const rolePrompt = asString(config.rolePrompt);
   const allowedTools = asToolList(config.allowedTools);
   const flowProcess = await getProcess(input.item.process_id);
+  const repo = await resolveRepo(input.item.inputs);
 
   const result = await invokeAgent({
     organizationId: flowProcess?.organization_id,
@@ -111,6 +113,7 @@ export async function runAgentStage(input: {
     workItemInputs: input.item.inputs,
     stageName: input.stage.name,
     signal: input.signal,
+    repo,
   });
 
   // Stopped while the agent was thinking: drop its output.
