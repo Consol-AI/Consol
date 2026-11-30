@@ -124,6 +124,26 @@ Users are matched by Google `sub`. On first login, a Google account whose **veri
 | `GOOGLE_ALLOWED_HD` | Optional; restricts sign-in to one Google Workspace domain (`hd` claim) |
 | `CONSOL_SESSION_SECRET` | **Required in production.** Signs session and OAuth-state cookies. Generate with `openssl rand -base64 32`. Dev falls back to a fixed value |
 
+## Sign in with GitHub
+
+`/login` also offers **Continue with GitHub** (OAuth authorization code with `state` and PKCE S256, scopes `read:user user:email`). It issues the same `consol_session` cookie as Google sign-in. The GitHub access token is used only during the callback, to read `/user` and `/user/emails`. It is never stored or logged.
+
+Users are matched **only** by their numeric GitHub user id, so renaming a GitHub account keeps the same Consol user. On first login a new user `github:<id>` is created with their own workspace. Unlike Google, there is **no** automatic linking by email. Sign-in is blocked when the GitHub account has no verified email.
+
+This is a **separate OAuth App** from Connectors → GitHub (`GITHUB_CLIENT_ID`, which requests `repo` scope and a different callback). Create one app per environment (local, staging, prod):
+
+1. Go to **GitHub → Settings → Developer settings → OAuth Apps → New OAuth App**. For an org-owned app, use the org's settings instead.
+2. Set **Homepage URL** to your origin. Set **Authorization callback URL** to `<origin>/api/auth/github/callback`, which locally is `http://127.0.0.1:43123/api/auth/github/callback`.
+3. Generate a client secret and set the env vars below. Never commit them.
+
+| Variable | Purpose |
+| --- | --- |
+| `GITHUB_LOGIN_CLIENT_ID` | OAuth App client id (enables the GitHub button) |
+| `GITHUB_LOGIN_CLIENT_SECRET` | OAuth App client secret |
+| `GITHUB_LOGIN_REDIRECT_URI` | Optional. Overrides `<request origin>/api/auth/github/callback`; set it when a proxy rewrites the host |
+
+`CONSOL_SESSION_SECRET` (above) is also required in production. When the GitHub vars are unset, the button is hidden and `/api/auth/github` redirects to `/login?error=github_not_configured`.
+
 ## Optional environment
 
 | Variable | Purpose |

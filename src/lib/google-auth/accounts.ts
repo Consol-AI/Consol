@@ -14,7 +14,8 @@ export type ExistingUser = { user_sub: string; display_name: string; email: stri
 /** Persistence used by account resolution; swapped for an in-memory fake in tests. */
 export type AccountStore = {
   findIdentity(provider: string, subject: string): Promise<IdentityRecord | null>;
-  touchIdentity(provider: string, subject: string): Promise<void>;
+  /** Bumps last_login_at; refreshes the display-only provider login when given. */
+  touchIdentity(provider: string, subject: string, login?: string): Promise<void>;
   findUserByEmail(email: string): Promise<ExistingUser | null>;
   insertIdentity(row: {
     userSub: string;
@@ -22,6 +23,7 @@ export type AccountStore = {
     subject: string;
     email: string;
     name: string;
+    login?: string;
   }): Promise<void>;
 };
 
@@ -86,11 +88,13 @@ export const sqlAccountStore: AccountStore = {
     );
     return rows[0] ?? null;
   },
-  async touchIdentity(provider, subject) {
+  async touchIdentity(provider, subject, login) {
     await sql(
-      `update user_identities set last_login_at = now()
+      `update user_identities
+         set last_login_at = now(),
+             provider_login = coalesce($3, provider_login)
        where provider = $1 and provider_subject = $2`,
-      [provider, subject],
+      [provider, subject, login ?? null],
     );
   },
   async findUserByEmail(email) {
@@ -105,10 +109,18 @@ export const sqlAccountStore: AccountStore = {
   async insertIdentity(row) {
     await sql(
       `insert into user_identities
-         (id, user_sub, provider, provider_subject, email_at_link, display_name)
-       values ($1, $2, $3, $4, $5, $6)
+         (id, user_sub, provider, provider_subject, email_at_link, display_name, provider_login)
+       values ($1, $2, $3, $4, $5, $6, $7)
        on conflict (provider, provider_subject) do nothing`,
-      [createId("uid"), row.userSub, row.provider, row.subject, row.email, row.name],
+      [
+        createId("uid"),
+        row.userSub,
+        row.provider,
+        row.subject,
+        row.email,
+        row.name,
+        row.login ?? "",
+      ],
     );
   },
 };

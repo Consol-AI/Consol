@@ -1,17 +1,24 @@
 import { jwtVerify, SignJWT } from "jose";
 
-/** App session issued after a successful Google login. */
+/** App session issued after a successful Google or GitHub login. */
 export const SESSION_COOKIE = "consol_session";
 export const SESSION_TTL_SECONDS = 60 * 60 * 24 * 14; // 14 days
 
 const SESSION_AUDIENCE = "consol:session";
 const DEV_SECRET = "consol-dev-session-secret-change-me";
 
+export type SessionProvider = "google" | "github";
+const SESSION_PROVIDERS: readonly SessionProvider[] = ["google", "github"];
+
+function isSessionProvider(value: unknown): value is SessionProvider {
+  return SESSION_PROVIDERS.includes(value as SessionProvider);
+}
+
 export type SessionUser = {
   sub: string;
   email: string;
   name: string;
-  provider: "google";
+  provider: SessionProvider;
 };
 
 /**
@@ -62,7 +69,7 @@ export async function readSessionToken(
       typeof payload.sub !== "string" ||
       typeof payload.email !== "string" ||
       typeof payload.name !== "string" ||
-      payload.provider !== "google"
+      !isSessionProvider(payload.provider)
     ) {
       return null;
     }
@@ -70,14 +77,14 @@ export async function readSessionToken(
       sub: payload.sub,
       email: payload.email,
       name: payload.name,
-      provider: "google",
+      provider: payload.provider,
     };
   } catch {
     return null;
   }
 }
 
-/** Cookie attributes for the session (HttpOnly, Lax for the Google redirect). */
+/** Cookie attributes for the session (HttpOnly, Lax for the OAuth redirect). */
 export function sessionCookieOptions(secure: boolean) {
   return {
     httpOnly: true,

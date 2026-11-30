@@ -5,7 +5,7 @@ import {
   SidebarSkeleton,
 } from "@/components/app-chrome-skeleton";
 import { AppSidebar } from "@/components/app-sidebar";
-import { getViewer } from "@/lib/auth";
+import { getViewer, hasAppSession } from "@/lib/auth";
 import { ensureWorkspace } from "@/lib/factory";
 
 async function DesktopSidebar() {
@@ -17,7 +17,7 @@ async function DesktopSidebar() {
       <AppSidebar
         orgName={org.name}
         viewerName={viewer.name}
-        canSignOut={viewer.via === "google"}
+        canSignOut={hasAppSession(viewer)}
       />
     </div>
   );
@@ -31,7 +31,7 @@ async function MobileChrome() {
     <AppMobileBar
       orgName={org.name}
       viewerName={viewer.name}
-      canSignOut={viewer.via === "google"}
+      canSignOut={hasAppSession(viewer)}
     />
   );
 }

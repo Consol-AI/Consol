@@ -9,6 +9,12 @@ export const LOGIN_ERROR_COPY: Record<string, string> = {
   domain_not_allowed: "That Google account isn't part of an allowed organization.",
   not_configured: "Google sign-in isn't configured for this environment.",
   rate_limited: "Too many sign-in attempts. Wait a minute and try again.",
+  github_denied: "GitHub sign-in was cancelled. You can try again whenever you're ready.",
+  github_state: "Your sign-in attempt expired. Please try again.",
+  github_no_email:
+    "Your GitHub account has no verified email address. Add one on GitHub and try again.",
+  github_unavailable: "GitHub is unavailable right now. Please try again shortly.",
+  github_not_configured: "GitHub sign-in isn't configured for this environment.",
 };
 
 export function loginErrorMessage(code: string | undefined): string | null {
