@@ -34,6 +34,7 @@ export type AuthEnv = {
 /**
  * Local "no login" mode: only when explicitly opted into with
  * `CONSOL_DEMO_AUTH=1`, and never in a production build.
+ * Host markers like `VERCEL` / Railway do **not** enable demo auth.
  */
 export function devAuthEnabled(env: AuthEnv): boolean {
   return env.CONSOL_DEMO_AUTH === "1" && env.NODE_ENV !== "production";

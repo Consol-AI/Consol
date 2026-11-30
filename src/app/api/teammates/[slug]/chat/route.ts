@@ -1,4 +1,5 @@
 import { getRequestViewer } from "@/lib/auth";
+import { ensureWorkspace } from "@/lib/factory";
 import { getTeammateBySlug } from "@/lib/teammates/registry";
 import { runTeammateTurn } from "@/lib/teammates/runtime";
 
@@ -18,6 +19,10 @@ export async function POST(
   if (!viewer) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
+
+  // Teammates are still a global file registry; require a workspace membership
+  // before chat. Org-scoped teammate records land with multi-tenant storage.
+  await ensureWorkspace(viewer);
 
   const { slug } = await context.params;
   const teammate = await getTeammateBySlug(slug);

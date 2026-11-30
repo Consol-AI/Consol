@@ -178,7 +178,7 @@ This is a **separate OAuth App** from Connectors → GitHub (`GITHUB_CLIENT_ID`,
 | `GITHUB_CLIENT_ID` | GitHub OAuth App client id |
 | `GITHUB_CLIENT_SECRET` | GitHub OAuth App client secret |
 | `GITHUB_OAUTH_REDIRECT_URI` | Optional callback URL override |
-| `CONNECTOR_TOKEN_SECRET` | Encrypts stored OAuth tokens (optional; falls back to client secret) |
+| `CONNECTOR_TOKEN_SECRET` | Encrypts stored OAuth tokens (falls back to `GITHUB_CLIENT_SECRET`). **Required on hosted deploys** — production encrypt fails closed without it; local/dev may use a reversible `plain.*` fallback |
 | `CONSOL_GITHUB_DRY_RUN` | Force dry-run PR opens (`1`) even when OAuth is connected |
 | `CURSOR_API_KEY` | Cursor Cloud Agents key for the Build stage |
 | `CONSOL_CURSOR_DRY_RUN` | Force dry-run Cursor builds (`1`) even when a key is set |

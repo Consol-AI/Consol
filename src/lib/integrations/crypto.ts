@@ -2,20 +2,48 @@ import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:
 
 const VERSION = "v1";
 
-function encryptionKey(): Buffer | null {
+/** Env slice used for encryption decisions (injectable in tests). */
+export type CryptoEnv = {
+  NODE_ENV?: string;
+  VERCEL?: string;
+  RAILWAY_ENVIRONMENT?: string;
+  CONNECTOR_TOKEN_SECRET?: string;
+  GITHUB_CLIENT_SECRET?: string;
+};
+
+/**
+ * Hosted / production-like deploys must never write reversible `plain.*`
+ * connector secrets. Local/dev without a secret may still use that fallback.
+ */
+export function requiresConnectorEncryptionSecret(env: CryptoEnv): boolean {
+  if (env.NODE_ENV === "production") return true;
+  if (env.VERCEL?.trim()) return true;
+  if (env.RAILWAY_ENVIRONMENT?.trim()) return true;
+  return false;
+}
+
+function encryptionKey(env: CryptoEnv): Buffer | null {
   const raw =
-    process.env.CONNECTOR_TOKEN_SECRET?.trim() ||
-    process.env.GITHUB_CLIENT_SECRET?.trim() ||
+    env.CONNECTOR_TOKEN_SECRET?.trim() ||
+    env.GITHUB_CLIENT_SECRET?.trim() ||
     "";
   if (!raw) return null;
   return createHash("sha256").update(raw).digest();
 }
 
 /** Encrypt a connector secret for at-rest storage. */
-export function encryptSecret(plaintext: string): string {
-  const key = encryptionKey();
+export function encryptSecret(
+  plaintext: string,
+  env: CryptoEnv = process.env,
+): string {
+  const key = encryptionKey(env);
   if (!key) {
-    // Dev fallback: reversible encoding when no secret is configured.
+    if (requiresConnectorEncryptionSecret(env)) {
+      throw new Error(
+        "CONNECTOR_TOKEN_SECRET (or GITHUB_CLIENT_SECRET) is required to encrypt connector tokens in production",
+      );
+    }
+    // Local/dev fallback: reversible encoding when no secret is configured.
     return `plain.${Buffer.from(plaintext, "utf8").toString("base64url")}`;
   }
   const iv = randomBytes(12);
@@ -33,13 +61,16 @@ export function encryptSecret(plaintext: string): string {
   ].join(".");
 }
 
-export function decryptSecret(payload: string): string {
+export function decryptSecret(
+  payload: string,
+  env: CryptoEnv = process.env,
+): string {
   if (payload.startsWith("plain.")) {
     return Buffer.from(payload.slice("plain.".length), "base64url").toString(
       "utf8",
     );
   }
-  const key = encryptionKey();
+  const key = encryptionKey(env);
   if (!key) {
     throw new Error("CONNECTOR_TOKEN_SECRET (or GITHUB_CLIENT_SECRET) is required to decrypt tokens");
   }
