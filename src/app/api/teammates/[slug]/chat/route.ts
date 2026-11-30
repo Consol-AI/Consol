@@ -1,4 +1,4 @@
-import { getIdentity } from "../../../../../../cursor/identity";
+import { getRequestViewer } from "@/lib/auth";
 import { getTeammateBySlug } from "@/lib/teammates/registry";
 import { runTeammateTurn } from "@/lib/teammates/runtime";
 
@@ -14,14 +14,7 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ slug: string }> },
 ) {
-  const identity = await getIdentity(request);
-  const viewer =
-    identity.verified && identity.kind === "person"
-      ? { sub: identity.sub }
-      : process.env.VERCEL || process.env.CONSOL_DEMO_AUTH === "1"
-        ? { sub: "user:demo" }
-        : null;
-
+  const viewer = await getRequestViewer(request);
   if (!viewer) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }

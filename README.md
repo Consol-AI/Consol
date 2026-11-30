@@ -26,7 +26,7 @@ Open [http://127.0.0.1:43123](http://127.0.0.1:43123).
 Without secrets, Consol uses:
 
 - a local **PGlite** database under `.data/` (schema from `migrations/`)
-- a **simulated Cursor identity** (`cursor/identity.dev.ts`) when `CONSOL_DEMO_AUTH=1`
+- a **simulated Cursor identity** (`cursor/identity.dev.ts`) when `CONSOL_DEMO_AUTH=1` (dev builds only; see [Access control](#access-control))
 - **mock AI replies** when no model key is set
 - a **file registry** for agent teammates at `data/teammates.json`
 
@@ -103,6 +103,16 @@ That runs `npx @grok/agent-sdk@0.7.0 serve` against `agents/<slug>/` on the port
 
 Production deploy UX for agents is intentionally out of scope for this slice.
 
+## Access control
+
+Everything under `/app` and `/api` requires a signed-in viewer. `src/proxy.ts` checks each request with the same rules the pages use (`resolveViewer` in `src/lib/access.ts`):
+
+- Signed-out page visits (`GET`/`HEAD` under `/app`) redirect to `/login?returnTo=<path>`, and sign-in returns you there.
+- Signed-out API calls, server actions and other non-`GET` requests get `401 {"error":"unauthorized"}`.
+- Public without a session: `/`, `/login`, `/api/auth/*` (sign-in, callbacks, logout), `/api/health`, `/opengraph-image` and static assets (`PUBLIC_PATHS` in `src/lib/access.ts`).
+
+A viewer is one of: a gate-signed Cursor identity (published on Cursor), a Google/GitHub `consol_session`, or — only when `CONSOL_DEMO_AUTH=1` **and** `NODE_ENV` is not `production` — the simulated Cursor viewer / demo teammate. Production builds (Docker, Railway, Vercel) therefore always require login, and signing out removes access.
+
 ## Sign in with Google
 
 `/login` offers **Continue with Google** (OIDC authorization code + PKCE). After Google verifies the account, Consol issues its own `HttpOnly` session cookie (`consol_session`, 14 days). Sign out from the sidebar. A gate-signed Cursor identity still takes precedence when the app is published on Cursor. Locally, a Google session takes precedence over the simulated Cursor viewer.
@@ -148,7 +158,7 @@ This is a **separate OAuth App** from Connectors → GitHub (`GITHUB_CLIENT_ID`,
 
 | Variable | Purpose |
 | --- | --- |
-| `CONSOL_DEMO_AUTH` | Enable local demo viewer (`1`) |
+| `CONSOL_DEMO_AUTH` | `1` skips login in local dev (simulated viewer). Ignored when `NODE_ENV=production` |
 | `CONSOL_WORKER` | `inline` runs jobs inside the web process, `off` leaves them to `npm run worker` (default: inline only without `DATABASE_URL`) |
 | `WORKER_CONCURRENCY` | Jobs one worker process runs at once (default `4`) |
 | `DATABASE_URL` | Postgres connection (Railway for testing, or Cursor Apps when published) |

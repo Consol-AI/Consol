@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { BookOpen, Plus, Search, X } from "lucide-react";
 import { ImportNotes } from "@/components/knowledge/import-notes";
-import { SignInRequired } from "@/components/sign-in-required";
-import { getViewer } from "@/lib/auth";
+import { requirePageViewer } from "@/lib/auth";
 import { assertOrgAccess, ensureWorkspace } from "@/lib/factory";
 import { formatRelativeTime } from "@/lib/issues/stage-meta";
 import { knowledgeBaseForOrg, PINNED_TAG } from "@/lib/knowledge";
@@ -23,10 +22,7 @@ export default async function KnowledgePage({
 }: {
   searchParams: Promise<{ q?: string; tag?: string }>;
 }) {
-  const viewer = await getViewer();
-  if (!viewer) {
-    return <SignInRequired />;
-  }
+  const viewer = await requirePageViewer();
 
   const org = await ensureWorkspace(viewer);
   if (!(await assertOrgAccess(org.id, viewer.sub))) {

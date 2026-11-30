@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { IssueFocus } from "@/components/issue-focus";
-import { getViewer } from "@/lib/auth";
+import { requirePageViewer } from "@/lib/auth";
 import {
   assertProcessAccess,
   getWorkItem,
@@ -25,8 +25,7 @@ export default async function WorkItemPage({
   params: Promise<{ itemId: string }>;
 }) {
   const { itemId } = await params;
-  const viewer = await getViewer();
-  if (!viewer) notFound();
+  const viewer = await requirePageViewer();
 
   const item = await getWorkItem(itemId);
   if (!item) notFound();

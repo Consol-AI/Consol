@@ -1,8 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { GithubOauthCard } from "@/components/github-oauth-card";
-import { SignInRequired } from "@/components/sign-in-required";
-import { getViewer } from "@/lib/auth";
+import { requirePageViewer } from "@/lib/auth";
 import { ensureWorkspace } from "@/lib/factory";
 import { getGithubTokenWithSource, resolveRepo } from "@/lib/integrations/local";
 import { getPublicOrganizationConnection } from "@/lib/integrations/connections";
@@ -16,11 +15,8 @@ export default async function GithubConnectorPage({
     connected?: string;
   }>;
 }) {
-  const viewer = await getViewer();
+  const viewer = await requirePageViewer();
   const { error, connected: connectedParam } = await searchParams;
-  if (!viewer) {
-    return <SignInRequired />;
-  }
 
   const org = await ensureWorkspace(viewer);
   const [oauthConnection, repo, token] = await Promise.all([
