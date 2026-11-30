@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { MessagesSquare, Plus } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { SignOutButton } from "@/components/sign-out-button";
 
@@ -26,7 +27,21 @@ export function AppMobileBar({
         </div>
       </div>
       <div className="flex min-w-0 items-center gap-1.5">
-        <p className="truncate text-[12px] text-[var(--console-muted)]">
+        <Link
+          href="/app/sessions"
+          className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] text-[var(--console-muted)] ring-1 ring-[var(--console-line)] hover:text-[var(--console-ink)]"
+        >
+          <MessagesSquare className="size-3.5" aria-hidden />
+          Sessions
+        </Link>
+        <Link
+          href="/app/sessions/new"
+          aria-label="New session"
+          className="inline-flex size-7 items-center justify-center rounded-md bg-[var(--console-ink)] text-white hover:bg-[var(--console-accent)]"
+        >
+          <Plus className="size-3.5" aria-hidden />
+        </Link>
+        <p className="hidden truncate text-[12px] text-[var(--console-muted)] sm:block">
           {viewerName}
         </p>
         {canSignOut ? <SignOutButton /> : null}

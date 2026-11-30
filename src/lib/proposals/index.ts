@@ -13,6 +13,7 @@ import {
   resolveRepo,
 } from "@/lib/integrations/local";
 import { createId } from "@/lib/id";
+import { assertSessionAccess } from "@/lib/sessions";
 import {
   proposalFields,
   REPO_INPUT_KEY,
@@ -26,6 +27,7 @@ export type * from "@/lib/proposals/types";
 type ProposalRow = {
   id: string;
   organization_id: string;
+  session_id: string | null;
   message_id: string | null;
   flow_key: string;
   inputs: unknown;
@@ -40,7 +42,7 @@ type ProposalRow = {
 };
 
 const SELECT_PROPOSALS = `
-  select p.id, p.organization_id, p.message_id, p.flow_key, p.inputs,
+  select p.id, p.organization_id, p.session_id, p.message_id, p.flow_key, p.inputs,
          p.state, p.error, p.work_item_id, p.created_at,
          wi.title as item_title, wi.status as item_status,
          s.name as stage_name, coalesce(s.stage_type, 'legacy') as stage_type
@@ -91,19 +93,24 @@ async function getProposalRow(id: string): Promise<ProposalRow | null> {
   );
 }
 
+/** Proposals in one chat session, oldest first. */
 export async function listProposals(
   organizationId: string,
+  scope: { sessionId: string },
 ): Promise<WorkProposalView[]> {
   const rows = await sql<ProposalRow>(
-    `${SELECT_PROPOSALS} where p.organization_id = $1 order by p.created_at asc`,
-    [organizationId],
+    `${SELECT_PROPOSALS}
+     where p.organization_id = $1 and p.session_id = $2
+     order by p.created_at asc`,
+    [organizationId, scope.sessionId],
   );
   return rows.map(toView);
 }
 
-/** Record a new proposal; any still-open proposal in the thread is superseded. */
+/** Record a new proposal; any still-open proposal in the same session is superseded. */
 export async function createProposal(input: {
   organizationId: string;
+  sessionId: string;
   messageId: string;
   sourceMessageId: string | null;
   flowKey: string;
@@ -112,18 +119,19 @@ export async function createProposal(input: {
 }): Promise<WorkProposalView> {
   await sql(
     `update work_proposals set state = 'superseded', updated_at = now()
-     where organization_id = $1 and state = 'proposed'`,
-    [input.organizationId],
+     where organization_id = $1 and session_id = $2 and state = 'proposed'`,
+    [input.organizationId, input.sessionId],
   );
   const id = createId("wpr");
   await sql(
     `insert into work_proposals (
-       id, organization_id, message_id, source_message_id,
+       id, organization_id, session_id, message_id, source_message_id,
        flow_key, inputs, created_by
-     ) values ($1, $2, $3, $4, $5, $6::jsonb, $7)`,
+     ) values ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)`,
     [
       id,
       input.organizationId,
+      input.sessionId,
       input.messageId,
       input.sourceMessageId,
       input.flowKey,
@@ -193,6 +201,10 @@ async function loadForViewer(
   if (!row) return { ok: false, status: 404, error: "Proposal not found" };
   if (!(await assertOrgAccess(row.organization_id, viewerSub))) {
     return { ok: false, status: 403, error: "Forbidden" };
+  }
+  if (row.session_id) {
+    const access = await assertSessionAccess(row.session_id, viewerSub);
+    if (!access.ok) return { ok: false, status: 404, error: "Proposal not found" };
   }
   return { ok: true, row };
 }
@@ -332,6 +344,7 @@ export async function confirmProposal(input: {
     await markConfirmed(row.id, item.id);
     const message = await addMessage({
       organizationId: row.organization_id,
+      sessionId: row.session_id,
       role: "assistant",
       content: `Started **${item.title}** on the ${flow.name} flow → [Open work item](${workItemHref(item)})`,
       authorName: "Forge AI",
