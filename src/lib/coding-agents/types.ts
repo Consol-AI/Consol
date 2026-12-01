@@ -23,6 +23,8 @@ export type CodingAgentLaunch = CodingAgentRunState & {
   externalRunId: string;
   agentUrl: string;
   dryRun: boolean;
+  /** Optional provider metadata merged into agent_runs.raw_metadata (metering seams). */
+  metadata?: Record<string, unknown>;
 };
 
 export interface CodingAgentProvider {
