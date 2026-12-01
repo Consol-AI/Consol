@@ -105,8 +105,50 @@ async function main() {
     throw new Error(`Expected spec-approve after spec, got ${current?.stage_key}`);
   }
 
-  // Approve spec → build (Cursor dry-run finishes immediately → validate)
+  // Request changes at spec-approve with feedback → Spec reruns with it.
+  const feedback = "Add a rollback plan and mention dark mode.";
   let result = await advanceWorkItem({
+    itemId: item.id,
+    outcome: "reject",
+    actorSub: "smoke",
+    feedback,
+  });
+  if (result.toStageKey !== "spec") {
+    throw new Error(`Expected reject → spec, got ${result.toStageKey}`);
+  }
+  let events = await listStageRunEvents(item.id);
+  const rejectEvent = events.find(
+    (e) => e.stage_key === "spec-approve" && e.outcome === "reject",
+  );
+  const rejectMeta =
+    typeof rejectEvent?.metadata === "string"
+      ? JSON.parse(rejectEvent.metadata)
+      : rejectEvent?.metadata;
+  if (
+    !rejectEvent ||
+    rejectMeta?.feedback !== feedback ||
+    rejectMeta?.targetStageKey !== "spec" ||
+    !rejectEvent.summary.startsWith("Changes requested by smoke:")
+  ) {
+    throw new Error(`Bad reject event: ${JSON.stringify(rejectEvent)}`);
+  }
+  await waitForStage(started.item.id, started.process.id, ["spec-approve"]);
+  events = await listStageRunEvents(item.id);
+  const specRuns = events.filter((e) => e.stage_key === "spec" && e.outcome === "done");
+  const rerun = specRuns[specRuns.length - 1];
+  const rerunMeta =
+    typeof rerun?.metadata === "string" ? JSON.parse(rerun.metadata) : rerun?.metadata;
+  if (specRuns.length < 2 || rerunMeta?.addressedFeedbackEventId !== rejectEvent.id) {
+    throw new Error(`Spec did not rerun with feedback: ${JSON.stringify(specRuns)}`);
+  }
+  item = (await getWorkItem(item.id))!;
+  if (!item.body.includes(feedback)) {
+    console.warn("note: rerun draft doesn't quote the feedback (real model in use?)");
+  }
+  console.log("spec-approve reject→ spec rerun with feedback");
+
+  // Approve spec → build (Cursor dry-run finishes immediately → validate)
+  result = await advanceWorkItem({
     itemId: item.id,
     outcome: "approve",
     actorSub: "smoke",
@@ -205,7 +247,7 @@ async function main() {
     throw new Error(`Expected done status, got ${item.status} at stage ${item.stage_id}`);
   }
 
-  const events = await listStageRunEvents(item.id);
+  events = await listStageRunEvents(item.id);
   const keys = events.map((e) => e.stage_key);
   for (const required of ["spec", "spec-approve", "build", "validate", "ship-approve", "merge"]) {
     if (!keys.includes(required) && required !== "spec") {

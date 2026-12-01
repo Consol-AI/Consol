@@ -61,11 +61,19 @@ function formatInputsForPrompt(inputs?: Record<string, string>): string {
   return lines.length ? `Inputs:\n${lines.join("\n")}` : "";
 }
 
+/** Dedicated prompt section for changes requested at a human gate. */
+export function reviewerFeedbackSection(feedback?: string): string {
+  const text = feedback?.trim();
+  if (!text) return "";
+  return `Reviewer feedback on the previous draft — revise to address every point:\n${text}`;
+}
+
 function mockAgentReply(input: AgentInvokeInput, tools: AgentToolName[]): string {
   const toolsLine = tools.length
     ? `Tools considered: ${tools.join(", ")}.`
     : "No tools configured.";
   const inputsLine = formatInputsForPrompt(input.workItemInputs);
+  const feedback = reviewerFeedbackSection(input.reviewerFeedback);
   return [
     `## ${input.stageName} — agent draft`,
     "",
@@ -75,6 +83,7 @@ function mockAgentReply(input: AgentInvokeInput, tools: AgentToolName[]): string
         ? `Context: ${input.workItemBody.trim().slice(0, 280)}`
         : "Context: (empty brief)"),
     "",
+    ...(feedback ? [feedback, ""] : []),
     "Proposed next steps:",
     "1. Restate the outcome for this stage in one sentence.",
     "2. List acceptance criteria teammates can check.",
@@ -93,8 +102,10 @@ export async function invokeAgent(
     input.workItemTitle,
     ...Object.values(input.workItemInputs ?? {}),
     input.userHint,
+    input.reviewerFeedback,
     input.workItemBody,
   ]);
+  const feedbackSection = reviewerFeedbackSection(input.reviewerFeedback);
   const knowledgeIds = knowledge.documents.map((doc) => doc.id);
 
   const teammate = await getTeammateBySlug(input.agentKey);
@@ -109,6 +120,7 @@ export async function invokeAgent(
       input.userHint ? `Hint: ${input.userHint}` : "",
       knowledge.text,
       INLINE_CONTEXT_NOTE,
+      feedbackSection,
       "Produce a concrete stage deliverable teammates can review.",
     ]
       .filter(Boolean)
@@ -153,6 +165,7 @@ export async function invokeAgent(
     input.userHint ? `Hint: ${input.userHint}` : "",
     knowledge.text,
     INLINE_CONTEXT_NOTE,
+    feedbackSection,
     "Produce a concrete stage deliverable teammates can review.",
   ]
     .filter(Boolean)

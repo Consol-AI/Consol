@@ -1,5 +1,6 @@
 import { getCodingAgent } from "@/lib/coding-agents";
-import { updateWorkItem } from "@/lib/factory";
+import { listStageRunEvents, updateWorkItem } from "@/lib/factory";
+import { pendingFeedbackForStage } from "@/lib/flows/feedback";
 import {
   createAgentRun,
   listAgentRunsForWorkItem,
@@ -105,11 +106,21 @@ export async function runCodingAgentBuild(
     (link) => link.provider === "github" && link.link_type === "pull_request",
   );
   const prUrl = existingInBody || priorPr?.url || null;
+  const pendingFeedback = input.stageKey
+    ? pendingFeedbackForStage(
+        await listStageRunEvents(input.workItemId),
+        input.stageKey,
+      )
+    : null;
   if (prUrl) {
+    // Coding agents can't follow up on an existing PR yet, so feedback sent
+    // back to Build is recorded but not applied automatically.
     return {
       ok: true,
       outcome: "success",
-      summary: `Build already produced a pull request: ${prUrl}`,
+      summary: pendingFeedback
+        ? `Build already produced a pull request: ${prUrl}. Reviewer feedback was recorded, but changes aren't applied to an existing pull request automatically.`
+        : `Build already produced a pull request: ${prUrl}`,
     };
   }
 
@@ -152,6 +163,16 @@ export async function runCodingAgentBuild(
     "",
     input.body.trim() || "(no brief yet)",
     "",
+    ...(pendingFeedback
+      ? [
+          "## Reviewer feedback",
+          "",
+          "A reviewer sent this back with changes to make — address every point:",
+          "",
+          pendingFeedback.feedback,
+          "",
+        ]
+      : []),
     "Open a pull request when done. Keep the change focused and include verification notes in the PR body.",
   ].join("\n");
 
