@@ -56,6 +56,13 @@ describe("devAuthEnabled", () => {
     assert.equal(devAuthEnabled(PROD_WITH_FLAG), false);
     assert.equal(devAuthEnabled({ NODE_ENV: "development", CONSOL_DEMO_AUTH: "true" }), false);
   });
+
+  it("does not treat host markers as demo auth (VERCEL alone is not enough)", () => {
+    // AuthEnv intentionally omits VERCEL / Railway; only CONSOL_DEMO_AUTH gates demo.
+    assert.equal(devAuthEnabled(DEV_OFF), false);
+    assert.equal(resolveViewer(NO_IDENTITY, null, DEV_OFF), null);
+    assert.equal(resolveViewer(NO_IDENTITY, null, { NODE_ENV: "development" }), null);
+  });
 });
 
 describe("resolveViewer", () => {
