@@ -13,12 +13,15 @@ type Props = {
   connected: boolean;
   accountLogin?: string | null;
   envFallbackConfigured?: boolean;
+  /** Local `agent` / `cursor-agent` CLI is installed and authenticated. */
+  localCliReady?: boolean;
 };
 
 export function CursorApiKeyCard({
   connected,
   accountLogin,
   envFallbackConfigured,
+  localCliReady,
 }: Props) {
   const [apiKey, setApiKey] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -73,6 +76,10 @@ export function CursorApiKeyCard({
           <span className="rounded-md bg-[var(--console-accent-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--console-accent)]">
             Connected
           </span>
+        ) : localCliReady ? (
+          <span className="rounded-md bg-[var(--console-accent-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--console-accent)]">
+            Local CLI
+          </span>
         ) : envFallbackConfigured ? (
           <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
             Env fallback
@@ -94,6 +101,9 @@ export function CursorApiKeyCard({
           <p className="text-[12px] text-[var(--console-muted)]">
             Create a key in Cursor Dashboard → API Keys. Without a key, builds
             run in dry-run mode.
+            {localCliReady
+              ? " Your local Cursor CLI login is detected and ready."
+              : null}
             {envFallbackConfigured
               ? " A CURSOR_API_KEY env var is available as fallback."
               : null}

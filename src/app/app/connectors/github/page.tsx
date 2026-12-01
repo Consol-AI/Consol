@@ -1,11 +1,13 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
 import { GithubOauthCard } from "@/components/github-oauth-card";
+import { LocalCliStatus } from "@/components/local-cli-status";
 import { requirePageViewer } from "@/lib/auth";
 import { ensureWorkspace } from "@/lib/factory";
 import { getGithubTokenWithSource, resolveRepo } from "@/lib/integrations/local";
 import { getPublicOrganizationConnection } from "@/lib/integrations/connections";
 import { githubOAuthConfigured } from "@/lib/integrations/github/oauth";
+import { probeLocalClis } from "@/lib/integrations/local-clis";
 
 export default async function GithubConnectorPage({
   searchParams,
@@ -19,11 +21,13 @@ export default async function GithubConnectorPage({
   const { error, connected: connectedParam } = await searchParams;
 
   const org = await ensureWorkspace(viewer);
-  const [oauthConnection, repo, token] = await Promise.all([
+  const [oauthConnection, repo, token, localClis] = await Promise.all([
     getPublicOrganizationConnection(org.id, "github"),
     resolveRepo(),
     getGithubTokenWithSource(org.id),
+    probeLocalClis(),
   ]);
+  const ghCli = localClis.find((p) => p.key === "gh") ?? null;
   const tokenLabel = !token
     ? "None — PRs, checks and merges run as dry-runs. Run gh auth login or set GITHUB_TOKEN."
     : token.source === "oauth"
@@ -75,6 +79,8 @@ export default async function GithubConnectorPage({
           <dd className="mt-1 text-[var(--console-ink)]">{tokenLabel}</dd>
         </div>
       </dl>
+
+      {ghCli ? <LocalCliStatus probes={[ghCli]} /> : null}
 
       <GithubOauthCard
         oauthAppConfigured={githubOAuthConfigured()}
