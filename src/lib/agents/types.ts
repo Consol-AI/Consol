@@ -25,6 +25,8 @@ export type AgentInvokeInput = {
   workItemInputs?: Record<string, string>;
   stageName: string;
   userHint?: string;
+  /** Changes a reviewer requested on the previous draft at a human gate. */
+  reviewerFeedback?: string;
   /** Workspace whose knowledge base notes are added to the prompt. */
   organizationId?: string;
   /** Model ref "<provider>:<model>"; default CONSOL_MODEL / first configured key. */

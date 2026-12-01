@@ -10,6 +10,7 @@ import {
   queueStageIfAutomated,
   type AdvanceOutcome,
 } from "@/lib/flows/runtime";
+import { normalizeFeedback } from "@/lib/flows/feedback";
 import { startFlowWorkItem } from "@/lib/flows/start";
 import {
   assertOrgAccess,
@@ -123,10 +124,20 @@ export async function advanceWorkItemAction(formData: FormData) {
   const itemId = String(formData.get("itemId") ?? "");
   const outcome = String(formData.get("outcome") ?? "default") as AdvanceOutcome;
   const execute = String(formData.get("execute") ?? "") === "1";
+  const feedback = normalizeFeedback(formData.get("feedback"));
   const item = await getWorkItem(itemId);
   if (!item) throw new Error("Item not found");
   const process = await assertProcessAccess(item.process_id, viewer.sub);
   if (!process) throw new Error("Forbidden");
+
+  if (!execute && outcome === "reject" && !feedback) {
+    const current = (await listStages(process.id)).find(
+      (s) => s.id === item.stage_id,
+    );
+    if (current?.stage_type === "human") {
+      throw new Error("Describe what should change before sending this back.");
+    }
+  }
 
   const result = execute
     ? await queueCurrentStage({ itemId, actorSub: viewer.sub })
@@ -135,6 +146,7 @@ export async function advanceWorkItemAction(formData: FormData) {
         outcome,
         actorSub: viewer.sub,
         execute: false,
+        feedback: feedback || undefined,
       });
   revalidateWorkPaths({ itemId });
   return result;

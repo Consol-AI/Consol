@@ -36,6 +36,11 @@ import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  feedbackExcerpt,
+  MAX_FEEDBACK_LENGTH,
+  pendingFeedbackForStage,
+} from "@/lib/flows/feedback";
 import { parseStageConfig } from "@/lib/flows/stage-config";
 import { legalOutcomesForStage } from "@/lib/flows/transitions";
 import {
@@ -179,11 +184,15 @@ export function IssueFocus({
     });
   }
 
-  function onAdvance(outcome: string, options?: { execute?: boolean }) {
+  function onAdvance(
+    outcome: string,
+    options?: { execute?: boolean; feedback?: string },
+  ) {
     const formData = new FormData();
     formData.set("itemId", item.id);
     formData.set("outcome", outcome);
     if (options?.execute) formData.set("execute", "1");
+    if (options?.feedback) formData.set("feedback", options.feedback);
     run(
       outcome,
       async () => (await advanceWorkItemAction(formData)).summary,
@@ -570,7 +579,10 @@ type NowPanelProps = {
   jobState: WorkItemJobState;
   pending: boolean;
   pendingAction: string | null;
-  onAdvance: (outcome: string, options?: { execute?: boolean }) => void;
+  onAdvance: (
+    outcome: string,
+    options?: { execute?: boolean; feedback?: string },
+  ) => void;
   onMove: (stageId: string) => void;
 };
 
@@ -652,13 +664,29 @@ function NowPanel(props: NowPanelProps) {
 
   // 1. Something is running on the worker (or an external coding agent).
   if (jobState.active || agentRunActive) {
+    const revising = pendingFeedbackForStage(
+      props.runEvents,
+      current.stage_key || current.id,
+    );
     return (
       <WorkingNowPanel
         current={current}
         jobState={jobState}
         latestAgentRun={latestAgentRun}
         agentRunActive={agentRunActive}
-        footer={<PrList links={props.prLinks} />}
+        footer={
+          <>
+            {revising ? (
+              <div className="border-t border-[var(--console-line)] px-5 py-3 text-[12px] text-[var(--console-muted)]">
+                <span className="font-medium text-[var(--console-ink)]">
+                  Revising based on feedback:
+                </span>{" "}
+                {feedbackExcerpt(revising.feedback, 240)}
+              </div>
+            ) : null}
+            <PrList links={props.prLinks} />
+          </>
+        }
       />
     );
   }
@@ -697,84 +725,8 @@ function NowPanel(props: NowPanelProps) {
 
   // 3. A human gate — show exactly what is being approved, with the decision.
   if (current.stage_type === "human") {
-    const lastEvent = props.runEvents[props.runEvents.length - 1];
-    const reviewDraft =
-      lastEvent?.stage_type === "agent" ? props.outputs[props.outputs.length - 1] : null;
-    const decisions = flowBacked ? (
-      <div className="flex flex-wrap gap-1.5">
-        {props.outcomes.map((outcome) => (
-          <Button
-            key={outcome}
-            type="button"
-            size="sm"
-            variant={outcome === "reject" ? "outline" : "default"}
-            disabled={pending}
-            onClick={() => onAdvance(outcome)}
-            className={cn(
-              "h-8 gap-1.5 text-[12px]",
-              outcome === "reject"
-                ? "border-[var(--console-line)] bg-white text-[var(--console-ink)] hover:border-red-300 hover:bg-red-50 hover:text-red-700"
-                : "bg-emerald-600 text-white hover:bg-emerald-700",
-            )}
-          >
-            {pendingAction === outcome ? (
-              <Loader2 className="size-3.5 animate-spin" />
-            ) : outcome === "reject" ? (
-              <X className="size-3.5" />
-            ) : (
-              <Check className="size-3.5" />
-            )}
-            {outcome === "approve"
-              ? "Approve"
-              : outcome === "reject"
-                ? "Request changes"
-                : titleCase(outcome)}
-          </Button>
-        ))}
-      </div>
-    ) : null;
     return (
-      <section className={cn(card, "ring-amber-300")}>
-        <div className="flex flex-wrap items-center gap-3 border-b border-amber-200 bg-amber-50 px-5 py-4">
-          <ShieldCheck className="size-5 shrink-0 text-amber-700" />
-          <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-amber-800">
-              Needs your review
-            </p>
-            <p className="mt-0.5 text-[16px] font-semibold text-[var(--console-ink)]">
-              {current.name}
-            </p>
-            <p className="text-[12px] text-amber-900/80">
-              {String(config.responsible ?? "Owner")} ·{" "}
-              {String(config.approves ?? "Approve to continue")}
-            </p>
-          </div>
-          {decisions}
-        </div>
-        {reviewDraft ? (
-          <>
-            <div className="px-5 py-4">
-              <p className="mb-3 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--console-faint)]">
-                <Bot className="size-3.5" />
-                {reviewDraft.heading}
-              </p>
-              <Markdown>{reviewDraft.content}</Markdown>
-            </div>
-            {decisions ? (
-              <div className="flex justify-end border-t border-[var(--console-line)] bg-[var(--console-panel)]/50 px-5 py-3">
-                {decisions}
-              </div>
-            ) : null}
-          </>
-        ) : (
-          <ReviewEvidence
-            runEvents={props.runEvents}
-            ordered={ordered}
-            current={current}
-            prLinks={props.prLinks}
-          />
-        )}
-      </section>
+      <HumanGatePanel key={current.id} {...props} current={current} config={config} />
     );
   }
 
@@ -838,6 +790,163 @@ function NowPanel(props: NowPanelProps) {
           </span>
         </div>
       ) : null}
+    </section>
+  );
+}
+
+/** A human gate: what is being approved, with approve / request-changes. */
+function HumanGatePanel(
+  props: NowPanelProps & { current: Stage; config: Record<string, unknown> },
+) {
+  const { current, config, flowBacked, ordered, pending, pendingAction, onAdvance } =
+    props;
+  const [requesting, setRequesting] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const trimmed = feedback.trim();
+
+  const lastEvent = props.runEvents[props.runEvents.length - 1];
+  const reviewDraft =
+    lastEvent?.stage_type === "agent" ? props.outputs[props.outputs.length - 1] : null;
+
+  const decisions = flowBacked ? (
+    <div className="flex flex-wrap gap-1.5">
+      {props.outcomes.map((outcome) => (
+        <Button
+          key={outcome}
+          type="button"
+          size="sm"
+          variant={outcome === "reject" ? "outline" : "default"}
+          disabled={pending || (outcome === "reject" && requesting)}
+          onClick={() =>
+            outcome === "reject" ? setRequesting(true) : onAdvance(outcome)
+          }
+          className={cn(
+            "h-8 gap-1.5 text-[12px]",
+            outcome === "reject"
+              ? "border-[var(--console-line)] bg-white text-[var(--console-ink)] hover:border-red-300 hover:bg-red-50 hover:text-red-700"
+              : "bg-emerald-600 text-white hover:bg-emerald-700",
+          )}
+        >
+          {pendingAction === outcome ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : outcome === "reject" ? (
+            <X className="size-3.5" />
+          ) : (
+            <Check className="size-3.5" />
+          )}
+          {outcome === "approve"
+            ? "Approve"
+            : outcome === "reject"
+              ? "Request changes"
+              : titleCase(outcome)}
+        </Button>
+      ))}
+    </div>
+  ) : null;
+
+  const feedbackForm = requesting ? (
+    <form
+      className="space-y-2 border-b border-amber-200 bg-amber-50/40 px-5 py-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!trimmed || pending) return;
+        onAdvance("reject", { feedback: trimmed });
+      }}
+    >
+      <label
+        htmlFor={`gate-feedback-${current.id}`}
+        className="block text-[12px] font-medium text-[var(--console-ink)]"
+      >
+        What should change?
+      </label>
+      <Textarea
+        id={`gate-feedback-${current.id}`}
+        autoFocus
+        value={feedback}
+        maxLength={MAX_FEEDBACK_LENGTH}
+        onChange={(event) => setFeedback(event.target.value)}
+        placeholder="What should change?"
+        className="min-h-24 bg-white text-[13px]"
+        disabled={pending}
+      />
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] text-[var(--console-faint)]">
+          {feedback.length}/{MAX_FEEDBACK_LENGTH}
+        </span>
+        <div className="flex gap-1.5">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() => {
+              setRequesting(false);
+              setFeedback("");
+            }}
+            className="h-8 border-[var(--console-line)] bg-white text-[12px]"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            size="sm"
+            disabled={pending || !trimmed}
+            className="h-8 gap-1.5 bg-[var(--console-ink)] text-[12px] text-white hover:bg-red-700"
+          >
+            {pendingAction === "reject" ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <RotateCcw className="size-3.5" />
+            )}
+            Send back
+          </Button>
+        </div>
+      </div>
+    </form>
+  ) : null;
+
+  return (
+    <section className={cn(card, "ring-amber-300")}>
+      <div className="flex flex-wrap items-center gap-3 border-b border-amber-200 bg-amber-50 px-5 py-4">
+        <ShieldCheck className="size-5 shrink-0 text-amber-700" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-amber-800">
+            Needs your review
+          </p>
+          <p className="mt-0.5 text-[16px] font-semibold text-[var(--console-ink)]">
+            {current.name}
+          </p>
+          <p className="text-[12px] text-amber-900/80">
+            {String(config.responsible ?? "Owner")} ·{" "}
+            {String(config.approves ?? "Approve to continue")}
+          </p>
+        </div>
+        {decisions}
+      </div>
+      {feedbackForm}
+      {reviewDraft ? (
+        <>
+          <div className="px-5 py-4">
+            <p className="mb-3 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--console-faint)]">
+              <Bot className="size-3.5" />
+              {reviewDraft.heading}
+            </p>
+            <Markdown>{reviewDraft.content}</Markdown>
+          </div>
+          {decisions && !requesting ? (
+            <div className="flex justify-end border-t border-[var(--console-line)] bg-[var(--console-panel)]/50 px-5 py-3">
+              {decisions}
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <ReviewEvidence
+          runEvents={props.runEvents}
+          ordered={ordered}
+          current={current}
+          prLinks={props.prLinks}
+        />
+      )}
     </section>
   );
 }

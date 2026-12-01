@@ -32,7 +32,7 @@ export function describeActivity(entry: {
     return { verb: `agent run ${outcome}`, tone: "neutral" };
   }
   if (outcome === "failure") return { verb: "failed", tone: "bad" };
-  if (outcome === "reject") return { verb: "rejected", tone: "bad" };
+  if (outcome === "reject") return { verb: "changes requested", tone: "bad" };
   if (outcome === "approve") return { verb: "approved", tone: "good" };
   if (outcome === "cancelled") return { verb: "flow stopped", tone: "neutral" };
   return { verb: "completed", tone: "good" };

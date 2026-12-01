@@ -1,6 +1,11 @@
 import { invokeAgent } from "@/lib/agents";
 import type { AgentToolName } from "@/lib/agents/types";
 import { FlowStoppedError, isStoppedStatus } from "@/lib/flows/errors";
+import {
+  feedbackExcerpt,
+  normalizeFeedback,
+  pendingFeedbackForStage,
+} from "@/lib/flows/feedback";
 import { runFlowScript } from "@/lib/flows/scripts";
 import { cancelAgentRunsForWorkItem } from "@/lib/flows/stop";
 import { resolveRepo } from "@/lib/integrations/local";
@@ -14,6 +19,7 @@ import {
   addStageRunEvent,
   getProcess,
   getWorkItem,
+  listStageRunEvents,
   listStageTransitions,
   listStages,
   moveWorkItem,
@@ -101,8 +107,14 @@ export async function runAgentStage(input: {
   const allowedTools = asToolList(config.allowedTools);
   const flowProcess = await getProcess(input.item.process_id);
   const repo = await resolveRepo(input.item.inputs);
+  const stageKey = input.stage.stage_key || input.stage.id;
+  const pending = pendingFeedbackForStage(
+    await listStageRunEvents(input.item.id),
+    stageKey,
+  );
 
   const result = await invokeAgent({
+    reviewerFeedback: pending?.feedback,
     organizationId: flowProcess?.organization_id,
     agentKey,
     rolePrompt: rolePrompt || undefined,
@@ -118,6 +130,10 @@ export async function runAgentStage(input: {
 
   // Stopped while the agent was thinking: drop its output.
   await assertStillRunning(input.item.id, input.signal);
+
+  const summary = pending
+    ? `${result.agentName} revised the ${input.stage.name} draft based on reviewer feedback.`
+    : `${result.agentName} produced a ${input.stage.name} draft.`;
 
   const nextBody = [
     input.item.body.trim(),
@@ -145,18 +161,24 @@ export async function runAgentStage(input: {
   await addStageRunEvent({
     workItemId: input.item.id,
     processId: input.item.process_id,
-    stageKey: input.stage.stage_key || input.stage.id,
+    stageKey,
     stageType: "agent",
     outcome: "done",
-    summary: `${result.agentName} produced a ${input.stage.name} draft.`,
+    summary,
     createdBy: input.actorSub,
-    metadata: result.knowledgeIds?.length
-      ? { knowledgeIds: result.knowledgeIds }
-      : undefined,
+    metadata:
+      result.knowledgeIds?.length || pending
+        ? {
+            ...(result.knowledgeIds?.length
+              ? { knowledgeIds: result.knowledgeIds }
+              : {}),
+            ...(pending ? { addressedFeedbackEventId: pending.eventId } : {}),
+          }
+        : undefined,
   });
 
   return {
-    summary: `${result.agentName} produced a ${input.stage.name} draft.`,
+    summary,
     content: result.content,
   };
 }
@@ -291,6 +313,8 @@ export async function advanceWorkItem(input: {
   execute?: boolean;
   /** Aborts in-flight agent work when the flow is stopped. */
   signal?: AbortSignal;
+  /** What the reviewer wants changed (human gate "reject"). */
+  feedback?: string;
 }): Promise<AdvanceResult> {
   const item = await getWorkItem(input.itemId);
   if (!item) throw new Error("Item not found");
@@ -352,10 +376,22 @@ export async function advanceWorkItem(input: {
       throw new Error("Human gates require approve or reject");
     }
     const config = stageConfig(stage);
-    summary =
-      outcome === "approve"
-        ? `Approved by ${input.actorSub}: ${asString(config.approves, stage.name)}`
-        : `Rejected by ${input.actorSub}: returned for more work`;
+    const feedback = normalizeFeedback(input.feedback);
+    const gateEdge = resolveTransition(transitions, stageKey, outcome);
+    let metadata: Record<string, unknown> | undefined;
+    let note: string;
+    if (outcome === "approve") {
+      summary = `Approved by ${input.actorSub}: ${asString(config.approves, stage.name)}`;
+      note = summary;
+    } else if (feedback) {
+      summary = `Changes requested by ${input.actorSub}: ${feedbackExcerpt(feedback)}`;
+      metadata = { feedback, targetStageKey: gateEdge?.to_stage_key ?? null };
+      note = `**Changes requested on ${stage.name}:**\n\n${feedback}`;
+    } else {
+      summary = `Changes requested by ${input.actorSub}: returned for more work`;
+      metadata = { targetStageKey: gateEdge?.to_stage_key ?? null };
+      note = summary;
+    }
     await addStageRunEvent({
       workItemId: item.id,
       processId: process.id,
@@ -364,11 +400,12 @@ export async function advanceWorkItem(input: {
       outcome,
       summary,
       createdBy: input.actorSub,
+      metadata,
     });
     await appendSystemNote({
       processId: process.id,
       workItemId: item.id,
-      content: summary,
+      content: note,
       authorName: "Human gate",
     });
   }
