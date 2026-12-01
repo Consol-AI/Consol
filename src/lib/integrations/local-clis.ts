@@ -1,0 +1,390 @@
+import { execFile } from "node:child_process";
+import { existsSync } from "node:fs";
+import path from "node:path";
+import { promisify } from "node:util";
+import { claudeCliPath } from "@/lib/models/claude-cli";
+
+/**
+ * Local-dev probes for CLIs Consol can reuse without OAuth/API keys:
+ * Claude Code (`claude`), Cursor Agent (`agent` / `cursor-agent`), and GitHub (`gh`).
+ * Hosted deploys skip shelling out.
+ */
+
+const exec = promisify(execFile);
+
+export type LocalCliKey = "claude" | "cursor" | "gh";
+
+export type LocalCliProbe = {
+  key: LocalCliKey;
+  name: string;
+  /** Absolute path when found on PATH (or CONSOL_*_BIN). */
+  bin: string | null;
+  installed: boolean;
+  authenticated: boolean;
+  /** Short account / login label when known. */
+  accountLabel: string | null;
+  /** Human-readable status for the Connectors UI. */
+  detail: string;
+};
+
+export type LocalCliEnv = {
+  NODE_ENV?: string;
+  VERCEL?: string;
+  RAILWAY_ENVIRONMENT?: string;
+  CONSOL_LOCAL_CLIS?: string;
+  CONSOL_CLAUDE_BIN?: string;
+  CONSOL_CURSOR_BIN?: string;
+  PATH?: string;
+};
+
+/** True when Consol should probe the host for installed CLIs. */
+export function localCliDetectionEnabled(
+  env: LocalCliEnv = process.env,
+): boolean {
+  const flag = env.CONSOL_LOCAL_CLIS?.trim().toLowerCase();
+  if (flag === "0" || flag === "false" || flag === "off") return false;
+  if (flag === "1" || flag === "true" || flag === "on") return true;
+  // Hosted/production-like: never shell out for CLI probes.
+  if (env.NODE_ENV === "production") return false;
+  if (env.VERCEL?.trim()) return false;
+  if (env.RAILWAY_ENVIRONMENT?.trim()) return false;
+  return true;
+}
+
+function findOnPath(
+  names: string[],
+  envPath: string | undefined = process.env.PATH,
+): string | null {
+  for (const dir of (envPath ?? "").split(path.delimiter)) {
+    if (!dir) continue;
+    for (const name of names) {
+      const candidate = path.join(dir, name);
+      if (existsSync(candidate)) return candidate;
+    }
+  }
+  return null;
+}
+
+export function cursorCliPath(env: LocalCliEnv = process.env): string | null {
+  const explicit = env.CONSOL_CURSOR_BIN?.trim();
+  if (explicit) return existsSync(explicit) ? explicit : null;
+  return findOnPath(["cursor-agent", "agent"], env.PATH);
+}
+
+export function ghCliPath(env: LocalCliEnv = process.env): string | null {
+  return findOnPath(["gh"], env.PATH);
+}
+
+type RunResult = {
+  ok: boolean;
+  stdout: string;
+  stderr: string;
+  code: number | null;
+};
+
+async function run(
+  bin: string,
+  args: string[],
+  timeoutMs = 5_000,
+): Promise<RunResult> {
+  try {
+    const { stdout, stderr } = await exec(bin, args, {
+      timeout: timeoutMs,
+      env: process.env,
+      maxBuffer: 256 * 1024,
+    });
+    return {
+      ok: true,
+      stdout: String(stdout ?? "").trim(),
+      stderr: String(stderr ?? "").trim(),
+      code: 0,
+    };
+  } catch (err) {
+    const e = err as {
+      code?: number | string;
+      stdout?: string | Buffer;
+      stderr?: string | Buffer;
+      killed?: boolean;
+    };
+    return {
+      ok: false,
+      stdout: String(e.stdout ?? "").trim(),
+      stderr: String(e.stderr ?? "").trim(),
+      code: typeof e.code === "number" ? e.code : null,
+    };
+  }
+}
+
+/** Parse `claude auth status` JSON (or tolerate text). */
+export function parseClaudeAuthStatus(stdout: string, exitOk: boolean): {
+  authenticated: boolean;
+  accountLabel: string | null;
+} {
+  const text = stdout.trim();
+  if (!text) {
+    return { authenticated: exitOk, accountLabel: null };
+  }
+  try {
+    const json = JSON.parse(text) as {
+      loggedIn?: boolean;
+      authenticated?: boolean;
+      authMethod?: string;
+      email?: string;
+      account?: { email?: string; name?: string } | string;
+      user?: { email?: string; name?: string };
+    };
+    const method = json.authMethod?.trim().toLowerCase();
+    const authenticated =
+      json.loggedIn === true ||
+      json.authenticated === true ||
+      (typeof method === "string" && method !== "" && method !== "none") ||
+      exitOk;
+    const account =
+      typeof json.account === "string"
+        ? json.account.trim()
+        : json.account?.email?.trim() || json.account?.name?.trim() || null;
+    const accountLabel =
+      json.email?.trim() ||
+      account ||
+      json.user?.email?.trim() ||
+      json.user?.name?.trim() ||
+      (method && method !== "none" ? method : null);
+    return { authenticated, accountLabel };
+  } catch {
+    const lower = text.toLowerCase();
+    if (
+      /\bnot (logged|signed) in\b/.test(lower) ||
+      /\bunauthenticated\b/.test(lower)
+    ) {
+      return { authenticated: false, accountLabel: null };
+    }
+    const email = text.match(/[\w.+-]+@[\w.-]+\.\w+/)?.[0] ?? null;
+    return { authenticated: exitOk || Boolean(email), accountLabel: email };
+  }
+}
+
+/** Parse `agent status --format json` / text. */
+export function parseCursorAuthStatus(stdout: string, exitOk: boolean): {
+  authenticated: boolean;
+  accountLabel: string | null;
+} {
+  const text = stdout.trim();
+  if (!text) {
+    return { authenticated: exitOk, accountLabel: null };
+  }
+  try {
+    const json = JSON.parse(text) as {
+      authenticated?: boolean;
+      loggedIn?: boolean;
+      email?: string;
+      user?: { email?: string; name?: string; username?: string };
+      account?: { email?: string; name?: string; username?: string } | string;
+    };
+    const authenticated =
+      json.authenticated === true || json.loggedIn === true || exitOk;
+    const account =
+      typeof json.account === "string"
+        ? json.account.trim()
+        : json.account?.email?.trim() ||
+          json.account?.username?.trim() ||
+          json.account?.name?.trim() ||
+          null;
+    const accountLabel =
+      json.email?.trim() ||
+      account ||
+      json.user?.email?.trim() ||
+      json.user?.username?.trim() ||
+      json.user?.name?.trim() ||
+      null;
+    return { authenticated, accountLabel };
+  } catch {
+    const lower = text.toLowerCase();
+    if (
+      /\bnot (logged|signed) in\b/.test(lower) ||
+      /\bunauthenticated\b/.test(lower)
+    ) {
+      return { authenticated: false, accountLabel: null };
+    }
+    const email = text.match(/[\w.+-]+@[\w.-]+\.\w+/)?.[0] ?? null;
+    const user = text.match(/@([\w-]+)/)?.[1] ?? null;
+    return {
+      authenticated: exitOk || Boolean(email) || /\blogged in\b/.test(lower),
+      accountLabel: email ?? (user ? `@${user}` : null),
+    };
+  }
+}
+
+async function probeClaude(): Promise<LocalCliProbe> {
+  const bin = claudeCliPath();
+  if (!bin) {
+    return {
+      key: "claude",
+      name: "Claude Code",
+      bin: null,
+      installed: false,
+      authenticated: false,
+      accountLabel: null,
+      detail: "claude CLI not found on PATH. Install Claude Code, then run claude auth login.",
+    };
+  }
+  const result = await run(bin, ["auth", "status"]);
+  const parsed = parseClaudeAuthStatus(
+    result.stdout || result.stderr,
+    result.ok,
+  );
+  if (!parsed.authenticated) {
+    return {
+      key: "claude",
+      name: "Claude Code",
+      bin,
+      installed: true,
+      authenticated: false,
+      accountLabel: null,
+      detail: "Installed — run claude auth login to use it for models and local builds.",
+    };
+  }
+  return {
+    key: "claude",
+    name: "Claude Code",
+    bin,
+    installed: true,
+    authenticated: true,
+    accountLabel: parsed.accountLabel,
+    detail: parsed.accountLabel
+      ? `Authenticated as ${parsed.accountLabel}`
+      : "Authenticated via local claude CLI login",
+  };
+}
+
+async function probeCursor(): Promise<LocalCliProbe> {
+  const bin = cursorCliPath();
+  if (!bin) {
+    return {
+      key: "cursor",
+      name: "Cursor CLI",
+      bin: null,
+      installed: false,
+      authenticated: false,
+      accountLabel: null,
+      detail:
+        "agent / cursor-agent not found on PATH. Install the Cursor CLI, then run agent login.",
+    };
+  }
+  // Prefer JSON; fall back to plain status if the flag is unsupported.
+  let result = await run(bin, ["status", "--format", "json"]);
+  if (!result.ok && /unknown|unexpected|invalid/i.test(result.stderr)) {
+    result = await run(bin, ["status"]);
+  }
+  const parsed = parseCursorAuthStatus(
+    result.stdout || result.stderr,
+    result.ok,
+  );
+  if (!parsed.authenticated) {
+    return {
+      key: "cursor",
+      name: "Cursor CLI",
+      bin,
+      installed: true,
+      authenticated: false,
+      accountLabel: null,
+      detail: "Installed — run agent login (or set CURSOR_API_KEY) to use Cursor locally.",
+    };
+  }
+  return {
+    key: "cursor",
+    name: "Cursor CLI",
+    bin,
+    installed: true,
+    authenticated: true,
+    accountLabel: parsed.accountLabel,
+    detail: parsed.accountLabel
+      ? `Authenticated as ${parsed.accountLabel}`
+      : "Authenticated via local Cursor CLI login",
+  };
+}
+
+async function probeGh(): Promise<LocalCliProbe> {
+  const bin = ghCliPath();
+  if (!bin) {
+    return {
+      key: "gh",
+      name: "GitHub CLI",
+      bin: null,
+      installed: false,
+      authenticated: false,
+      accountLabel: null,
+      detail: "gh not found on PATH. Install GitHub CLI, then run gh auth login.",
+    };
+  }
+  const token = await run(bin, ["auth", "token"]);
+  if (!token.ok || !token.stdout) {
+    return {
+      key: "gh",
+      name: "GitHub CLI",
+      bin,
+      installed: true,
+      authenticated: false,
+      accountLabel: null,
+      detail: "Installed — run gh auth login to open PRs with your local login.",
+    };
+  }
+  // Prefer auth status text — `gh api user` can 403 for some integration tokens.
+  const status = await run(bin, ["auth", "status"]);
+  const statusText = `${status.stdout}\n${status.stderr}`;
+  const login =
+    statusText.match(/Logged in to github\.com account (\S+)/i)?.[1] ??
+    statusText.match(/account (\S+)/i)?.[1] ??
+    null;
+  const clean = login?.replace(/^@/, "").replace(/\s.*/, "") || null;
+  return {
+    key: "gh",
+    name: "GitHub CLI",
+    bin,
+    installed: true,
+    authenticated: true,
+    accountLabel: clean ? `@${clean}` : null,
+    detail: clean
+      ? `Authenticated as @${clean}`
+      : "Authenticated via local gh CLI login",
+  };
+}
+
+let probeCache: Promise<LocalCliProbe[]> | null = null;
+
+/** Probe installed + authenticated local CLIs (cached per process). */
+export async function probeLocalClis(
+  env: LocalCliEnv = process.env,
+): Promise<LocalCliProbe[]> {
+  if (!localCliDetectionEnabled(env)) return [];
+  probeCache ??= Promise.all([probeClaude(), probeCursor(), probeGh()]);
+  return probeCache;
+}
+
+/** Test helper — clear the in-process probe cache. */
+export function clearLocalCliProbeCache(): void {
+  probeCache = null;
+}
+
+/** Map a CLI probe onto the connector catalog key it unlocks. */
+export function connectorKeyForLocalCli(
+  key: LocalCliKey,
+): "models" | "cursor" | "github" {
+  if (key === "claude") return "models";
+  if (key === "cursor") return "cursor";
+  return "github";
+}
+
+/** Connectors that have an authenticated local CLI ready to use. */
+export async function localCliConnectedConnectors(
+  env: LocalCliEnv = process.env,
+): Promise<Partial<Record<"models" | "cursor" | "github", LocalCliProbe>>> {
+  const probes = await probeLocalClis(env);
+  const out: Partial<
+    Record<"models" | "cursor" | "github", LocalCliProbe>
+  > = {};
+  for (const probe of probes) {
+    if (!probe.authenticated) continue;
+    out[connectorKeyForLocalCli(probe.key)] = probe;
+  }
+  return out;
+}

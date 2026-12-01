@@ -182,6 +182,9 @@ This is a **separate OAuth App** from Connectors → GitHub (`GITHUB_CLIENT_ID`,
 | `CONSOL_GITHUB_DRY_RUN` | Force dry-run PR opens (`1`) even when OAuth is connected |
 | `CURSOR_API_KEY` | Cursor Cloud Agents key for the Build stage |
 | `CONSOL_CURSOR_DRY_RUN` | Force dry-run Cursor builds (`1`) even when a key is set |
+| `CONSOL_LOCAL_CLIS` | Probe host for `claude` / Cursor `agent` / `gh` on Connectors (`1` force on, `0` force off). Default: on in local/dev, off on production/Vercel/Railway |
+| `CONSOL_CLAUDE_BIN` | Optional absolute path to the `claude` CLI |
+| `CONSOL_CURSOR_BIN` | Optional absolute path to the Cursor CLI (`agent` / `cursor-agent`) |
 
 ### Building Consol with Consol
 
@@ -195,7 +198,7 @@ No OAuth app or UI setup needed — everything comes from your local checkout an
 5. Approve the spec — the coding agent opens a PR, **Validate** waits on the repo's CI checks, then you approve ship and Consol merges.
 6. Without a Cursor key / GitHub token (or with `CONSOL_CURSOR_DRY_RUN=1` / `CONSOL_GITHUB_DRY_RUN=1`), those steps run as dry-runs.
 
-**Connectors → GitHub** shows which repo and credentials are in use. Workspace OAuth (`GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET`) still works and takes priority when connected.
+**Connectors** probes local CLIs on this machine (`claude`, Cursor `agent` / `cursor-agent`, and `gh`). Authenticated CLIs show as **Ready** and mark the matching connector Connected (Models / Cursor / GitHub) without pasting keys. Workspace OAuth and API keys still take priority when configured. Set `CONSOL_LOCAL_CLIS=0` to disable probing.
 
 ### Models and coding agents
 
