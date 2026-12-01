@@ -50,6 +50,7 @@ export function SidebarSessions({ sessions }: { sessions: SessionNavItem[] }) {
         </p>
         <Link
           href="/app/sessions"
+          prefetch
           className="text-[10px] font-medium text-[var(--console-faint)] hover:text-[var(--console-accent)]"
         >
           Show all
@@ -57,6 +58,7 @@ export function SidebarSessions({ sessions }: { sessions: SessionNavItem[] }) {
       </div>
       <Link
         href="/app/sessions/new"
+        prefetch
         className={cn(
           "flex items-center gap-2.5 rounded-md px-2.5 py-[7px] text-[13px] transition-colors",
           onNew
@@ -178,6 +180,7 @@ export function SessionRow({
       ) : (
         <Link
           href={sessionHref(session.id)}
+          prefetch
           title={session.title}
           aria-current={active ? "page" : undefined}
           className={cn(

@@ -149,6 +149,17 @@
   animation: rise-in 0.5s cubic-bezier(0.22, 1, 0.36, 1) 0.06s both;
 }
 
+/*
+ * Soft navigations already wait on loading.tsx + React's 300ms Suspense
+ * fallback floor. Replaying a 450–500ms opacity rise on every /app page
+ * made tab switches feel nearly a second late. Keep the motion on the
+ * marketing page; show workspace content as soon as the RSC arrives.
+ */
+.console-shell .animate-rise,
+.console-shell .animate-rise-delay {
+  animation: none;
+}
+
 html {
   scroll-behavior: smooth;
 }

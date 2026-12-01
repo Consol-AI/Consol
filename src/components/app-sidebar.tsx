@@ -55,7 +55,11 @@ export function AppSidebar({
   return (
     <aside className="console-sidebar flex w-[232px] shrink-0 flex-col bg-[var(--console-sidebar)]">
       <div className="px-4 pb-3 pt-5">
-        <Link href="/app" className="group flex items-center gap-2.5">
+        <Link
+          href="/app"
+          prefetch
+          className="group flex items-center gap-2.5"
+        >
           <BrandMark className="size-7 transition group-hover:shadow-[0_0_14px_rgb(129_140_248/0.45)]" />
           <span className="min-w-0">
             <span className="block truncate text-[13px] font-semibold text-[var(--console-ink)]">
@@ -84,6 +88,9 @@ export function AppSidebar({
             <Link
               key={item.label}
               href={item.href}
+              // Full payload, not just loading.tsx — otherwise every click
+              // remounts the skeleton and hits React's 300ms Suspense floor.
+              prefetch
               className={cn(
                 "flex items-center gap-2.5 rounded-md px-2.5 py-[7px] text-[13px] transition-colors",
                 isActive

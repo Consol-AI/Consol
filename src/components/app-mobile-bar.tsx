@@ -19,6 +19,7 @@ export function AppMobileBar({
         <div>
           <Link
             href="/app"
+            prefetch
             className="text-[13px] font-semibold text-[var(--console-ink)]"
           >
             Consol
@@ -29,6 +30,7 @@ export function AppMobileBar({
       <div className="flex min-w-0 items-center gap-1.5">
         <Link
           href="/app/sessions"
+          prefetch
           className="inline-flex h-7 items-center gap-1 rounded-md px-2 text-[12px] text-[var(--console-muted)] ring-1 ring-[var(--console-line)] hover:text-[var(--console-ink)]"
         >
           <MessagesSquare className="size-3.5" aria-hidden />
@@ -36,6 +38,7 @@ export function AppMobileBar({
         </Link>
         <Link
           href="/app/sessions/new"
+          prefetch
           aria-label="New session"
           className="inline-flex size-7 items-center justify-center rounded-md bg-[var(--console-ink)] text-white hover:bg-[var(--console-accent)]"
         >
