@@ -4,13 +4,13 @@ Consol is a **product factory** for cross-functional teams: one shared workspace
 
 ## What you can do
 
-1. Open the factory and land on **Home** — a Forge chat for coordinating tasks and decisions across the workspace. Ask it to do something ("implement X") and it proposes a flow you can confirm and start right from the chat.
+1. Open the factory and land on **Home**, an overview of the workspace. **Needs you** lists work waiting at a human gate, failed work to retry or stop, and unconfirmed proposals from your Forge sessions. **In progress** shows running agent work with elapsed time and PR links. **Recent sessions** and **Recent activity** (stage results and agent runs across the workspace) sit alongside, and the page refreshes itself while work runs. Type into the Forge box (or pick a suggestion) to open a new **session**. Ask it to do something ("implement X") and it proposes a flow you can confirm and start right from the chat.
 2. Open **Work** to see running jobs (where you are needed) and **start a flow** with required input context.
 3. Browse **Flows** to preview process templates (stages, owners, inputs, transitions) before starting or attaching them — or build your own: **New flow** (or **Customize** on a template) opens a canvas editor where you drag in nodes, connect outcomes, and edit settings, or describe the flow and let the model draft it. Every save is a version; **Save & activate** makes it startable from Work. Node types live in one registry (`src/lib/flows/graph/registry.ts`) — add an entry there to get a new palette item, config form, validation, and AI drafting support.
 4. Start process flow templates (PM, software delivery, design, data analysis) — typed stages (`agent` / `human` / `script`) with transitions.
 5. Open **Connectors** to see how GitHub and Cursor are wired up.
 6. Advance **work items** through the flow (run agents, open PRs, approve human gates, run scripts).
-7. Chat with **Forge AI** on Home, a process, or a specific item.
+7. Chat with **Forge AI** in a session (started from Home or **Sessions**), on a process, or on a specific item.
 8. **Create teammate agents** (preset or blank) — each one is a Consol specialist and a deployable Agent SDK project under `agents/<slug>/`.
 9. Keep a **Knowledge** base of markdown notes (write them in the app or import `.md` files; frontmatter `title` / `tags` are understood). Agent stages, teammates, and Forge chat search the workspace's notes and pull the relevant ones into their prompt; tag a note `pinned` to include it every time. Notes are one source behind the `KnowledgeSource` interface in `src/lib/knowledge/types.ts` — register another source (Notion, Drive, GitHub…) in `knowledgeBaseForOrg` and it is searched alongside notes.
 
@@ -191,7 +191,7 @@ No OAuth app or UI setup needed — everything comes from your local checkout an
 2. Log in to the `claude` CLI. With no keys set, Forge chat and agent stages use it, and the Build stage runs **Claude Code locally**: a worktree of a Consol-managed clone under `.data/repos`, restricted to file edits plus a short shell allowlist. Consol then commits, pushes with your `gh` login, and opens the PR. Logs: `.data/agent-runs/<run>/agent.log`.
    To use Cursor Cloud Agents instead, set `CURSOR_API_KEY` (Cursor's GitHub app needs repo access). `ANTHROPIC_API_KEY` switches text generation to the API.
 3. The default repo is this checkout's `origin` (override with `CONSOL_GITHUB_REPO`, or per work item via the **Repository** input).
-4. From **Home** chat ask for the work, e.g. "implement a footer changelog link in consol". Forge replies with a **work proposal** block (flow, title, goal, repository, acceptance). Edit it and press **Start**, or dismiss it. Nothing runs until you press Start. You can also use **Work → Start flow → Software delivery**. Without a model configured, only "ship: …" / "implement …" style messages are recognised.
+4. From the Forge box on **Home** (or any session) ask for the work, e.g. "implement a footer changelog link in consol". Forge replies with a **work proposal** block (flow, title, goal, repository, acceptance). Edit it and press **Start**, or dismiss it. Nothing runs until you press Start. You can also use **Work → Start flow → Software delivery**. Without a model configured, only "ship: …" / "implement …" style messages are recognised.
 5. Approve the spec — the coding agent opens a PR, **Validate** waits on the repo's CI checks, then you approve ship and Consol merges.
 6. Without a Cursor key / GitHub token (or with `CONSOL_CURSOR_DRY_RUN=1` / `CONSOL_GITHUB_DRY_RUN=1`), those steps run as dry-runs.
 

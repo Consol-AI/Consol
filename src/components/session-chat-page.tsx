@@ -22,6 +22,7 @@ import {
   toProposalFlowOption,
   type WorkProposalView,
 } from "@/lib/proposals/types";
+import { listOpenProposals } from "@/lib/home/overview";
 import { assertSessionAccess, UNTITLED_SESSION } from "@/lib/sessions";
 
 /**
@@ -30,8 +31,11 @@ import { assertSessionAccess, UNTITLED_SESSION } from "@/lib/sessions";
  */
 export async function SessionChatPage({
   sessionId,
+  initialPrompt = null,
 }: {
   sessionId: string | null;
+  /** New sessions only: sent once as the first message (Home quick start). */
+  initialPrompt?: string | null;
 }) {
   const viewer = await requirePageViewer();
 
@@ -73,8 +77,10 @@ export async function SessionChatPage({
     orgName = org.name;
   }
 
-  const [brief, repos] = await Promise.all([
-    buildWorkspaceBrief(organizationId),
+  // Header counts: same buckets and proposal rule as Home.
+  const [brief, openProposals, repos] = await Promise.all([
+    buildWorkspaceBrief(organizationId, 1),
+    listOpenProposals({ organizationId, viewerSub: viewer.sub }),
     knownRepos(),
   ]);
 
@@ -90,9 +96,13 @@ export async function SessionChatPage({
       initialKnowledgeProposals={knowledgeProposals}
       flows={listFlows().map(toProposalFlowOption)}
       knownRepos={repos}
-      attention={brief.attention}
-      needsYou={brief.needsYou}
-      agentsWorking={brief.agentsWorking}
+      initialPrompt={sessionId ? null : initialPrompt}
+      status={{
+        needsYou: brief.needsYou,
+        proposals: openProposals.length,
+        agentsWorking: brief.agentsWorking,
+        failed: brief.failed,
+      }}
       modelOptions={listConfiguredModelOptions()}
       defaultModelRef={getActiveModelRef()}
     />
