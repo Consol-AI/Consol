@@ -93,24 +93,82 @@ function scopedEnv(githubToken: string | null): Record<string, string> {
   return env;
 }
 
-function parseStatus(raw: string | null): CodingAgentRunState | null {
+type SandboxStatus = CodingAgentRunState & { pid?: number };
+
+function parseStatus(raw: string | null): SandboxStatus | null {
   if (!raw?.trim()) return null;
   try {
     const data = JSON.parse(raw) as Record<string, unknown>;
+    const pid = data.pid;
     return {
       status: String(data.status ?? "RUNNING"),
       prUrl: typeof data.prUrl === "string" ? data.prUrl : null,
       branch: typeof data.branch === "string" ? data.branch : null,
       text: typeof data.text === "string" ? data.text : null,
+      pid: typeof pid === "number" && Number.isInteger(pid) && pid > 0 ? pid : undefined,
     };
   } catch {
     return null;
   }
 }
 
-async function readStatus(session: SandboxSession): Promise<CodingAgentRunState | null> {
+async function readStatus(session: SandboxSession): Promise<SandboxStatus | null> {
   const buf = await session.readFile(`${RUN_DIR}/status.json`);
   return parseStatus(buf?.toString("utf8") ?? null);
+}
+
+/** True when `kill -0 <pid>` succeeds inside the sandbox (process still exists). */
+export async function sandboxPidAlive(
+  session: SandboxSession,
+  pid: number,
+): Promise<boolean> {
+  const result = await session.exec("kill", ["-0", String(pid)]);
+  return result.exitCode === 0;
+}
+
+/**
+ * Resolve poll outcome when status.json says RUNNING.
+ * - Missing pid + container up: startup race (runner has not written pid yet).
+ * - Known pid that is dead, or container down: ERROR (mirrors host claude-code).
+ */
+export function interpretRunningSandboxPoll(input: {
+  containerRunning: boolean;
+  pid?: number;
+  pidAlive?: boolean;
+  text: string | null;
+  prUrl: string | null;
+  branch: string | null;
+}): CodingAgentRunState {
+  const base = {
+    prUrl: input.prUrl,
+    branch: input.branch,
+    text: input.text,
+  };
+
+  if (!input.containerRunning) {
+    return {
+      ...base,
+      status: "ERROR",
+      text:
+        input.text?.trim() ||
+        "Sandbox container exited without reporting a result.",
+    };
+  }
+
+  if (input.pid != null && input.pidAlive === false) {
+    return {
+      ...base,
+      status: "ERROR",
+      text:
+        "The sandbox agent process exited without reporting a result. See agent.log.",
+    };
+  }
+
+  return {
+    ...base,
+    status: "RUNNING",
+    text: input.text ?? "Sandbox agent is running…",
+  };
 }
 
 export const sandboxCodingAgent: CodingAgentProvider = {
@@ -254,32 +312,55 @@ export const sandboxCodingAgent: CodingAgentProvider = {
     const session = attachDockerSandbox(externalRunId);
     const status = await readStatus(session).catch(() => null);
 
-    if (status) {
-      if (
-        status.status === "FINISHED" ||
-        status.status === "ERROR" ||
-        status.status === "CANCELLED"
-      ) {
-        await session.destroy().catch(() => undefined);
+    if (!status) {
+      if (!running) {
+        return {
+          status: "ERROR",
+          prUrl: null,
+          branch: null,
+          text: "Sandbox container exited without reporting a result.",
+        };
       }
-      return status;
-    }
-
-    if (!running) {
       return {
-        status: "ERROR",
+        status: "RUNNING",
         prUrl: null,
         branch: null,
-        text: "Sandbox container exited without reporting a result.",
+        text: "Sandbox agent is running…",
       };
     }
 
-    return {
-      status: "RUNNING",
-      prUrl: null,
-      branch: null,
-      text: "Sandbox agent is running…",
-    };
+    if (
+      status.status === "FINISHED" ||
+      status.status === "ERROR" ||
+      status.status === "CANCELLED"
+    ) {
+      await session.destroy().catch(() => undefined);
+      return status;
+    }
+
+    let pidAlive: boolean | undefined;
+    if (status.pid != null && running) {
+      pidAlive = await sandboxPidAlive(session, status.pid).catch(() => false);
+    }
+
+    const resolved = interpretRunningSandboxPoll({
+      containerRunning: running,
+      pid: status.pid,
+      pidAlive,
+      text: status.text,
+      prUrl: status.prUrl,
+      branch: status.branch,
+    });
+
+    if (
+      resolved.status === "FINISHED" ||
+      resolved.status === "ERROR" ||
+      resolved.status === "CANCELLED"
+    ) {
+      await session.destroy().catch(() => undefined);
+    }
+
+    return resolved;
   },
 
   async stop({ externalRunId }) {
