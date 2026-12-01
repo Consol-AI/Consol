@@ -96,6 +96,9 @@ export const PUBLIC_PATHS: readonly string[] = [
 /** Path prefixes reachable without a session. */
 export const PUBLIC_PATH_PREFIXES: readonly string[] = [
   "/api/auth/", // Google/GitHub sign-in start + callback, logout
+  // Flow triggers called by other systems. Each handler checks its own bearer
+  // token (or signature) and answers every failure with the same 401.
+  "/api/triggers/",
   "/_next/",
 ];
 

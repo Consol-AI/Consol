@@ -20,6 +20,35 @@ export type AgentRunPollPayload = {
   polls?: number;
 };
 
+export type TriggerSchedulePayload = {
+  triggerId: string;
+  /** ISO time of the occurrence this job fires for. */
+  occurrence: string;
+};
+
+/** One queued job per schedule trigger, due at its next occurrence. */
+export function triggerScheduleDedupeKey(triggerId: string): string {
+  return `trigger:${triggerId}`;
+}
+
+export async function enqueueTriggerSchedule(input: {
+  triggerId: string;
+  occurrence: Date;
+}) {
+  const payload: TriggerSchedulePayload = {
+    triggerId: input.triggerId,
+    occurrence: input.occurrence.toISOString(),
+  };
+  return enqueueJob({
+    kind: "trigger.schedule",
+    payload,
+    dedupeKey: triggerScheduleDedupeKey(input.triggerId),
+    delayMs: Math.max(0, input.occurrence.getTime() - Date.now()),
+    // Firing is idempotent per occurrence, so a crashed run may retry.
+    maxAttempts: 3,
+  });
+}
+
 export async function enqueueStageExecution(input: {
   itemId: string;
   stageId: string;

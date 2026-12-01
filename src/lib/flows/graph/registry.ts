@@ -1,15 +1,16 @@
 import type { AgentToolName } from "@/lib/agents/types";
-import type { FlowInputField } from "@/lib/flows/types";
-import type {
-  CompileContext,
-  ConfigOption,
-  NodeTypeSpec,
-} from "@/lib/flows/graph/types";
+import { DEFAULT_FLOW_INPUTS, FLOW_INPUT_FIELDS } from "@/lib/flows/graph/inputs";
+import type { ConfigOption, NodeTypeSpec } from "@/lib/flows/graph/types";
 
 export type NodeRegistry = {
   get(type: string): NodeTypeSpec | undefined;
   list(): NodeTypeSpec[];
 };
+
+/** Node types users can add (palette, AI drafter): everything not deprecated. */
+export function availableNodeTypes(registry: NodeRegistry): NodeTypeSpec[] {
+  return registry.list().filter((spec) => !spec.deprecated);
+}
 
 export function createNodeRegistry(specs: NodeTypeSpec[]): NodeRegistry {
   const byType = new Map<string, NodeTypeSpec>();
@@ -86,15 +87,20 @@ const DESCRIPTION_FIELD = {
 
 const inPort = { id: "in", label: "In", dataType: WORK_PORT };
 
+/**
+ * Deprecated (graph schema v1). Flows now start from triggers and a first
+ * step; `upgradeGraphSchema` folds this node's config into `graph.inputs` and
+ * its target into `graph.entry`. Kept registered so old graphs still resolve.
+ */
 export const startNode: NodeTypeSpec = {
   type: "flow.start",
   version: 1,
   label: "Start",
   category: "Flow",
   icon: "play",
-  description:
-    "Where work enters the flow. Collects a title and brief (and optionally a repository) when someone starts it from Work.",
+  description: "Deprecated: flows begin at their first step.",
   role: "trigger",
+  deprecated: true,
   inputs: [],
   outputs: [
     {
@@ -103,58 +109,10 @@ export const startNode: NodeTypeSpec = {
       dataType: WORK_PORT,
       outcome: "default",
       max: 1,
-      required: true,
     },
   ],
-  fields: [
-    {
-      key: "briefLabel",
-      label: "Brief field label",
-      kind: "string",
-      required: true,
-      maxLength: 40,
-    },
-    {
-      key: "briefPlaceholder",
-      label: "Brief placeholder",
-      kind: "string",
-      maxLength: 120,
-    },
-    { key: "collectRepo", label: "Ask for a repository", kind: "boolean" },
-  ],
-  defaults: {
-    briefLabel: "Brief",
-    briefPlaceholder: "Context, constraints, and desired outcome",
-    collectRepo: false,
-  },
-  toInputs: ({ node }: CompileContext): FlowInputField[] => {
-    const inputs: FlowInputField[] = [
-      {
-        key: "title",
-        label: "Title",
-        type: "string",
-        required: true,
-        placeholder: "What should this flow deliver?",
-      },
-      {
-        key: "brief",
-        label: text(node.config, "briefLabel") || "Brief",
-        type: "text",
-        required: true,
-        placeholder: text(node.config, "briefPlaceholder") || undefined,
-      },
-    ];
-    if (node.config.collectRepo === true) {
-      inputs.push({
-        key: "repo",
-        label: "Repository",
-        type: "string",
-        required: false,
-        placeholder: "owner/repo",
-      });
-    }
-    return inputs;
-  },
+  fields: FLOW_INPUT_FIELDS,
+  defaults: { ...DEFAULT_FLOW_INPUTS },
 };
 
 export const agentNode: NodeTypeSpec = {
@@ -245,7 +203,6 @@ export const humanNode: NodeTypeSpec = {
       dataType: WORK_PORT,
       outcome: "approve",
       max: 1,
-      required: true,
     },
     {
       id: "reject",
@@ -307,7 +264,6 @@ export const scriptNode: NodeTypeSpec = {
       dataType: WORK_PORT,
       outcome: "success",
       max: 1,
-      required: true,
     },
     {
       id: "failure",
@@ -351,14 +307,19 @@ export const scriptNode: NodeTypeSpec = {
   }),
 };
 
+/**
+ * Deprecated (graph schema v1). An unconnected output now ends the flow;
+ * edges into Done become `endPorts` on upgrade.
+ */
 export const doneNode: NodeTypeSpec = {
   type: "flow.done",
   version: 1,
   label: "Done",
   category: "Flow",
   icon: "flag",
-  description: "Marks the work item complete.",
+  description: "Deprecated: leave an output unconnected to finish the flow.",
   role: "terminal",
+  deprecated: true,
   inputs: [inPort],
   outputs: [],
   fields: [],

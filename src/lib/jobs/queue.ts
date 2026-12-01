@@ -12,7 +12,7 @@ import { createId } from "@/lib/id";
  * finishes after a stop cannot revive its job.
  */
 
-export type JobKind = "stage.execute" | "agent_run.poll";
+export type JobKind = "stage.execute" | "agent_run.poll" | "trigger.schedule";
 
 export type JobStatus =
   | "queued"
@@ -190,6 +190,24 @@ export async function cancelJobsForWorkItem(
      returning *`,
     [workItemId, reason.slice(0, 4000)],
   );
+}
+
+/**
+ * Cancel the queued (not yet running) job holding a dedupe key, e.g. a
+ * schedule trigger's next run after it is edited, disabled or deleted.
+ */
+export async function cancelQueuedJobByDedupeKey(
+  dedupeKey: string,
+  reason: string,
+): Promise<number> {
+  const rows = await sql<{ id: string }>(
+    `update jobs
+     set status = 'cancelled', last_error = $2, updated_at = now()
+     where dedupe_key = $1 and status = 'queued'
+     returning id`,
+    [dedupeKey, reason.slice(0, 4000)],
+  );
+  return rows.length;
 }
 
 /** True while `workerId` still owns the job as running. */

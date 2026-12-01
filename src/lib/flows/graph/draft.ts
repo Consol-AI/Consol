@@ -1,5 +1,6 @@
 import { applyLayout } from "@/lib/flows/graph/layout";
-import type { NodeRegistry } from "@/lib/flows/graph/registry";
+import { availableNodeTypes, type NodeRegistry } from "@/lib/flows/graph/registry";
+import { upgradeGraphSchema } from "@/lib/flows/graph/schema";
 import {
   FLOW_GRAPH_SCHEMA_VERSION,
   type ConfigField,
@@ -9,7 +10,7 @@ import {
   type NodeTypeSpec,
   type ValidationIssue,
 } from "@/lib/flows/graph/types";
-import { validateGraph } from "@/lib/flows/graph/validate";
+import { resolveEntry, validateGraph } from "@/lib/flows/graph/validate";
 import type { TextModel } from "@/lib/models/types";
 
 export const MAX_DRAFT_RETRIES = 2;
@@ -35,8 +36,7 @@ function describeField(field: ConfigField): string {
 
 /** Compact catalog of node types for the model, built from the registry. */
 export function describeNodeTypes(registry: NodeRegistry): string {
-  return registry
-    .list()
+  return availableNodeTypes(registry)
     .map((spec) => {
       const outputs = spec.outputs.length
         ? spec.outputs.map((p) => `${p.id} (${p.label})`).join(", ")
@@ -57,9 +57,10 @@ export function describeNodeTypes(registry: NodeRegistry): string {
 
 function systemPrompt(registry: NodeRegistry): string {
   return [
-    "You design Consol flows: directed graphs of typed nodes that move a work item from Start to Done.",
-    "Use ONLY the node types listed below. Every flow has exactly one trigger node and usually ends in a terminal node.",
-    "Each output port connects to at most one node. Only node types marked as allowed may loop back to earlier steps.",
+    "You design Consol flows: directed graphs of step nodes that move a work item from its first step to completion.",
+    "Use ONLY the node types listed below. There are no start or end nodes: set \"entry\" to the id of the first step.",
+    "Leave an output port unconnected to finish the flow there. Each output port connects to at most one node. Only node types marked as allowed may loop back to earlier steps.",
+    "To make a failure or reject output finish the flow, leave it unconnected and list its port id in that node's \"endPorts\".",
     "",
     "Rules:",
     "- Node ids: short lowercase slugs (e.g. \"spec\", \"review\"). When editing, KEEP the ids of nodes you don't change.",
@@ -71,7 +72,7 @@ function systemPrompt(registry: NodeRegistry): string {
     describeNodeTypes(registry),
     "",
     "Reply with JSON only, no prose:",
-    '{"nodes":[{"id":"start","type":"flow.start","config":{…}}, …],"edges":[{"source":"start","sourcePort":"next","target":"spec"}, …]}',
+    '{"entry":"spec","nodes":[{"id":"spec","type":"stage.agent","config":{…}}, …],"edges":[{"source":"spec","sourcePort":"done","target":"review"}, …]}',
   ].join("\n");
 }
 
@@ -160,13 +161,21 @@ export function graphFromDraft(
     ids.add(id);
     const type = typeof raw.type === "string" ? raw.type : "";
     const spec = registry.get(type);
-    nodes.push({
+    const node: GraphNode = {
       id,
       type,
       typeVersion: spec?.version ?? 1,
       position: { x: 0, y: 0 },
       config: spec ? coerceConfig(spec, raw.config) : {},
-    });
+    };
+    const endPorts = Array.isArray(raw.endPorts)
+      ? raw.endPorts.filter(
+          (port): port is string =>
+            typeof port === "string" && Boolean(spec?.outputs.some((p) => p.id === port)),
+        )
+      : [];
+    if (endPorts.length) node.endPorts = [...new Set(endPorts)].sort();
+    nodes.push(node);
   }
 
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -195,22 +204,31 @@ export function graphFromDraft(
     edges.push({ id, source, sourcePort, target, targetPort });
   }
 
-  const graph: FlowGraph = { schemaVersion: FLOW_GRAPH_SCHEMA_VERSION, nodes, edges };
+  const drafted: FlowGraph = { schemaVersion: FLOW_GRAPH_SCHEMA_VERSION, nodes, edges };
+  const entry = slug(json.entry, "");
+  if (entry && byId.has(entry)) {
+    drafted.entry = entry;
+  } else if (current?.entry && byId.has(current.entry)) {
+    drafted.entry = current.entry;
+  }
+  if (current?.inputs) drafted.inputs = current.inputs;
+  // Models sometimes still emit Start/Done; fold them into entry/endPorts.
+  const graph = upgradeGraphSchema(drafted);
   const currentPositions = new Map(
     (current?.nodes ?? []).map((n) => [n.id, n.position]),
   );
   const keepsLayout =
     current != null &&
-    nodes.length > 0 &&
-    nodes.every((n) => currentPositions.has(n.id));
+    graph.nodes.length > 0 &&
+    graph.nodes.every((n) => currentPositions.has(n.id));
   if (keepsLayout) {
     return {
       ...graph,
-      nodes: nodes.map((n) => ({ ...n, position: currentPositions.get(n.id)! })),
+      nodes: graph.nodes.map((n) => ({ ...n, position: currentPositions.get(n.id)! })),
     };
   }
-  const root = nodes.find((n) => registry.get(n.type)?.role === "trigger");
-  return applyLayout(graph, root?.id);
+  const root = resolveEntry(graph, registry);
+  return applyLayout(graph, root.ok ? root.id : undefined);
 }
 
 /** Missing values are fine in a draft (flagged for the user); the rest isn't. */
@@ -222,7 +240,10 @@ function blockingIssues(issues: ValidationIssue[]): ValidationIssue[] {
 
 function currentForPrompt(graph: FlowGraph): string {
   return JSON.stringify({
-    nodes: graph.nodes.map(({ id, type, config }) => ({ id, type, config })),
+    entry: graph.entry,
+    nodes: graph.nodes.map(({ id, type, config, endPorts }) =>
+      endPorts?.length ? { id, type, config, endPorts } : { id, type, config },
+    ),
     edges: graph.edges.map(({ source, sourcePort, target, targetPort }) => ({
       source,
       sourcePort,

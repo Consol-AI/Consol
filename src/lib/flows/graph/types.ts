@@ -1,11 +1,18 @@
-import type { FlowInputField, FlowStage } from "@/lib/flows/types";
+import type { FlowStage } from "@/lib/flows/types";
 
 /**
  * User-editable flows are stored as a graph of typed nodes. The graph is our
  * own JSON (not React Flow state) and compiles to the stage/transition
  * `FlowDefinition` the runtime already executes.
  */
-export const FLOW_GRAPH_SCHEMA_VERSION = 1;
+/**
+ * v1: an explicit `flow.start` trigger node and `flow.done` terminal nodes.
+ * v2: no Start/Done — the flow has a first step (`entry`), flow-level start
+ *     form settings (`inputs`), and unconnected outputs end the flow.
+ * v1 graphs are upgraded on read (`upgradeGraphSchema`); nothing is migrated
+ * in the database, so pinned v1 versions keep compiling.
+ */
+export const FLOW_GRAPH_SCHEMA_VERSION = 2;
 
 export type GraphPosition = { x: number; y: number };
 
@@ -17,6 +24,19 @@ export type GraphNode = {
   typeVersion: number;
   position: GraphPosition;
   config: Record<string, unknown>;
+  /**
+   * Output ports that finish the flow when left unconnected. Only needed for
+   * failure/reject ports; success/approve/default ports always end the flow
+   * when nothing is connected.
+   */
+  endPorts?: string[];
+};
+
+/** Start-form settings, collected when someone starts the flow. */
+export type FlowInputsConfig = {
+  briefLabel: string;
+  briefPlaceholder: string;
+  collectRepo: boolean;
 };
 
 export type GraphEdge = {
@@ -31,6 +51,10 @@ export type FlowGraph = {
   schemaVersion: number;
   nodes: GraphNode[];
   edges: GraphEdge[];
+  /** First step's node id. When unset, the only step with no incoming edges. */
+  entry?: string;
+  /** Start-form settings; defaults apply when unset. */
+  inputs?: FlowInputsConfig;
 };
 
 export type ConfigOption = { value: string; label: string };
@@ -70,7 +94,10 @@ export type OutputPortSpec = PortSpec & {
   required?: boolean;
 };
 
-/** Where a node sits in a flow: one trigger, any steps, terminal ends. */
+/**
+ * Where a node sits in a flow. Only steps are offered today; "trigger" and
+ * "terminal" survive for the deprecated v1 Start/Done node types.
+ */
 export type NodeRole = "trigger" | "step" | "terminal";
 
 export type CompileContext = {
@@ -88,6 +115,8 @@ export type NodeTypeSpec = {
   icon: string;
   description: string;
   role: NodeRole;
+  /** Kept so old graphs resolve; hidden from the palette and AI drafter. */
+  deprecated?: boolean;
   inputs: PortSpec[];
   outputs: OutputPortSpec[];
   fields: ConfigField[];
@@ -101,9 +130,10 @@ export type NodeTypeSpec = {
   ) => Record<string, unknown>;
   /** Step nodes: the runtime stage this node executes as. */
   toStage?: (ctx: CompileContext) => FlowStage;
-  /** Trigger nodes: the start-form inputs collected when work starts. */
-  toInputs?: (ctx: CompileContext) => FlowInputField[];
 };
+
+/** Outcomes that finish the flow when their port is left unconnected. */
+export const AUTO_END_OUTCOMES: readonly string[] = ["default", "success", "approve"];
 
 export type ValidationSeverity = "error" | "warning";
 
@@ -115,7 +145,7 @@ export type ValidationCode =
   | "bad_edge"
   | "port_limit"
   | "type_mismatch"
-  | "trigger_count"
+  | "entry"
   | "cycle"
   | "unreachable"
   | "unconnected_output"

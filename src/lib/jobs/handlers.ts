@@ -8,9 +8,16 @@ import {
 } from "@/lib/integrations/agent-runs";
 import { pollAgentRun } from "@/lib/coding-agents/poll";
 import {
+  nextScheduleRun,
+  renderScheduleInputs,
+  type ScheduleConfig,
+} from "@/lib/flows/trigger-kinds";
+import { fireTrigger, getTriggerById, setTriggerNextRun } from "@/lib/flows/triggers";
+import {
   enqueueAgentRunPoll,
   type AgentRunPollPayload,
   type StageExecutePayload,
+  type TriggerSchedulePayload,
 } from "@/lib/jobs/enqueue";
 import type { Job, JobKind } from "@/lib/jobs/queue";
 
@@ -151,7 +158,45 @@ async function pollRun(job: Job, ctx: JobContext): Promise<JobOutcome> {
   };
 }
 
+/**
+ * Fire a schedule trigger for one occurrence, then requeue this job for the
+ * next. Firing is idempotent per occurrence (`schedule:<ISO>`), so a retry
+ * after a crash can't start a second item. A missed occurrence (worker was
+ * down) fires once; the next run is computed from now, with no backfill.
+ */
+async function fireScheduledTrigger(job: Job): Promise<JobOutcome> {
+  const payload = job.payload as TriggerSchedulePayload;
+  const trigger = await getTriggerById(payload.triggerId);
+  if (!trigger || trigger.kind !== "schedule" || !trigger.enabled) return DONE;
+
+  // Edited since this job was queued: the replacement job owns the schedule.
+  if (trigger.nextRunAt && trigger.nextRunAt !== payload.occurrence) return DONE;
+
+  const occurrence = new Date(payload.occurrence);
+  const config = trigger.config as ScheduleConfig;
+  await fireTrigger(trigger, renderScheduleInputs(config, occurrence), {
+    externalId: `schedule:${payload.occurrence}`,
+  });
+
+  const fresh = await getTriggerById(trigger.id);
+  if (!fresh || !fresh.enabled || fresh.kind !== "schedule") return DONE;
+  const after = new Date(Math.max(Date.now(), occurrence.getTime()));
+  const next = nextScheduleRun(fresh.config as ScheduleConfig, after);
+  await setTriggerNextRun(fresh.id, next);
+  if (!next) return DONE;
+  const nextPayload: TriggerSchedulePayload = {
+    triggerId: fresh.id,
+    occurrence: next.toISOString(),
+  };
+  return {
+    type: "reschedule",
+    delayMs: Math.max(0, next.getTime() - Date.now()),
+    payload: nextPayload,
+  };
+}
+
 export const JOB_HANDLERS: Record<JobKind, JobHandler> = {
   "stage.execute": executeStage,
   "agent_run.poll": pollRun,
+  "trigger.schedule": fireScheduledTrigger,
 };

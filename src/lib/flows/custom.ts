@@ -96,6 +96,16 @@ export function isCustomFlowKey(key: string | null | undefined): boolean {
   return Boolean(key?.startsWith(CUSTOM_FLOW_PREFIX));
 }
 
+/** Version-less key ("whatever version is active"), used by triggers. */
+export function customFlowBaseKey(flowId: string): string {
+  return `${CUSTOM_FLOW_PREFIX}${flowId}`;
+}
+
+export function parseCustomFlowBaseKey(key: string): { flowId: string } | null {
+  const match = /^custom:([a-z0-9_]+)$/i.exec(key);
+  return match ? { flowId: match[1]! } : null;
+}
+
 function cleanName(value: string, fallback = "Untitled flow"): string {
   return value.trim().slice(0, 80) || fallback;
 }
@@ -471,6 +481,48 @@ export async function listActiveCustomFlowDefinitions(
     const definition = compileVersion({ ...row, id: row.flow_id }, row);
     return definition ? [definition] : [];
   });
+}
+
+export type ActiveFlowResolution =
+  | { ok: true; flow: FlowDefinition }
+  | { ok: false; reason: string };
+
+/**
+ * What a trigger starts right now: a built-in template, or the current
+ * version of a custom flow (`custom:<flowId>`) when it is active. Deleted,
+ * draft and uncompilable flows explain why they can't start.
+ */
+export async function resolveActiveFlow(
+  flowKey: string,
+  organizationId: string,
+): Promise<ActiveFlowResolution> {
+  const builtin = getFlow(flowKey);
+  if (builtin) return { ok: true, flow: builtin };
+  const parsed = parseCustomFlowBaseKey(flowKey);
+  if (!parsed) return { ok: false, reason: "Unknown flow" };
+  const flow = await getFlowRow(organizationId, parsed.flowId);
+  if (!flow) return { ok: false, reason: "The flow was deleted" };
+  const version = flow.current_version_id
+    ? await getVersionRow(flow.id, flow.current_version_id)
+    : null;
+  if (!version || version.status !== "active") {
+    return { ok: false, reason: "The flow is a draft. Activate it to run triggers." };
+  }
+  const definition = compileVersion(flow, version);
+  if (!definition) {
+    return { ok: false, reason: "The flow's active version has errors" };
+  }
+  return { ok: true, flow: definition };
+}
+
+/** Whether a trigger's flow key names a built-in or this org's custom flow. */
+export async function flowKeyExists(
+  flowKey: string,
+  organizationId: string,
+): Promise<boolean> {
+  if (getFlow(flowKey)) return true;
+  const parsed = parseCustomFlowBaseKey(flowKey);
+  return parsed ? Boolean(await getFlowRow(organizationId, parsed.flowId)) : false;
 }
 
 /**

@@ -108,17 +108,23 @@ export function formatFlowInputsBlock(
 export function validateFlowInputs(
   fields: FlowInputField[],
   values: Record<string, string>,
-): { ok: true; inputs: Record<string, string> } | { ok: false; error: string } {
+):
+  | { ok: true; inputs: Record<string, string> }
+  | { ok: false; error: string; field?: string } {
   const inputs: Record<string, string> = {};
   for (const field of fields) {
     const value = (values[field.key] ?? "").trim();
     if (field.required !== false && !value) {
-      return { ok: false, error: `${field.label} is required` };
+      return { ok: false, error: `${field.label} is required`, field: field.key };
     }
     if (field.type === "select" && value && field.options?.length) {
       const allowed = field.options.some((option) => option.value === value);
       if (!allowed) {
-        return { ok: false, error: `${field.label} has an invalid value` };
+        return {
+          ok: false,
+          error: `${field.label} has an invalid value`,
+          field: field.key,
+        };
       }
     }
     if (value) inputs[field.key] = value;

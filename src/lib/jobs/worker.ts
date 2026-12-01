@@ -1,5 +1,6 @@
 import { hostname } from "node:os";
 import { isFlowStoppedError } from "@/lib/flows/errors";
+import { reconcileScheduleTriggers } from "@/lib/flows/triggers";
 import { listActiveAgentRuns } from "@/lib/integrations/agent-runs";
 import { enqueueAgentRunPoll } from "@/lib/jobs/enqueue";
 import { JOB_HANDLERS } from "@/lib/jobs/handlers";
@@ -127,6 +128,13 @@ export function startWorker(options: WorkerOptions = {}): WorkerHandle {
     await reconcileAgentRuns().catch((error) =>
       log(`reconcile failed: ${error instanceof Error ? error.message : error}`),
     );
+    await reconcileScheduleTriggers()
+      .then((queued) => {
+        if (queued) log(`queued ${queued} schedule trigger(s)`);
+      })
+      .catch((error) =>
+        log(`schedule reconcile failed: ${error instanceof Error ? error.message : error}`),
+      );
     while (!stopping) {
       try {
         if (Date.now() - lastSweep > 30_000) {

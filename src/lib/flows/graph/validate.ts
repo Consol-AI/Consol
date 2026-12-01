@@ -1,11 +1,18 @@
-import { nodeDisplayName, type NodeRegistry } from "@/lib/flows/graph/registry";
-import type {
-  ConfigField,
-  FlowGraph,
-  GraphEdge,
-  GraphNode,
-  NodeTypeSpec,
-  ValidationIssue,
+import { FLOW_INPUT_FIELDS } from "@/lib/flows/graph/inputs";
+import {
+  nodeDisplayName,
+  WORK_PORT,
+  type NodeRegistry,
+} from "@/lib/flows/graph/registry";
+import { upgradeGraphSchema } from "@/lib/flows/graph/schema";
+import {
+  AUTO_END_OUTCOMES,
+  type ConfigField,
+  type FlowGraph,
+  type GraphEdge,
+  type GraphNode,
+  type NodeTypeSpec,
+  type ValidationIssue,
 } from "@/lib/flows/graph/types";
 
 function isEmpty(value: unknown): boolean {
@@ -52,16 +59,27 @@ export function validateNodeConfig(
   spec: NodeTypeSpec,
   node: Pick<GraphNode, "id" | "config">,
 ): ValidationIssue[] {
+  return validateFieldValues(
+    spec.fields,
+    node.config,
+    nodeDisplayName(node.config, spec),
+  ).map((issue) => ({ ...issue, nodeId: node.id }));
+}
+
+/** Required/shape checks for a set of config fields. */
+export function validateFieldValues(
+  fields: ConfigField[],
+  values: Record<string, unknown>,
+  name: string,
+): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
-  const name = nodeDisplayName(node.config, spec);
-  for (const field of spec.fields) {
-    const value = node.config[field.key];
+  for (const field of fields) {
+    const value = values[field.key];
     if (field.required && isEmpty(value)) {
       issues.push({
         severity: "error",
         code: "missing_value",
         message: `${name}: ${field.label} needs input`,
-        nodeId: node.id,
         field: field.key,
       });
       continue;
@@ -72,7 +90,6 @@ export function validateNodeConfig(
         severity: "error",
         code: "invalid_value",
         message: `${name}: ${problem}`,
-        nodeId: node.id,
         field: field.key,
       });
     }
@@ -85,7 +102,8 @@ export function validateNodeConfig(
  * a newer registry (or of an unknown type) are left alone and reported by
  * `validateGraph`, so the editor can show them read-only.
  */
-export function upgradeGraph(graph: FlowGraph, registry: NodeRegistry): FlowGraph {
+export function upgradeGraph(input: FlowGraph, registry: NodeRegistry): FlowGraph {
+  const graph = upgradeGraphSchema(input);
   let changed = false;
   const nodes = graph.nodes.map((node) => {
     const spec = registry.get(node.type);
@@ -196,14 +214,23 @@ export function checkConnection(
  * don't block. Issues point at nodes/edges so the canvas can highlight them.
  */
 export function validateGraph(
-  graph: FlowGraph,
+  input: FlowGraph,
   registry: NodeRegistry,
 ): ValidationIssue[] {
+  const graph = upgradeGraphSchema(input);
   const issues: ValidationIssue[] = [];
   if (graph.nodes.length === 0) {
-    return [
-      { severity: "error", code: "empty", message: "Add a Start node to begin" },
-    ];
+    return [{ severity: "error", code: "empty", message: "Add a step to begin" }];
+  }
+
+  if (graph.inputs) {
+    for (const issue of validateFieldValues(
+      FLOW_INPUT_FIELDS,
+      graph.inputs as unknown as Record<string, unknown>,
+      "Start form",
+    )) {
+      issues.push({ ...issue, field: `inputs.${issue.field}` });
+    }
   }
 
   const specs = new Map<string, NodeTypeSpec>();
@@ -253,22 +280,18 @@ export function validateGraph(
     }
   }
 
-  const triggers = graph.nodes.filter((n) => specs.get(n.id)?.role === "trigger");
-  if (triggers.length !== 1) {
-    issues.push({
-      severity: "error",
-      code: "trigger_count",
-      message:
-        triggers.length === 0
-          ? "A flow needs a Start node"
-          : "A flow can only have one Start node",
-      nodeId: triggers[1]?.id,
-    });
-  }
-
   for (const node of graph.nodes) {
     const spec = specs.get(node.id);
     if (!spec) continue;
+    if (spec.deprecated) {
+      issues.push({
+        severity: "error",
+        code: "unknown_type",
+        message: `${spec.label} nodes are no longer used`,
+        nodeId: node.id,
+      });
+      continue;
+    }
     for (const port of spec.outputs) {
       const connected = graph.edges.some(
         (e) => e.source === node.id && e.sourcePort === port.id,
@@ -281,25 +304,84 @@ export function validateGraph(
           message: `${nodeDisplayName(node.config, spec)}: connect ${port.label}`,
           nodeId: node.id,
         });
-      } else if (port.outcome !== "default") {
+      } else if (port.dataType === WORK_PORT && !portEndsFlow(node, port)) {
         issues.push({
           severity: "warning",
           code: "unconnected_output",
-          message: `${nodeDisplayName(node.config, spec)}: ${port.label} isn't connected — work stops there`,
+          message: `${nodeDisplayName(node.config, spec)}: ${port.label} isn't connected — work stops there. Connect it or set it to end the flow.`,
           nodeId: node.id,
         });
       }
     }
   }
 
-  const trigger = triggers[0];
-  if (trigger) {
-    issues.push(...structureIssues(graph, trigger.id, specs));
+  const entry = resolveEntry(graph, registry);
+  if (entry.ok) {
+    issues.push(...structureIssues(graph, entry.id, specs));
+  } else {
+    issues.push({ severity: "error", code: "entry", message: entry.message });
   }
   return issues;
 }
 
-/** Back edges (cycles) and nodes not reachable from the trigger. */
+/**
+ * Whether an unconnected output finishes the flow: success/approve/default
+ * always do; failure/reject only when the node lists the port in `endPorts`.
+ */
+export function portEndsFlow(
+  node: Pick<GraphNode, "endPorts">,
+  port: { id: string; outcome: string; dataType: string },
+): boolean {
+  if (port.dataType !== WORK_PORT) return false;
+  return (
+    AUTO_END_OUTCOMES.includes(port.outcome) ||
+    (node.endPorts ?? []).includes(port.id)
+  );
+}
+
+export type EntryResolution =
+  | { ok: true; id: string; explicit: boolean }
+  | { ok: false; message: string; candidates: string[] };
+
+/**
+ * The flow's first step: an explicit `graph.entry`, else the only step, else
+ * the only step nothing connects into. Several candidates need a choice.
+ */
+export function resolveEntry(
+  graph: FlowGraph,
+  registry: NodeRegistry,
+): EntryResolution {
+  const steps = graph.nodes.filter((n) => {
+    const spec = registry.get(n.type);
+    return spec?.role === "step" && !spec.deprecated;
+  });
+  if (graph.entry) {
+    if (steps.some((n) => n.id === graph.entry)) {
+      return { ok: true, id: graph.entry, explicit: true };
+    }
+    return {
+      ok: false,
+      message: "The first step was removed. Choose the first step.",
+      candidates: steps.map((n) => n.id),
+    };
+  }
+  if (steps.length === 0) {
+    return { ok: false, message: "Add a step to begin", candidates: [] };
+  }
+  if (steps.length === 1) return { ok: true, id: steps[0]!.id, explicit: false };
+  const targets = new Set(
+    graph.edges.filter((e) => e.source !== e.target).map((e) => e.target),
+  );
+  const roots = steps.filter((n) => !targets.has(n.id));
+  if (roots.length === 1) return { ok: true, id: roots[0]!.id, explicit: false };
+  return {
+    ok: false,
+    message: "Choose the first step",
+    candidates: (roots.length ? roots : steps).map((n) => n.id),
+  };
+}
+
+/** Back edges (cycles) and nodes not reachable from the first step. */
 function structureIssues(
   graph: FlowGraph,
   rootId: string,
@@ -341,7 +423,7 @@ function structureIssues(
     issues.push({
       severity: "warning",
       code: "unreachable",
-      message: `${nodeDisplayName(node.config, specs.get(node.id))} isn't reachable from Start`,
+      message: `${nodeDisplayName(node.config, specs.get(node.id))} isn't reachable from the first step`,
       nodeId: node.id,
     });
   }

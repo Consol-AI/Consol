@@ -11,19 +11,20 @@ const inputClass =
   "w-full rounded-md border border-[var(--console-line)] bg-white px-2.5 py-1.5 text-[12px] text-[var(--console-ink)] outline-none transition placeholder:text-[var(--console-faint)] focus:border-[var(--console-accent)] disabled:bg-[var(--console-panel)]";
 
 function FieldControl({
+  id,
   field,
   value,
   invalid,
   disabled,
   onChange,
 }: {
+  id: string;
   field: ConfigField;
   value: unknown;
   invalid: boolean;
   disabled: boolean;
   onChange: (value: unknown) => void;
 }) {
-  const id = `cfg-${field.key}`;
   const className = cn(inputClass, invalid && "border-red-400");
   switch (field.kind) {
     case "string":
@@ -139,17 +140,45 @@ export function NodeConfigForm({
     );
   }
   return (
+    <ConfigFieldsForm
+      fields={spec.fields}
+      values={config}
+      issues={issues}
+      readOnly={readOnly}
+      onChange={onChange}
+    />
+  );
+}
+
+/** A form for any list of config fields (node config, flow settings). */
+export function ConfigFieldsForm({
+  fields,
+  values,
+  issues,
+  readOnly,
+  idPrefix = "cfg",
+  onChange,
+}: {
+  fields: ConfigField[];
+  values: Record<string, unknown>;
+  issues: ValidationIssue[];
+  readOnly: boolean;
+  idPrefix?: string;
+  onChange: (key: string, value: unknown) => void;
+}) {
+  return (
     <div className="space-y-3">
-      {spec.fields.map((field) => {
+      {fields.map((field) => {
         const fieldIssues = issues.filter((issue) => issue.field === field.key);
         const inline = field.kind === "boolean";
+        const id = `${idPrefix}-${field.key}`;
         return (
           <div
             key={field.key}
             className={cn(inline ? "flex items-center justify-between gap-3" : "space-y-1")}
           >
             <label
-              htmlFor={`cfg-${field.key}`}
+              htmlFor={id}
               className="block text-[12px] font-medium text-[var(--console-ink)]"
             >
               {field.label}
@@ -158,8 +187,9 @@ export function NodeConfigForm({
               ) : null}
             </label>
             <FieldControl
+              id={id}
               field={field}
-              value={config[field.key]}
+              value={values[field.key]}
               invalid={fieldIssues.length > 0}
               disabled={readOnly}
               onChange={(value) => onChange(field.key, value)}
