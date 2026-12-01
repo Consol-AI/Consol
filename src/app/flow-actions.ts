@@ -27,6 +27,16 @@ import {
   type ValidationIssue,
 } from "@/lib/flows/graph";
 import { draftFlowGraph } from "@/lib/flows/graph/draft";
+import {
+  createTrigger,
+  deleteTrigger,
+  getTrigger,
+  listFlowTriggers,
+  rotateTriggerToken,
+  TriggerError,
+  updateTrigger,
+  type FlowTriggerSummary,
+} from "@/lib/flows/triggers";
 
 const MAX_GRAPH_NODES = 100;
 const MAX_GRAPH_EDGES = 300;
@@ -188,6 +198,112 @@ export async function restoreCustomFlowVersionAction(input: {
   }
 }
 
+/* ------------------------------------------------------------------ */
+/* Triggers                                                            */
+/* ------------------------------------------------------------------ */
+
+export type TriggerActionResult =
+  | { ok: true; triggers: FlowTriggerSummary[]; token?: string }
+  | { ok: false; error: string };
+
+/**
+ * Run a trigger op and answer with the flow's refreshed trigger list. `run`
+ * returns the flow key it acted on (from the stored trigger, never the
+ * client) and, for API triggers, the one-time token.
+ */
+async function triggerResult(
+  organizationId: string,
+  run: () => Promise<{ flowKey: string; token?: string | null }>,
+): Promise<TriggerActionResult> {
+  try {
+    const { flowKey, token } = await run();
+    revalidatePath("/app/flows", "layout");
+    return {
+      ok: true,
+      triggers: await listFlowTriggers(organizationId, flowKey),
+      ...(token ? { token } : {}),
+    };
+  } catch (error) {
+    if (error instanceof TriggerError) return { ok: false, error: error.message };
+    throw error;
+  }
+}
+
+async function ownedTrigger(organizationId: string, id: unknown) {
+  const trigger = await getTrigger(organizationId, String(id ?? ""));
+  if (!trigger) throw new TriggerError("Trigger not found");
+  return trigger;
+}
+
+export async function listTriggersAction(input: {
+  flowKey: string;
+}): Promise<TriggerActionResult> {
+  const { org } = await viewerOrg();
+  return triggerResult(org.id, async () => ({ flowKey: String(input.flowKey ?? "") }));
+}
+
+export async function createTriggerAction(input: {
+  flowKey: string;
+  kind: string;
+  name: string;
+  config?: unknown;
+}): Promise<TriggerActionResult> {
+  const { viewer, org } = await viewerOrg();
+  return triggerResult(org.id, async () => {
+    const { trigger, token } = await createTrigger({
+      organizationId: org.id,
+      actorSub: viewer.sub,
+      flowKey: String(input.flowKey ?? ""),
+      kind: String(input.kind ?? ""),
+      name: String(input.name ?? ""),
+      config: input.config ?? {},
+    });
+    return { flowKey: trigger.flowKey, token };
+  });
+}
+
+export async function updateTriggerAction(input: {
+  id: string;
+  name?: string;
+  enabled?: boolean;
+  config?: unknown;
+}): Promise<TriggerActionResult> {
+  const { org } = await viewerOrg();
+  return triggerResult(org.id, async () => {
+    const trigger = await ownedTrigger(org.id, input.id);
+    await updateTrigger({
+      organizationId: org.id,
+      id: trigger.id,
+      name: input.name === undefined ? undefined : String(input.name),
+      enabled: input.enabled === undefined ? undefined : input.enabled === true,
+      config: input.config,
+    });
+    return { flowKey: trigger.flowKey };
+  });
+}
+
+export async function rotateTriggerTokenAction(input: {
+  id: string;
+}): Promise<TriggerActionResult> {
+  const { org } = await viewerOrg();
+  return triggerResult(org.id, async () => {
+    const trigger = await ownedTrigger(org.id, input.id);
+    const token = await rotateTriggerToken({ organizationId: org.id, id: trigger.id });
+    return { flowKey: trigger.flowKey, token };
+  });
+}
+
+export async function deleteTriggerAction(input: {
+  id: string;
+}): Promise<TriggerActionResult> {
+  const { org } = await viewerOrg();
+  return triggerResult(org.id, async () => {
+    const trigger = await ownedTrigger(org.id, input.id);
+    await deleteTrigger({ organizationId: org.id, id: trigger.id });
+    return { flowKey: trigger.flowKey };
+  });
+}
+
 export type DraftFlowActionResult =
   | {
       ok: true;
@@ -238,9 +354,14 @@ export async function draftCustomFlowAction(input: {
     registry: nodeRegistry,
   });
   if (!result.ok) return { ok: false, error: result.error };
+  // The start form is flow-level; a from-scratch draft keeps it.
+  const graph =
+    !result.graph.inputs && current.inputs
+      ? { ...result.graph, inputs: current.inputs }
+      : result.graph;
   return {
     ok: true,
-    graph: result.graph,
+    graph,
     issues: result.issues,
     diff: editing ? diffGraphs(current, result.graph) : null,
   };

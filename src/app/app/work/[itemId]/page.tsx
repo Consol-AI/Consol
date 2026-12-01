@@ -11,6 +11,7 @@ import {
   listStages,
 } from "@/lib/factory";
 import { resolveFlowForOrg } from "@/lib/flows/custom";
+import { getTrigger } from "@/lib/flows/triggers";
 import { listWorkItemExternalLinks } from "@/lib/integrations";
 import { listAgentRunsForWorkItem } from "@/lib/integrations/agent-runs";
 import { workActivity, workItemJobState } from "@/lib/jobs/queue";
@@ -18,6 +19,25 @@ import {
   getActiveModelRef,
   listConfiguredModelOptions,
 } from "@/lib/models";
+
+/** `work_items.origin` is JSONB; tolerate strings and non-string values. */
+function parseOrigin(raw: unknown): Record<string, string> | null {
+  const value = typeof raw === "string" ? safeJson(raw) : raw;
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  return Object.fromEntries(
+    Object.entries(value as Record<string, unknown>).filter(
+      (entry): entry is [string, string] => typeof entry[1] === "string",
+    ),
+  );
+}
+
+function safeJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return null;
+  }
+}
 
 export default async function WorkItemPage({
   params,
@@ -60,6 +80,12 @@ export default async function WorkItemPage({
     process.template_key,
     process.organization_id,
   );
+  const origin = parseOrigin(item.origin);
+  const startedBy =
+    origin?.source === "trigger" && origin.trigger_id
+      ? await getTrigger(process.organization_id, origin.trigger_id)
+      : null;
+  const triggerName = startedBy?.name ?? origin?.trigger_name ?? null;
 
   return (
     <div className="mx-auto w-full max-w-[1200px] space-y-5 px-5 py-6 md:px-8 md:py-8">
@@ -72,6 +98,15 @@ export default async function WorkItemPage({
         </Link>
         <span className="mx-1.5">/</span>
         <span className="text-[var(--console-muted)]">{process.name}</span>
+        {origin?.source === "trigger" ? (
+          <span
+            className="ml-2 inline-flex items-center rounded-md bg-[var(--console-accent-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--console-accent)]"
+            title={origin.trigger_id}
+          >
+            Started by {origin.kind === "schedule" ? "schedule" : "API"} trigger
+            {triggerName ? ` “${triggerName}”` : ""}
+          </span>
+        ) : null}
       </div>
       <IssueFocus
         processId={process.id}

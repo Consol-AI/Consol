@@ -19,13 +19,16 @@ import {
   AlertTriangle,
   ArrowLeft,
   Check,
+  Flag,
   History,
   LayoutGrid,
   Loader2,
   Maximize,
+  Play,
   Redo2,
   Sparkles,
   Undo2,
+  Webhook,
   X,
 } from "lucide-react";
 import {
@@ -33,7 +36,7 @@ import {
   restoreCustomFlowVersionAction,
   saveCustomFlowAction,
 } from "@/app/flow-actions";
-import { NodeConfigForm } from "@/components/flow-editor/config-form";
+import { ConfigFieldsForm, NodeConfigForm } from "@/components/flow-editor/config-form";
 import {
   FlowCanvasContext,
   FlowNode,
@@ -46,19 +49,30 @@ import {
   graphToElements,
   type EditorEdge,
   type EditorNode,
+  type FlowGraphMeta,
 } from "@/components/flow-editor/rf-mapping";
+import { FlowTriggersPanel } from "@/components/flow-triggers-panel";
 import { Button } from "@/components/ui/button";
 import type {
   CustomFlowSource,
   CustomFlowStatus,
   CustomFlowVersionSummary,
 } from "@/lib/flows/custom";
+import type { FlowTriggerSummary } from "@/lib/flows/triggers";
 import { diffGraphs, isEmptyDiff, type GraphDiff } from "@/lib/flows/graph/diff";
+import { DEFAULT_FLOW_INPUTS, FLOW_INPUT_FIELDS } from "@/lib/flows/graph/inputs";
 import { applyLayout } from "@/lib/flows/graph/layout";
-import { nodeDisplayName, nodeRegistry } from "@/lib/flows/graph/registry";
 import {
+  availableNodeTypes,
+  nodeDisplayName,
+  nodeRegistry,
+  WORK_PORT,
+} from "@/lib/flows/graph/registry";
+import {
+  AUTO_END_OUTCOMES,
   FLOW_GRAPH_SCHEMA_VERSION,
   type FlowGraph,
+  type FlowInputsConfig,
   type GraphNode,
   type ValidationIssue,
 } from "@/lib/flows/graph/types";
@@ -66,6 +80,7 @@ import {
   checkConnection,
   hasErrors,
   hasUnsupportedNodes,
+  resolveEntry,
   validateGraph,
 } from "@/lib/flows/graph/validate";
 import { formatRelativeTime } from "@/lib/issues/stage-meta";
@@ -83,16 +98,22 @@ type Proposal = {
   prompt: string;
   nodes: EditorNode[];
   edges: EditorEdge[];
+  meta: FlowGraphMeta;
 };
+
+type SidePanel = "versions" | "triggers" | null;
 
 export type FlowEditorProps = {
   flowId: string;
+  /** Version-less key triggers use (`custom:<flowId>`). */
+  flowKey: string;
   initialName: string;
   initialDescription: string;
   initialGraph: FlowGraph;
   initialStatus: CustomFlowStatus;
   initialSource: CustomFlowSource;
   versions: CustomFlowVersionSummary[];
+  triggers: FlowTriggerSummary[];
   hasModel: boolean;
 };
 
@@ -143,12 +164,14 @@ export function FlowEditor(props: FlowEditorProps) {
 
 function FlowEditorInner({
   flowId,
+  flowKey,
   initialName,
   initialDescription,
   initialGraph,
   initialStatus,
   initialSource,
   versions,
+  triggers,
   hasModel,
 }: FlowEditorProps) {
   const { fitView, screenToFlowPosition } = useReactFlow<EditorNode, EditorEdge>();
@@ -159,6 +182,7 @@ function FlowEditorInner({
   const initial = useMemo(() => graphToElements(initialGraph), [initialGraph]);
   const [nodes, setNodes] = useState<EditorNode[]>(initial.nodes);
   const [edges, setEdges] = useState<EditorEdge[]>(initial.edges);
+  const [meta, setMeta] = useState<FlowGraphMeta>(initial.meta);
   const [name, setName] = useState(initialName);
   const [description, setDescription] = useState(initialDescription);
   const [status, setStatus] = useState<CustomFlowStatus>(initialStatus);
@@ -167,7 +191,11 @@ function FlowEditorInner({
   const [past, setPast] = useState<FlowGraph[]>([]);
   const [future, setFuture] = useState<FlowGraph[]>([]);
   const [savedKey, setSavedKey] = useState(() =>
-    saveKey(initialGraph, initialName, initialDescription),
+    saveKey(
+      elementsToGraph(initial.nodes, initial.edges, initial.meta),
+      initialName,
+      initialDescription,
+    ),
   );
   const [notice, setNotice] = useState<Notice>(null);
   const [saving, setSaving] = useState<CustomFlowStatus | null>(null);
@@ -175,12 +203,19 @@ function FlowEditorInner({
   const [prompt, setPrompt] = useState("");
   const [replaceAll, setReplaceAll] = useState(false);
   const [proposal, setProposal] = useState<Proposal | null>(null);
-  const [showVersions, setShowVersions] = useState(false);
+  const [panel, setPanel] = useState<SidePanel>(null);
   const [restoring, setRestoring] = useState<string | null>(null);
 
-  const graph = useMemo(() => elementsToGraph(nodes, edges), [nodes, edges]);
-  const viewGraph = proposal ? elementsToGraph(proposal.nodes, proposal.edges) : graph;
+  const graph = useMemo(() => elementsToGraph(nodes, edges, meta), [nodes, edges, meta]);
+  const viewGraph = useMemo(
+    () =>
+      proposal ? elementsToGraph(proposal.nodes, proposal.edges, proposal.meta) : graph,
+    [proposal, graph],
+  );
   const issues = useMemo(() => validateGraph(viewGraph, nodeRegistry), [viewGraph]);
+  const entry = useMemo(() => resolveEntry(viewGraph, nodeRegistry), [viewGraph]);
+  const entryId = entry.ok ? entry.id : null;
+  const flowInputs: FlowInputsConfig = meta.inputs ?? DEFAULT_FLOW_INPUTS;
   const unsupported = hasUnsupportedNodes(graph, nodeRegistry);
   const readOnly = proposal !== null || unsupported;
   const dirty = saveKey(graph, name, description) !== savedKey;
@@ -203,9 +238,14 @@ function FlowEditorInner({
     return map;
   }, [proposal]);
 
+  const connectedPorts = useMemo(
+    () => new Set(viewGraph.edges.map((e) => `${e.source}:${e.sourcePort}`)),
+    [viewGraph],
+  );
+
   const canvasContext = useMemo(
-    () => ({ issuesByNode, highlights }),
-    [issuesByNode, highlights],
+    () => ({ issuesByNode, highlights, entryId, connectedPorts }),
+    [issuesByNode, highlights, entryId, connectedPorts],
   );
 
   const shownNodes = proposal ? proposal.nodes : nodes;
@@ -246,7 +286,7 @@ function FlowEditorInner({
 
   const categories = useMemo(() => {
     const groups = new Map<string, ReturnType<typeof nodeRegistry.list>>();
-    for (const spec of nodeRegistry.list()) {
+    for (const spec of availableNodeTypes(nodeRegistry)) {
       groups.set(spec.category, [...(groups.get(spec.category) ?? []), spec]);
     }
     return [...groups.entries()];
@@ -265,6 +305,7 @@ function FlowEditorInner({
     const elements = graphToElements(next);
     setNodes(elements.nodes);
     setEdges(elements.edges);
+    setMeta(elements.meta);
   }
 
   function undo() {
@@ -326,6 +367,43 @@ function FlowEditorInner({
           ? { ...node, data: { ...node.data, config: { ...node.data.config, [key]: value } } }
           : node,
       ),
+    );
+  }
+
+  function updateInputs(key: string, value: unknown) {
+    if (readOnly) return;
+    const editKey = `inputs:${key}`;
+    if (editKeyRef.current !== editKey) {
+      pushHistory();
+      editKeyRef.current = editKey;
+    }
+    setMeta((prev) => ({
+      ...prev,
+      inputs: { ...(prev.inputs ?? DEFAULT_FLOW_INPUTS), [key]: value },
+    }));
+  }
+
+  function makeFirstStep(nodeId: string) {
+    if (readOnly) return;
+    pushHistory();
+    setMeta((prev) => ({ ...prev, entry: nodeId }));
+  }
+
+  function setPortEnds(nodeId: string, portId: string, ends: boolean) {
+    if (readOnly) return;
+    pushHistory();
+    setNodes((prev) =>
+      prev.map((node) => {
+        if (node.id !== nodeId) return node;
+        const current = new Set(node.data.endPorts ?? []);
+        if (ends) current.add(portId);
+        else current.delete(portId);
+        const endPorts = [...current].sort();
+        return {
+          ...node,
+          data: { ...node.data, endPorts: endPorts.length ? endPorts : undefined },
+        };
+      }),
     );
   }
 
@@ -425,8 +503,7 @@ function FlowEditorInner({
   function autoArrange() {
     if (readOnly) return;
     pushHistory();
-    const trigger = graph.nodes.find((n) => nodeRegistry.get(n.type)?.role === "trigger");
-    loadGraph(applyLayout(graph, trigger?.id));
+    loadGraph(applyLayout(graph, entryId ?? undefined));
     setTimeout(() => void fitView({ padding: 0.2, duration: 250 }), 50);
   }
 
@@ -517,7 +594,13 @@ function FlowEditorInner({
     setDrafting(true);
     setNotice(null);
     try {
-      const empty: FlowGraph = { schemaVersion: FLOW_GRAPH_SCHEMA_VERSION, nodes: [], edges: [] };
+      // Starting over keeps the flow's start form settings.
+      const empty: FlowGraph = {
+        schemaVersion: FLOW_GRAPH_SCHEMA_VERSION,
+        nodes: [],
+        edges: [],
+        ...(meta.inputs ? { inputs: meta.inputs } : {}),
+      };
       const result = await draftCustomFlowAction({
         flowId,
         prompt: text,
@@ -545,7 +628,7 @@ function FlowEditorInner({
   function acceptProposal() {
     if (!proposal) return;
     pushHistory();
-    loadGraph(elementsToGraph(proposal.nodes, proposal.edges));
+    loadGraph(elementsToGraph(proposal.nodes, proposal.edges, proposal.meta));
     setSource("ai");
     setLastPrompt(proposal.prompt);
     setProposal(null);
@@ -674,10 +757,20 @@ function FlowEditorInner({
             size="icon-sm"
             title="Version history"
             aria-label="Version history"
-            aria-pressed={showVersions}
-            onClick={() => setShowVersions((v) => !v)}
+            aria-pressed={panel === "versions"}
+            onClick={() => setPanel((p) => (p === "versions" ? null : "versions"))}
           >
             <History />
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            title="Triggers"
+            aria-label="Triggers"
+            aria-pressed={panel === "triggers"}
+            onClick={() => setPanel((p) => (p === "triggers" ? null : "triggers"))}
+          >
+            <Webhook />
           </Button>
         </div>
         <div className="flex items-center gap-2">
@@ -908,7 +1001,15 @@ function FlowEditorInner({
         </div>
 
         <aside className="hidden w-[300px] shrink-0 overflow-y-auto border-l border-[var(--console-line)] bg-[var(--console-surface)] lg:block">
-          {showVersions ? (
+          {panel === "triggers" ? (
+            <FlowTriggersPanel
+              flowKey={flowKey}
+              initialTriggers={triggers}
+              collectsRepo={flowInputs.collectRepo}
+              flowActive={status === "active"}
+              compact
+            />
+          ) : panel === "versions" ? (
             <section className="p-4">
               <h2 className="text-[13px] font-semibold text-[var(--console-ink)]">Version history</h2>
               <p className="mt-0.5 text-[11px] text-[var(--console-muted)]">
@@ -965,6 +1066,63 @@ function FlowEditorInner({
               <p className="mt-1 text-[11px] leading-relaxed text-[var(--console-muted)]">
                 {selectedSpec.description}
               </p>
+              {selectedSpec.role === "step" && !selectedSpec.deprecated ? (
+                <div className="mt-3 space-y-2 rounded-lg p-2.5 ring-1 ring-[var(--console-line)]">
+                  {entryId === selected.id ? (
+                    <p className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--console-accent)]">
+                      <Play className="size-3" aria-hidden />
+                      First step — work starts here
+                    </p>
+                  ) : (
+                    <Button
+                      variant="outline"
+                      size="xs"
+                      className="border-[var(--console-line)]"
+                      disabled={readOnly}
+                      onClick={() => makeFirstStep(selected.id)}
+                    >
+                      <Play />
+                      Make first step
+                    </Button>
+                  )}
+                  {selectedSpec.outputs
+                    .filter((port) => port.dataType === WORK_PORT)
+                    .map((port) => {
+                      const connected = connectedPorts.has(`${selected.id}:${port.id}`);
+                      const auto = AUTO_END_OUTCOMES.includes(port.outcome);
+                      const ends = (selected.data.endPorts ?? []).includes(port.id);
+                      return (
+                        <div
+                          key={port.id}
+                          className="flex items-center justify-between gap-2 text-[11px] text-[var(--console-muted)]"
+                        >
+                          <span className="flex items-center gap-1">
+                            <Flag className="size-3" aria-hidden />
+                            {port.label}
+                          </span>
+                          {connected ? (
+                            <span className="text-[var(--console-faint)]">Connected</span>
+                          ) : auto ? (
+                            <span>Ends the flow</span>
+                          ) : (
+                            <label className="flex items-center gap-1.5">
+                              <input
+                                type="checkbox"
+                                className="accent-[var(--console-accent)]"
+                                checked={ends}
+                                disabled={readOnly}
+                                onChange={(event) =>
+                                  setPortEnds(selected.id, port.id, event.target.checked)
+                                }
+                              />
+                              End flow
+                            </label>
+                          )}
+                        </div>
+                      );
+                    })}
+                </div>
+              ) : null}
               <div className="mt-4">
                 <NodeConfigForm
                   spec={selectedSpec}
@@ -983,6 +1141,28 @@ function FlowEditorInner({
                   ? "No problems — this flow can be activated."
                   : `${errorCount} error${errorCount === 1 ? "" : "s"}, ${warningCount} warning${warningCount === 1 ? "" : "s"}. Errors block activation; drafts can still be saved.`}
               </p>
+              {!entry.ok && entry.candidates.length > 1 && !readOnly ? (
+                <div className="mt-3 rounded-md bg-[var(--console-panel)] p-2 text-[11px] text-[var(--console-muted)]">
+                  <p>Where should work start?</p>
+                  <div className="mt-1.5 flex flex-wrap gap-1">
+                    {entry.candidates.map((id) => {
+                      const node = graph.nodes.find((n) => n.id === id);
+                      return (
+                        <Button
+                          key={id}
+                          variant="outline"
+                          size="xs"
+                          className="border-[var(--console-line)] bg-white"
+                          onClick={() => makeFirstStep(id)}
+                        >
+                          <Play />
+                          {node ? nodeDisplayName(node.config, nodeRegistry.get(node.type)) : id}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
               <ul className="mt-3 space-y-1.5">
                 {issues.map((issue, index) => (
                   <li key={`${issue.code}-${issue.nodeId ?? issue.edgeId ?? ""}-${index}`}>
@@ -1003,8 +1183,26 @@ function FlowEditorInner({
                 ))}
               </ul>
               <p className="mt-4 text-[11px] text-[var(--console-faint)]">
-                Select a node to edit its settings.
+                Select a node to edit its settings. Work starts at the first
+                step and finishes at any output left unconnected.
               </p>
+              <div className="mt-5 border-t border-[var(--console-line)] pt-4">
+                <h2 className="text-[13px] font-semibold text-[var(--console-ink)]">Start form</h2>
+                <p className="mt-0.5 mb-3 text-[11px] text-[var(--console-muted)]">
+                  What people (and triggers) provide when this flow starts: a
+                  title, a brief, and optionally a repository.
+                </p>
+                <ConfigFieldsForm
+                  fields={FLOW_INPUT_FIELDS}
+                  values={flowInputs as unknown as Record<string, unknown>}
+                  issues={issues
+                    .filter((i) => i.field?.startsWith("inputs."))
+                    .map((i) => ({ ...i, field: i.field!.slice("inputs.".length) }))}
+                  readOnly={readOnly}
+                  idPrefix="inputs"
+                  onChange={updateInputs}
+                />
+              </div>
             </section>
           )}
         </aside>

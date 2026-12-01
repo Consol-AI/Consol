@@ -1,12 +1,24 @@
+import {
+  DEFAULT_FLOW_INPUTS,
+  flowInputsFromConfig,
+  normalizeFlowInputsConfig,
+} from "@/lib/flows/graph/inputs";
 import { applyLayout } from "@/lib/flows/graph/layout";
 import { nodeDisplayName, type NodeRegistry } from "@/lib/flows/graph/registry";
+import { upgradeGraphSchema } from "@/lib/flows/graph/schema";
 import {
   FLOW_GRAPH_SCHEMA_VERSION,
   type FlowGraph,
+  type FlowInputsConfig,
   type GraphEdge,
   type GraphNode,
 } from "@/lib/flows/graph/types";
-import { hasErrors, validateGraph } from "@/lib/flows/graph/validate";
+import {
+  hasErrors,
+  portEndsFlow,
+  resolveEntry,
+  validateGraph,
+} from "@/lib/flows/graph/validate";
 import {
   normalizeTransitions,
   type FlowDefinition,
@@ -18,14 +30,17 @@ export class FlowCompileError extends Error {}
 
 /**
  * Compile a valid graph into the runtime's stage/transition definition.
- * Step nodes become stages (node id = stage key), the trigger becomes the
- * entry + start inputs, and edges into terminal nodes become "done".
+ * Step nodes become stages (node id = stage key), the first step becomes the
+ * entry, and an unconnected output that ends the flow becomes "done".
+ * v1 graphs (Start/Done nodes) are upgraded first and compile to the same
+ * entry, inputs and transitions they always did.
  */
 export function compileGraph(
-  graph: FlowGraph,
+  input: FlowGraph,
   meta: { key: string; name: string; description: string; domain?: string },
   registry: NodeRegistry,
 ): FlowDefinition {
+  const graph = upgradeGraphSchema(input);
   const issues = validateGraph(graph, registry);
   if (hasErrors(issues)) {
     throw new FlowCompileError(
@@ -33,14 +48,8 @@ export function compileGraph(
     );
   }
 
-  const byId = new Map(graph.nodes.map((node) => [node.id, node]));
-  const trigger = graph.nodes.find((n) => registry.get(n.type)?.role === "trigger")!;
-  const triggerSpec = registry.get(trigger.type)!;
-  const entryEdge = graph.edges.find((e) => e.source === trigger.id);
-  const entry = entryEdge ? byId.get(entryEdge.target) : undefined;
-  if (!entry || registry.get(entry.type)?.role !== "step") {
-    throw new FlowCompileError("Start must connect to a step");
-  }
+  const entry = resolveEntry(graph, registry);
+  if (!entry.ok) throw new FlowCompileError(entry.message);
 
   const stages: FlowStage[] = [];
   const transitions: Record<string, TransitionEdge[]> = {};
@@ -56,10 +65,11 @@ export function compileGraph(
       const edge = graph.edges.find(
         (e) => e.source === node.id && e.sourcePort === port.id,
       );
-      if (!edge) continue;
-      const target = byId.get(edge.target)!;
-      const terminal = registry.get(target.type)?.role === "terminal";
-      edges.push({ next: terminal ? "done" : target.id, when: port.outcome });
+      if (edge) {
+        edges.push({ next: edge.target, when: port.outcome });
+      } else if (portEndsFlow(node, port)) {
+        edges.push({ next: "done", when: port.outcome });
+      }
     }
     if (edges.length) transitions[node.id] = edges;
   }
@@ -72,11 +82,7 @@ export function compileGraph(
     entry: entry.id,
     stages,
     transitions,
-    inputs:
-      triggerSpec.toInputs?.({
-        node: trigger,
-        name: nodeDisplayName(trigger.config, triggerSpec),
-      }) ?? [],
+    inputs: flowInputsFromConfig(graph.inputs),
   };
 }
 
@@ -102,115 +108,99 @@ export function graphFromFlowDefinition(
   flow: FlowDefinition,
   registry: NodeRegistry,
 ): FlowGraph {
-  const startSpec = registry.get("flow.start")!;
-  const doneSpec = registry.get("flow.done")!;
   const brief = flow.inputs.find((f) => f.type === "text");
-  const nodes: GraphNode[] = [
-    {
-      id: "start",
-      type: startSpec.type,
-      typeVersion: startSpec.version,
-      position: { x: 0, y: 0 },
-      config: {
-        ...startSpec.defaults,
-        briefLabel: brief?.label ?? "Brief",
-        briefPlaceholder: brief?.placeholder ?? "",
-        collectRepo: flow.inputs.some((f) => f.key === "repo"),
-      },
-    },
-  ];
-  const edges: GraphEdge[] = [
-    {
-      id: "e-start",
-      source: "start",
-      sourcePort: "next",
-      target: flow.entry,
-      targetPort: "in",
-    },
-  ];
-  let needsDone = false;
+  const inputs: FlowInputsConfig = {
+    briefLabel: brief?.label ?? DEFAULT_FLOW_INPUTS.briefLabel,
+    briefPlaceholder: brief?.placeholder ?? "",
+    collectRepo: flow.inputs.some((f) => f.key === "repo"),
+  };
+  const nodes: GraphNode[] = [];
+  const edges: GraphEdge[] = [];
 
   for (const stage of flow.stages) {
     const spec = registry.get(`stage.${stage.type}`);
     if (!spec) continue;
-    nodes.push({
+    const node: GraphNode = {
       id: stage.id,
       type: spec.type,
       typeVersion: spec.version,
       position: { x: 0, y: 0 },
       config: { ...spec.defaults, ...stageConfig(stage) },
-    });
+    };
+    const used = new Set<string>();
+    const ends = new Set<string>();
     for (const transition of normalizeTransitions(flow.transitions, stage.id)) {
       const port =
         spec.outputs.find((p) => p.outcome === transition.when) ??
         (transition.when === "default" || transition.when === "done"
           ? spec.outputs[0]
           : undefined);
-      if (!port) continue;
-      if (edges.some((e) => e.source === stage.id && e.sourcePort === port.id)) {
+      if (!port || used.has(port.id)) continue;
+      used.add(port.id);
+      if (transition.next === "done") {
+        // Unconnected success/approve/default already end the flow.
+        if (!portEndsFlow({}, port)) ends.add(port.id);
         continue;
       }
-      const target = transition.next === "done" ? "done" : transition.next;
-      if (target === "done") needsDone = true;
       edges.push({
         id: `e-${stage.id}-${port.id}`,
         source: stage.id,
         sourcePort: port.id,
-        target,
+        target: transition.next,
         targetPort: "in",
       });
     }
+    if (ends.size) node.endPorts = [...ends].sort();
+    nodes.push(node);
   }
 
-  if (needsDone) {
-    nodes.push({
-      id: "done",
-      type: doneSpec.type,
-      typeVersion: doneSpec.version,
-      position: { x: 0, y: 0 },
-      config: {},
-    });
-  }
-
-  return applyLayout(
-    { schemaVersion: FLOW_GRAPH_SCHEMA_VERSION, nodes, edges },
-    "start",
-  );
-}
-
-/** A new flow: Start → Agent → Done, ready to edit. */
-export function starterGraph(registry: NodeRegistry): FlowGraph {
-  const start = registry.get("flow.start")!;
-  const agent = registry.get("stage.agent")!;
-  const done = registry.get("flow.done")!;
   return applyLayout(
     {
       schemaVersion: FLOW_GRAPH_SCHEMA_VERSION,
-      nodes: [
-        { id: "start", type: start.type, typeVersion: start.version, position: { x: 0, y: 0 }, config: { ...start.defaults } },
-        {
-          id: "draft",
-          type: agent.type,
-          typeVersion: agent.version,
-          position: { x: 0, y: 0 },
-          config: {
-            ...agent.defaults,
-            name: "Draft",
-            rolePrompt: "You are the drafting agent. Produce a concise first draft from the brief.",
-          },
-        },
-        { id: "done", type: done.type, typeVersion: done.version, position: { x: 0, y: 0 }, config: {} },
-      ],
-      edges: [
-        { id: "e-start", source: "start", sourcePort: "next", target: "draft", targetPort: "in" },
-        { id: "e-draft", source: "draft", sourcePort: "done", target: "done", targetPort: "in" },
-      ],
+      nodes,
+      edges,
+      entry: flow.entry,
+      inputs,
     },
-    "start",
+    flow.entry,
   );
 }
 
-/** Parse a stored definition, tolerating JSON strings and missing arrays. */
+/** A new flow: a single Agent step, ready to edit. */
+export function starterGraph(registry: NodeRegistry): FlowGraph {
+  const agent = registry.get("stage.agent")!;
+  return {
+    schemaVersion: FLOW_GRAPH_SCHEMA_VERSION,
+    nodes: [
+      {
+        id: "draft",
+        type: agent.type,
+        typeVersion: agent.version,
+        position: { x: 0, y: 0 },
+        config: {
+          ...agent.defaults,
+          name: "Draft",
+          rolePrompt:
+            "You are the drafting agent. Produce a concise first draft from the brief.",
+        },
+      },
+    ],
+    edges: [],
+    entry: "draft",
+    inputs: { ...DEFAULT_FLOW_INPUTS },
+  };
+}
+
+function stringList(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const list = value.filter((entry): entry is string => typeof entry === "string");
+  return list.length ? list : undefined;
+}
+
+/**
+ * Parse a stored definition, tolerating JSON strings and missing arrays, and
+ * upgrade it to the current schema (v1 Start/Done → entry/inputs/endPorts).
+ */
 export function parseGraph(raw: unknown): FlowGraph {
   const value =
     typeof raw === "string" ? (JSON.parse(raw) as unknown) : raw;
@@ -218,31 +208,30 @@ export function parseGraph(raw: unknown): FlowGraph {
     value && typeof value === "object" ? (value as Record<string, unknown>) : {};
   const nodes = Array.isArray(record.nodes) ? record.nodes : [];
   const edges = Array.isArray(record.edges) ? record.edges : [];
-  return {
+  const graph: FlowGraph = {
     schemaVersion:
-      typeof record.schemaVersion === "number"
-        ? record.schemaVersion
-        : FLOW_GRAPH_SCHEMA_VERSION,
+      typeof record.schemaVersion === "number" ? record.schemaVersion : 1,
     nodes: nodes.flatMap((entry): GraphNode[] => {
       if (!entry || typeof entry !== "object") return [];
       const node = entry as Record<string, unknown>;
       if (typeof node.id !== "string" || typeof node.type !== "string") return [];
       const position = (node.position ?? {}) as Record<string, unknown>;
-      return [
-        {
-          id: node.id,
-          type: node.type,
-          typeVersion: typeof node.typeVersion === "number" ? node.typeVersion : 1,
-          position: {
-            x: typeof position.x === "number" ? position.x : 0,
-            y: typeof position.y === "number" ? position.y : 0,
-          },
-          config:
-            node.config && typeof node.config === "object" && !Array.isArray(node.config)
-              ? (node.config as Record<string, unknown>)
-              : {},
+      const parsed: GraphNode = {
+        id: node.id,
+        type: node.type,
+        typeVersion: typeof node.typeVersion === "number" ? node.typeVersion : 1,
+        position: {
+          x: typeof position.x === "number" ? position.x : 0,
+          y: typeof position.y === "number" ? position.y : 0,
         },
-      ];
+        config:
+          node.config && typeof node.config === "object" && !Array.isArray(node.config)
+            ? (node.config as Record<string, unknown>)
+            : {},
+      };
+      const endPorts = stringList(node.endPorts);
+      if (endPorts) parsed.endPorts = endPorts;
+      return [parsed];
     }),
     edges: edges.flatMap((entry): GraphEdge[] => {
       if (!entry || typeof entry !== "object") return [];
@@ -260,4 +249,9 @@ export function parseGraph(raw: unknown): FlowGraph {
       ];
     }),
   };
+  if (typeof record.entry === "string" && record.entry) graph.entry = record.entry;
+  if (record.inputs && typeof record.inputs === "object") {
+    graph.inputs = normalizeFlowInputsConfig(record.inputs);
+  }
+  return upgradeGraphSchema(graph);
 }

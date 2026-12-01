@@ -2,7 +2,12 @@ import { notFound } from "next/navigation";
 import { FlowEditor } from "@/components/flow-editor/flow-editor";
 import { requirePageViewer } from "@/lib/auth";
 import { assertOrgAccess, ensureWorkspace } from "@/lib/factory";
-import { getCustomFlow, listCustomFlowVersions } from "@/lib/flows/custom";
+import {
+  customFlowBaseKey,
+  getCustomFlow,
+  listCustomFlowVersions,
+} from "@/lib/flows/custom";
+import { listFlowTriggers } from "@/lib/flows/triggers";
 import { hasTextModel } from "@/lib/models";
 
 export default async function EditFlowPage({
@@ -21,10 +26,14 @@ export default async function EditFlowPage({
     listCustomFlowVersions(org.id, flowId),
   ]);
   if (!loaded) notFound();
+  const flowKey = customFlowBaseKey(loaded.flow.id);
+  const triggers = await listFlowTriggers(org.id, flowKey);
 
   return (
     <FlowEditor
       flowId={loaded.flow.id}
+      flowKey={flowKey}
+      triggers={triggers}
       initialName={loaded.flow.name}
       initialDescription={loaded.flow.description}
       initialGraph={loaded.graph}

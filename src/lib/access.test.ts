@@ -121,8 +121,15 @@ describe("isPublicPath", () => {
       "/api/auth/github/callback",
       "/api/auth/logout",
       "/_next/static/chunk.js",
+      "/api/triggers/ftr_1/run",
     ]) {
       assert.equal(isPublicPath(path), true, path);
+    }
+  });
+
+  it("only exempts the trigger endpoints, not look-alike paths", () => {
+    for (const path of ["/api/triggers", "/api/triggersx/1/run", "/app/triggers/1"]) {
+      assert.equal(isPublicPath(path), false, path);
     }
   });
 
@@ -181,12 +188,20 @@ describe("gateDecision", () => {
     assert.equal(decide({ pathname: "/app/flows/edit/f1", method: "HEAD" }).action, "redirect");
   });
 
+  it("lets trigger calls reach their handler (which checks the token itself)", () => {
+    assert.deepEqual(decide({ pathname: "/api/triggers/ftr_1/run", method: "POST" }), {
+      action: "allow",
+    });
+  });
+
   it("returns 401 for signed-out API calls", () => {
     for (const pathname of [
       "/api/chat",
       "/api/proposals/p1",
       "/api/work/activity",
       "/api/teammates/eng/chat",
+      "/api/knowledge-proposals/k1/confirm",
+      "/api/triggers",
     ]) {
       for (const method of ["GET", "POST", "DELETE"]) {
         assert.deepEqual(decide({ pathname, method }), { action: "unauthorized" }, `${method} ${pathname}`);

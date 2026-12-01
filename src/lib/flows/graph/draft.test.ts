@@ -21,23 +21,18 @@ function scriptedModel(replies: (string | Error)[]) {
 }
 
 const valid = JSON.stringify({
+  entry: "check",
   nodes: [
-    { id: "start", type: "flow.start", config: {} },
     { id: "check", type: "stage.script", config: { name: "Check status", path: "verify-delivery" } },
     {
       id: "notify",
       type: "stage.human",
       // No person was named: left empty for the user.
       config: { name: "Notify on-call", responsible: "", approves: "" },
+      endPorts: ["reject"],
     },
-    { id: "done", type: "flow.done" },
   ],
-  edges: [
-    { source: "start", sourcePort: "next", target: "check" },
-    { source: "check", sourcePort: "success", target: "done" },
-    { source: "check", sourcePort: "failure", target: "notify" },
-    { source: "notify", sourcePort: "approve", target: "done" },
-  ],
+  edges: [{ source: "check", sourcePort: "failure", target: "notify" }],
 });
 
 describe("draftFlowGraph", () => {
@@ -49,6 +44,9 @@ describe("draftFlowGraph", () => {
     assert.equal(result.attempts, 1);
     const notify = result.graph.nodes.find((n) => n.id === "notify")!;
     assert.equal(notify.config.responsible, "");
+    assert.deepEqual(notify.endPorts, ["reject"]);
+    assert.equal(result.graph.entry, "check");
+    assert.equal(result.graph.nodes.some((n) => n.type.startsWith("flow.")), false);
     assert.ok(result.issues.some((i) => i.code === "missing_value" && i.nodeId === "notify"));
     const xs = new Set(result.graph.nodes.map((n) => n.position.x));
     assert.ok(xs.size > 1, "nodes were laid out");
@@ -56,11 +54,9 @@ describe("draftFlowGraph", () => {
 
   it("feeds validation errors back and retries", async () => {
     const bad = JSON.stringify({
-      nodes: [
-        { id: "start", type: "flow.start" },
-        { id: "x", type: "action.teleport" },
-      ],
-      edges: [{ source: "start", sourcePort: "next", target: "x" }],
+      entry: "x",
+      nodes: [{ id: "x", type: "action.teleport" }],
+      edges: [],
     });
     const { model, prompts } = scriptedModel([bad, valid]);
     const result = await draftFlowGraph({ prompt: "p", model, registry: nodeRegistry });

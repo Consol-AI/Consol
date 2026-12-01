@@ -18,8 +18,8 @@ import {
   Terminal,
   type LucideIcon,
 } from "lucide-react";
-import { nodeDisplayName, nodeRegistry } from "@/lib/flows/graph/registry";
-import type { ValidationIssue } from "@/lib/flows/graph/types";
+import { nodeDisplayName, nodeRegistry, WORK_PORT } from "@/lib/flows/graph/registry";
+import { AUTO_END_OUTCOMES, type ValidationIssue } from "@/lib/flows/graph/types";
 import { cn } from "@/lib/utils";
 import type { EditorNode } from "@/components/flow-editor/rf-mapping";
 
@@ -52,11 +52,17 @@ export type NodeHighlight = "added" | "changed" | null;
 export type FlowCanvasContextValue = {
   issuesByNode: Map<string, ValidationIssue[]>;
   highlights: Map<string, NodeHighlight>;
+  /** The flow's first step, when it can be determined. */
+  entryId: string | null;
+  /** `${nodeId}:${portId}` for every output with an edge. */
+  connectedPorts: Set<string>;
 };
 
 export const FlowCanvasContext = createContext<FlowCanvasContextValue>({
   issuesByNode: new Map(),
   highlights: new Map(),
+  entryId: null,
+  connectedPorts: new Set(),
 });
 
 /**
@@ -67,7 +73,8 @@ export const NODE_RENDERERS: Record<string, ComponentType<NodeProps<EditorNode>>
 
 function GenericFlowNode(props: NodeProps<EditorNode>) {
   const { id, data, selected } = props;
-  const { issuesByNode, highlights } = useContext(FlowCanvasContext);
+  const { issuesByNode, highlights, entryId, connectedPorts } = useContext(FlowCanvasContext);
+  const isEntry = entryId === id;
   const spec = nodeRegistry.get(data.nodeType);
   const issues = issuesByNode.get(id) ?? [];
   const errors = issues.filter((issue) => issue.severity === "error");
@@ -105,6 +112,12 @@ function GenericFlowNode(props: NodeProps<EditorNode>) {
           className="!size-2.5 !border-2 !border-white !bg-[var(--console-muted)]"
         />
       ))}
+      {isEntry ? (
+        <span className="absolute -top-2.5 left-3 inline-flex items-center gap-0.5 rounded-full bg-[var(--console-accent)] px-1.5 py-px text-[9px] font-semibold uppercase tracking-[0.06em] text-white">
+          <Play className="size-2.5" aria-hidden />
+          First step
+        </span>
+      ) : null}
       <div className="px-3 py-2.5 pl-3.5">
         <div className="flex items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1 text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--console-faint)]">
@@ -146,8 +159,23 @@ function GenericFlowNode(props: NodeProps<EditorNode>) {
       </div>
       {outputs.length > 0 ? (
         <div className="space-y-1 border-t border-[var(--console-line)] px-3 py-1.5">
-          {outputs.map((port) => (
+          {outputs.map((port) => {
+            const ends =
+              !connectedPorts.has(`${id}:${port.id}`) &&
+              port.dataType === WORK_PORT &&
+              (AUTO_END_OUTCOMES.includes(port.outcome) ||
+                (data.endPorts ?? []).includes(port.id));
+            return (
             <div key={port.id} className="relative flex justify-end">
+              {ends ? (
+                <span
+                  className="mr-auto inline-flex items-center gap-0.5 text-[10px] text-[var(--console-faint)]"
+                  title="Unconnected: finishes the flow"
+                >
+                  <Flag className="size-2.5" aria-hidden />
+                  ends
+                </span>
+              ) : null}
               <span className="pr-1 text-[10px] text-[var(--console-muted)]">
                 {port.label}
               </span>
@@ -163,7 +191,8 @@ function GenericFlowNode(props: NodeProps<EditorNode>) {
                 )}
               />
             </div>
-          ))}
+            );
+          })}
         </div>
       ) : null}
     </div>

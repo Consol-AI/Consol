@@ -107,6 +107,8 @@ export type WorkItem = {
   stopped_by?: string | null;
   deleted_at?: string | null;
   deleted_by?: string | null;
+  /** Where the item came from, e.g. `{ source: "trigger", trigger_id }`. */
+  origin?: Record<string, string> | null;
 };
 
 export type Message = {

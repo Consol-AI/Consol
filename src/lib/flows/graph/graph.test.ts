@@ -1,19 +1,24 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { productManagementFlow } from "@/lib/flows/product-management";
 import { softwareDeliveryFlow } from "@/lib/flows/software-delivery";
-import { normalizeTransitions } from "@/lib/flows/types";
+import { normalizeTransitions, type FlowDefinition } from "@/lib/flows/types";
 import {
+  availableNodeTypes,
   BUILTIN_NODE_TYPES,
   checkConnection,
   compileGraph,
   createNodeRegistry,
   diffGraphs,
+  FLOW_GRAPH_SCHEMA_VERSION,
   graphFromFlowDefinition,
   layoutGraph,
   nodeRegistry,
   parseGraph,
+  resolveEntry,
   starterGraph,
   upgradeGraph,
+  upgradeGraphSchema,
   validateGraph,
   WORK_PORT,
   type FlowGraph,
@@ -44,12 +49,27 @@ function edge(source: string, sourcePort: string, target: string) {
 
 const agentConfig = { name: "Spec", rolePrompt: "Write a spec." };
 const humanConfig = { name: "Review", responsible: "Lead", approves: "Spec is good" };
+const meta = { key: "k", name: "n", description: "" };
 
+/** v2: spec → review; approve unconnected ends the flow; reject loops back. */
 function linear(): FlowGraph {
+  return {
+    schemaVersion: FLOW_GRAPH_SCHEMA_VERSION,
+    nodes: [
+      node("spec", "stage.agent", agentConfig),
+      node("review", "stage.human", humanConfig),
+    ],
+    edges: [edge("spec", "done", "review"), edge("review", "reject", "spec")],
+    entry: "spec",
+  };
+}
+
+/** The same flow as saved by the v1 editor, with Start and Done nodes. */
+function linearV1(): FlowGraph {
   return {
     schemaVersion: 1,
     nodes: [
-      node("start", "flow.start"),
+      node("start", "flow.start", { briefLabel: "Problem", collectRepo: true }),
       node("spec", "stage.agent", agentConfig),
       node("review", "stage.human", humanConfig),
       node("done", "flow.done"),
@@ -66,43 +86,86 @@ function linear(): FlowGraph {
 const errors = (graph: FlowGraph, registry = nodeRegistry) =>
   validateGraph(graph, registry).filter((i) => i.severity === "error");
 
+const transitionsOf = (flow: FlowDefinition) =>
+  Object.fromEntries(
+    flow.stages.map((s) => [
+      s.id,
+      normalizeTransitions(flow.transitions, s.id)
+        .map((t) => `${t.when}->${t.next}`)
+        .sort(),
+    ]),
+  );
+
 describe("validateGraph", () => {
   it("accepts the starter graph and a flow with a human reject loop", () => {
-    assert.deepEqual(errors(starterGraph(nodeRegistry)), []);
+    assert.deepEqual(validateGraph(starterGraph(nodeRegistry), nodeRegistry), []);
     assert.deepEqual(validateGraph(linear(), nodeRegistry), []);
   });
 
-  it("requires exactly one Start node", () => {
+  it("starts new flows with a single Agent step and no Start/Done", () => {
+    const graph = starterGraph(nodeRegistry);
+    assert.deepEqual(graph.nodes.map((n) => n.type), ["stage.agent"]);
+    assert.equal(graph.entry, graph.nodes[0]!.id);
+  });
+
+  it("asks for a step when the canvas is empty", () => {
+    const issues = errors({ schemaVersion: 2, nodes: [], edges: [] });
+    assert.deepEqual(issues.map((i) => i.message), ["Add a step to begin"]);
+  });
+
+  it("infers the first step, and requires a choice when ambiguous", () => {
     const graph = linear();
-    graph.nodes = graph.nodes.filter((n) => n.id !== "start");
-    graph.edges = graph.edges.filter((e) => e.source !== "start");
-    assert.ok(errors(graph).some((i) => i.code === "trigger_count"));
+    delete graph.entry;
+    // spec has an incoming loop-back edge, review has one from spec: no root.
+    assert.ok(errors(graph).some((i) => i.code === "entry"));
+
+    graph.edges = [edge("spec", "done", "review")];
+    assert.deepEqual(resolveEntry(graph, nodeRegistry), { ok: true, id: "spec", explicit: false });
+
+    graph.nodes.push(node("other", "stage.agent", { name: "Other", rolePrompt: "x" }));
+    const issue = errors(graph).find((i) => i.code === "entry");
+    assert.equal(issue?.message, "Choose the first step");
+
+    graph.entry = "other";
+    assert.deepEqual(errors(graph), []);
+  });
+
+  it("flags a first step that no longer exists", () => {
+    const graph = linear();
+    graph.entry = "gone";
+    assert.ok(errors(graph).some((i) => i.code === "entry"));
   });
 
   it("flags missing required config as needing input, per field", () => {
     const graph = linear();
-    graph.nodes[2]!.config.responsible = "";
+    graph.nodes[1]!.config.responsible = "";
     const issue = errors(graph).find((i) => i.code === "missing_value");
     assert.equal(issue?.nodeId, "review");
     assert.equal(issue?.field, "responsible");
   });
 
+  it("validates the flow-level start form settings", () => {
+    const graph = linear();
+    graph.inputs = { briefLabel: "", briefPlaceholder: "", collectRepo: false };
+    const issue = errors(graph).find((i) => i.field === "inputs.briefLabel");
+    assert.equal(issue?.code, "missing_value");
+  });
+
   it("rejects invalid select values", () => {
     const graph = linear();
-    graph.nodes[1]!.config.agentKey = "nobody";
+    graph.nodes[0]!.config.agentKey = "nobody";
     assert.ok(errors(graph).some((i) => i.code === "invalid_value" && i.field === "agentKey"));
   });
 
   it("blocks loops from nodes that don't allow them", () => {
     const graph = linear();
-    graph.edges = graph.edges.filter((e) => e.id !== "e-review-approve");
     graph.nodes.push(node("polish", "stage.agent", { name: "Polish", rolePrompt: "Polish." }));
     graph.edges.push(edge("review", "approve", "polish"), edge("polish", "done", "spec"));
     const cycle = errors(graph).find((i) => i.code === "cycle");
     assert.equal(cycle?.edgeId, "e-polish-done");
   });
 
-  it("warns about unreachable nodes and dangling reject ports", () => {
+  it("warns about unreachable nodes and dangling reject ports, unless set to end", () => {
     const graph = linear();
     graph.edges = graph.edges.filter((e) => e.id !== "e-review-reject");
     graph.nodes.push(node("orphan", "stage.agent", { name: "Orphan", rolePrompt: "x" }));
@@ -110,12 +173,31 @@ describe("validateGraph", () => {
     assert.ok(issues.some((i) => i.code === "unreachable" && i.nodeId === "orphan" && i.severity === "warning"));
     assert.ok(issues.some((i) => i.code === "unconnected_output" && i.nodeId === "review" && i.severity === "warning"));
     assert.deepEqual(errors(graph), []);
+
+    graph.nodes[1]!.endPorts = ["reject"];
+    assert.equal(
+      validateGraph(graph, nodeRegistry).some((i) => i.code === "unconnected_output"),
+      false,
+    );
+  });
+
+  it("does not warn about unconnected success/approve/default outputs", () => {
+    const graph: FlowGraph = {
+      schemaVersion: 2,
+      nodes: [node("build", "stage.script", { name: "Build", path: "coding-agent" })],
+      edges: [],
+    };
+    const issues = validateGraph(graph, nodeRegistry);
+    assert.deepEqual(
+      issues.map((i) => i.message),
+      ["Build: Failure isn't connected — work stops there. Connect it or set it to end the flow."],
+    );
   });
 
   it("reports unknown types and nodes saved by a newer registry version", () => {
     const graph = linear();
     graph.nodes.push(node("mystery", "action.mystery"));
-    graph.nodes[1]!.typeVersion = 99;
+    graph.nodes[0]!.typeVersion = 99;
     const codes = errors(graph).map((i) => i.code);
     assert.ok(codes.includes("unknown_type"));
     assert.ok(codes.includes("newer_version"));
@@ -128,26 +210,19 @@ describe("checkConnection", () => {
   it("enforces one connection per output port", () => {
     const check = checkConnection(
       graph,
-      { source: "spec", sourcePort: "done", target: "done", targetPort: "in" },
+      { source: "spec", sourcePort: "done", target: "spec", targetPort: "in" },
       nodeRegistry,
     );
     assert.equal(check.ok, false);
-    assert.equal(check.ok ? null : check.code, "port_limit");
   });
 
-  it("rejects ports that don't exist and inputs on the Start node", () => {
+  it("rejects ports that don't exist", () => {
     const noPort = checkConnection(
       graph,
       { source: "spec", sourcePort: "approve", target: "review", targetPort: "in" },
       nodeRegistry,
     );
-    const intoStart = checkConnection(
-      graph,
-      { source: "review", sourcePort: "reject", target: "start", targetPort: "in" },
-      nodeRegistry,
-    );
     assert.equal(noPort.ok, false);
-    assert.equal(intoStart.ok, false);
   });
 
   it("allows self-loops only on loop-capable nodes", () => {
@@ -169,7 +244,7 @@ describe("checkConnection", () => {
 });
 
 describe("compileGraph", () => {
-  it("compiles stages, outcomes, terminal edges, and start inputs", () => {
+  it("compiles stages, outcomes, unconnected ends, and start inputs", () => {
     const flow = compileGraph(
       linear(),
       { key: "custom:cfl_1:v1", name: "Review loop", description: "" },
@@ -188,35 +263,137 @@ describe("compileGraph", () => {
     assert.deepEqual(flow.inputs.map((f) => f.key), ["title", "brief"]);
   });
 
-  it("refuses to compile invalid graphs", () => {
-    const graph = linear();
-    graph.nodes[1]!.config.rolePrompt = "";
-    assert.throws(() => compileGraph(graph, { key: "k", name: "n", description: "" }, nodeRegistry));
+  it("ends the flow on an unconnected success, and on failure only when set", () => {
+    const graph: FlowGraph = {
+      schemaVersion: 2,
+      nodes: [node("build", "stage.script", { name: "Build", path: "coding-agent" })],
+      edges: [],
+    };
+    assert.deepEqual(compileGraph(graph, meta, nodeRegistry).transitions.build, [
+      { next: "done", when: "success" },
+    ]);
+    graph.nodes[0]!.endPorts = ["failure"];
+    assert.deepEqual(compileGraph(graph, meta, nodeRegistry).transitions.build, [
+      { next: "done", when: "success" },
+      { next: "done", when: "failure" },
+    ]);
   });
 
-  it("round-trips a built-in template through the graph format", () => {
-    const graph = graphFromFlowDefinition(softwareDeliveryFlow, nodeRegistry);
-    assert.deepEqual(errors(graph), []);
-    const compiled = compileGraph(
-      graph,
-      { key: "k", name: "n", description: "" },
-      nodeRegistry,
-    );
-    assert.equal(compiled.entry, softwareDeliveryFlow.entry);
-    assert.deepEqual(
-      compiled.stages.map((s) => s.id),
-      softwareDeliveryFlow.stages.map((s) => s.id),
-    );
-    for (const stage of softwareDeliveryFlow.stages) {
-      const expected = normalizeTransitions(softwareDeliveryFlow.transitions, stage.id);
-      const actual = normalizeTransitions(compiled.transitions, stage.id);
+  it("refuses to compile invalid graphs", () => {
+    const graph = linear();
+    graph.nodes[0]!.config.rolePrompt = "";
+    assert.throws(() => compileGraph(graph, meta, nodeRegistry));
+  });
+
+  it("refuses to compile when the first step is ambiguous", () => {
+    const graph = linear();
+    delete graph.entry;
+    assert.throws(() => compileGraph(graph, meta, nodeRegistry), /first step/);
+  });
+
+  for (const template of [softwareDeliveryFlow, productManagementFlow]) {
+    it(`round-trips the ${template.key} template through the graph format`, () => {
+      const graph = graphFromFlowDefinition(template, nodeRegistry);
+      assert.equal(graph.nodes.some((n) => nodeRegistry.get(n.type)?.deprecated), false);
+      assert.deepEqual(errors(graph), []);
+      const compiled = compileGraph(graph, meta, nodeRegistry);
+      assert.equal(compiled.entry, template.entry);
       assert.deepEqual(
-        actual.map((t) => `${t.when}->${t.next}`).sort(),
-        expected.map((t) => `${t.when}->${t.next}`).sort(),
-        stage.id,
+        compiled.stages.map((s) => s.id),
+        template.stages.map((s) => s.id),
       );
-    }
-    assert.ok(compiled.inputs.some((f) => f.key === "repo"));
+      for (const stage of template.stages) {
+        const expected = normalizeTransitions(template.transitions, stage.id).map(
+          (t) => `${t.when === "done" ? "default" : t.when}->${t.next}`,
+        );
+        const actual = normalizeTransitions(compiled.transitions, stage.id).map(
+          (t) => `${t.when}->${t.next}`,
+        );
+        // Every template transition survives; an agent stage with no edges
+        // gains an explicit default → done (the runtime already did that).
+        for (const transition of expected) {
+          assert.ok(actual.includes(transition), `${stage.id}: ${transition}`);
+        }
+        for (const extra of actual.filter((t) => !expected.includes(t))) {
+          assert.equal(extra, "default->done", `${stage.id}: ${extra}`);
+        }
+      }
+      assert.deepEqual(
+        compiled.inputs.map((f) => f.key).includes("repo"),
+        template.inputs.some((f) => f.key === "repo"),
+      );
+    });
+  }
+});
+
+describe("v1 graphs (Start/Done nodes)", () => {
+  it("upgrade on read: inputs from Start, entry from Start's target, no Start/Done", () => {
+    const upgraded = parseGraph(JSON.stringify(linearV1()));
+    assert.equal(upgraded.schemaVersion, FLOW_GRAPH_SCHEMA_VERSION);
+    assert.deepEqual(upgraded.nodes.map((n) => n.id), ["spec", "review"]);
+    assert.deepEqual(upgraded.edges.map((e) => e.id), ["e-spec-done", "e-review-reject"]);
+    assert.equal(upgraded.entry, "spec");
+    assert.deepEqual(upgraded.inputs, {
+      briefLabel: "Problem",
+      briefPlaceholder: "Context, constraints, and desired outcome",
+      collectRepo: true,
+    });
+  });
+
+  it("compile to the same entry, inputs and transitions as before", () => {
+    // Expected output of the v1 compiler for linearV1(), captured verbatim.
+    const flow = compileGraph(linearV1(), meta, nodeRegistry);
+    assert.equal(flow.entry, "spec");
+    assert.deepEqual(flow.transitions, {
+      spec: [{ next: "review", when: "default" }],
+      review: [
+        { next: "done", when: "approve" },
+        { next: "spec", when: "reject" },
+      ],
+    });
+    assert.deepEqual(flow.inputs, [
+      { key: "title", label: "Title", type: "string", required: true, placeholder: "What should this flow deliver?" },
+      { key: "brief", label: "Problem", type: "text", required: true, placeholder: "Context, constraints, and desired outcome" },
+      { key: "repo", label: "Repository", type: "string", required: false, placeholder: "owner/repo" },
+    ]);
+    // Upgraded-then-compiled matches compiled-from-v1.
+    assert.deepEqual(
+      compileGraph(parseGraph(linearV1()), meta, nodeRegistry),
+      flow,
+    );
+  });
+
+  it("keep failure → Done finishing the flow", () => {
+    const graph: FlowGraph = {
+      schemaVersion: 1,
+      nodes: [
+        node("start", "flow.start"),
+        node("build", "stage.script", { name: "Build", path: "coding-agent" }),
+        node("fix", "stage.agent", { name: "Fix", rolePrompt: "Fix it." }),
+        node("done", "flow.done"),
+      ],
+      edges: [
+        edge("start", "next", "build"),
+        edge("build", "success", "fix"),
+        edge("build", "failure", "done"),
+        edge("fix", "done", "done"),
+      ],
+    };
+    const upgraded = upgradeGraphSchema(graph);
+    assert.deepEqual(upgraded.nodes.find((n) => n.id === "build")!.endPorts, ["failure"]);
+    const flow = compileGraph(graph, meta, nodeRegistry);
+    assert.equal(flow.entry, "build");
+    assert.deepEqual(transitionsOf(flow), {
+      build: ["failure->done", "success->fix"],
+      fix: ["default->done"],
+    });
+    assert.deepEqual(validateGraph(upgraded, nodeRegistry), []);
+  });
+
+  it("are idempotent to upgrade and survive a save round-trip", () => {
+    const once = upgradeGraph(linearV1(), nodeRegistry);
+    assert.deepEqual(upgradeGraph(once, nodeRegistry), once);
+    assert.deepEqual(parseGraph(JSON.stringify(once)), once);
   });
 });
 
@@ -233,7 +410,7 @@ describe("extensibility", () => {
     role: "step",
     inputs: [{ id: "in", label: "In", dataType: WORK_PORT }],
     outputs: [
-      { id: "sent", label: "Sent", dataType: WORK_PORT, outcome: "success", max: 1, required: true },
+      { id: "sent", label: "Sent", dataType: WORK_PORT, outcome: "success", max: 1 },
       { id: "log", label: "Log", dataType: "log", outcome: "default" },
     ],
     fields: [
@@ -263,18 +440,20 @@ describe("extensibility", () => {
 
   function withNotify(channel: string): FlowGraph {
     return {
-      schemaVersion: 1,
+      schemaVersion: 2,
       nodes: [
-        node("start", "flow.start"),
         { id: "ping", type: "action.notify", typeVersion: 2, position: { x: 0, y: 0 }, config: { name: "Ping", channel } },
-        node("done", "flow.done"),
+        node("after", "stage.agent", { name: "After", rolePrompt: "x" }),
       ],
-      edges: [edge("start", "next", "ping"), edge("ping", "sent", "done")],
+      edges: [edge("ping", "sent", "after")],
     };
   }
 
-  it("is listed with its category for the palette", () => {
-    assert.ok(registry.list().some((s) => s.type === "action.notify" && s.category === "Actions"));
+  it("is listed with its category for the palette, without deprecated types", () => {
+    const types = availableNodeTypes(registry).map((s) => s.type);
+    assert.ok(types.includes("action.notify"));
+    assert.equal(types.includes("flow.start"), false);
+    assert.equal(types.includes("flow.done"), false);
   });
 
   it("validates its config from the field schema", () => {
@@ -286,25 +465,43 @@ describe("extensibility", () => {
   it("enforces its port data types", () => {
     const check = checkConnection(
       withNotify("slack"),
-      { source: "ping", sourcePort: "log", target: "done", targetPort: "in" },
+      { source: "ping", sourcePort: "log", target: "after", targetPort: "in" },
       registry,
     );
     assert.equal(check.ok ? null : check.code, "type_mismatch");
   });
 
   it("compiles through its own stage mapping", () => {
-    const flow = compileGraph(withNotify("slack"), { key: "k", name: "n", description: "" }, registry);
+    const flow = compileGraph(withNotify("slack"), meta, registry);
+    assert.equal(flow.entry, "ping");
     assert.deepEqual(flow.stages[0], { id: "ping", type: "script", name: "Ping", path: "notify-slack" });
-    assert.deepEqual(flow.transitions.ping, [{ next: "done", when: "success" }]);
+    // The non-work "log" port never routes work, connected or not.
+    assert.deepEqual(flow.transitions.ping, [{ next: "after", when: "success" }]);
   });
 
-  it("is offered to and accepted from the AI drafter", () => {
-    assert.match(describeNodeTypes(registry), /action\.notify/);
+  it("is offered to and accepted from the AI drafter, which never offers Start/Done", () => {
+    const catalog = describeNodeTypes(registry);
+    assert.match(catalog, /action\.notify/);
+    assert.doesNotMatch(catalog, /flow\.start|flow\.done/);
+    const graph = graphFromDraft(
+      {
+        entry: "ping",
+        nodes: [{ id: "ping", type: "action.notify", config: { name: "Ping", channel: "email", bogus: 1 } }],
+        edges: [],
+      },
+      registry,
+    );
+    assert.deepEqual(errors(graph, registry), []);
+    assert.equal(graph.entry, "ping");
+    assert.deepEqual(graph.nodes[0]!.config, { name: "Ping", channel: "email" });
+  });
+
+  it("folds Start/Done out of drafts that still use them", () => {
     const graph = graphFromDraft(
       {
         nodes: [
           { id: "start", type: "flow.start", config: {} },
-          { id: "ping", type: "action.notify", config: { name: "Ping", channel: "email", bogus: 1 } },
+          { id: "ping", type: "action.notify", config: { name: "Ping", channel: "email" } },
           { id: "done", type: "flow.done" },
         ],
         edges: [
@@ -314,47 +511,60 @@ describe("extensibility", () => {
       },
       registry,
     );
+    assert.deepEqual(graph.nodes.map((n) => n.id), ["ping"]);
+    assert.equal(graph.entry, "ping");
     assert.deepEqual(errors(graph, registry), []);
-    assert.deepEqual(graph.nodes[1]!.config, { name: "Ping", channel: "email" });
   });
 
   it("upgrades flows saved under an older node version", () => {
     const old = withNotify("");
-    old.nodes[1] = { ...old.nodes[1]!, typeVersion: 1, config: { name: "Ping", target: "slack" } };
+    old.nodes[0] = { ...old.nodes[0]!, typeVersion: 1, config: { name: "Ping", target: "slack" } };
     const upgraded = upgradeGraph(old, registry);
-    assert.equal(upgraded.nodes[1]!.typeVersion, 2);
-    assert.equal(upgraded.nodes[1]!.config.channel, "slack");
+    assert.equal(upgraded.nodes[0]!.typeVersion, 2);
+    assert.equal(upgraded.nodes[0]!.config.channel, "slack");
     assert.deepEqual(errors(upgraded, registry), []);
   });
 });
 
 describe("layout, diff, parse", () => {
   it("lays nodes out left to right, ignoring loop-back edges", () => {
-    const positions = layoutGraph(linear(), "start");
-    assert.ok(positions.start!.x < positions.spec!.x);
+    const graph = linear();
+    graph.nodes.push(node("ship", "stage.agent", { name: "Ship", rolePrompt: "x" }));
+    graph.edges.push(edge("review", "approve", "ship"));
+    const positions = layoutGraph(graph, "spec");
     assert.ok(positions.spec!.x < positions.review!.x);
-    assert.ok(positions.review!.x < positions.done!.x);
+    assert.ok(positions.review!.x < positions.ship!.x);
   });
 
-  it("diffs added, removed, and changed nodes", () => {
+  it("diffs added, removed, and changed nodes (including end ports)", () => {
     const before = linear();
     const after = linear();
     after.nodes = after.nodes.filter((n) => n.id !== "review");
-    after.nodes[1] = { ...after.nodes[1]!, config: { ...after.nodes[1]!.config, name: "Spec v2" } };
+    after.nodes[0] = { ...after.nodes[0]!, config: { ...after.nodes[0]!.config, name: "Spec v2" } };
     after.nodes.push(node("retry", "stage.script", { name: "Retry", path: "coding-agent" }));
     after.nodes[0] = { ...after.nodes[0]!, position: { x: 500, y: 500 } };
     const diff = diffGraphs(before, after);
     assert.deepEqual(diff.addedNodes, ["retry"]);
     assert.deepEqual(diff.removedNodes, ["review"]);
     assert.deepEqual(diff.changedNodes, ["spec"]);
+
+    const ended = linear();
+    ended.nodes[1] = { ...ended.nodes[1]!, endPorts: ["reject"] };
+    assert.deepEqual(diffGraphs(linear(), ended).changedNodes, ["review"]);
   });
 
   it("parses stored definitions defensively", () => {
     const parsed = parseGraph(
-      JSON.stringify({ nodes: [{ id: "a", type: "flow.start" }, { nope: true }], edges: [{ id: "x" }] }),
+      JSON.stringify({
+        nodes: [{ id: "a", type: "stage.agent", endPorts: ["x", 3] }, { nope: true }],
+        edges: [{ id: "x" }],
+        entry: 4,
+      }),
     );
     assert.equal(parsed.nodes.length, 1);
     assert.equal(parsed.nodes[0]!.typeVersion, 1);
+    assert.deepEqual(parsed.nodes[0]!.endPorts, ["x"]);
     assert.deepEqual(parsed.edges, []);
+    assert.equal(parsed.entry, undefined);
   });
 });

@@ -3,9 +3,12 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Pencil } from "lucide-react";
 import { createCustomFlowAction } from "@/app/flow-actions";
 import { FlowPreview } from "@/components/flow-preview";
+import { FlowTriggersPanel } from "@/components/flow-triggers-panel";
 import { Button } from "@/components/ui/button";
 import { requirePageViewer } from "@/lib/auth";
+import { assertOrgAccess, ensureWorkspace } from "@/lib/factory";
 import { getFlow } from "@/lib/flows";
+import { listFlowTriggers } from "@/lib/flows/triggers";
 
 export default async function FlowDetailPage({
   params,
@@ -13,10 +16,13 @@ export default async function FlowDetailPage({
   params: Promise<{ flowKey: string }>;
 }) {
   const { flowKey } = await params;
-  await requirePageViewer();
+  const viewer = await requirePageViewer();
 
   const flow = getFlow(flowKey);
   if (!flow) notFound();
+  const org = await ensureWorkspace(viewer);
+  const canManage = await assertOrgAccess(org.id, viewer.sub);
+  const triggers = canManage ? await listFlowTriggers(org.id, flow.key) : [];
 
   return (
     <div className="mx-auto w-full max-w-[1100px] space-y-5 px-5 py-6 md:px-8 md:py-8">
@@ -107,6 +113,16 @@ export default async function FlowDetailPage({
           ))}
         </ul>
       </section>
+
+      {canManage ? (
+        <section className="animate-rise-delay rounded-xl bg-[var(--console-surface)] p-4 shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]">
+          <FlowTriggersPanel
+            flowKey={flow.key}
+            initialTriggers={triggers}
+            collectsRepo={flow.inputs.some((field) => field.key === "repo")}
+          />
+        </section>
+      ) : null}
 
       <FlowPreview flow={flow} />
     </div>
