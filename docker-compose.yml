@@ -52,6 +52,12 @@ services:
     environment:
       <<: *app-env
       WORKER_CONCURRENCY: "4"
+      # Optional: enable sandbox Builds (requires Docker socket + sandbox image).
+      # CONSOL_SANDBOX_RUNNER: docker
+      # CONSOL_SANDBOX_IMAGE: consol-sandbox:local
+    # Uncomment to let the worker create sandbox containers on the host Docker:
+    # volumes:
+    #   - /var/run/docker.sock:/var/run/docker.sock
     restart: unless-stopped
     stop_grace_period: 60s
     depends_on:

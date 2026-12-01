@@ -53,7 +53,8 @@ const SCRIPT_OPTIONS: ConfigOption[] = [
 const CODING_AGENT_OPTIONS: ConfigOption[] = [
   { value: "auto", label: "Auto" },
   { value: "cursor", label: "Cursor" },
-  { value: "claude-code", label: "Claude Code" },
+  { value: "sandbox", label: "Sandbox" },
+  { value: "claude-code", label: "Claude Code (host)" },
 ];
 
 function text(config: Record<string, unknown>, key: string): string {

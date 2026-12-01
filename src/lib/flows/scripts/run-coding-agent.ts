@@ -177,7 +177,10 @@ export async function runCodingAgentBuild(
       prUrl: launched.prUrl ?? "",
       agentUrl: launched.agentUrl,
       resultSummary: launched.text ?? "",
-      metadata: { dryRun: launched.dryRun },
+      metadata: {
+        dryRun: launched.dryRun,
+        ...(launched.metadata ?? {}),
+      },
       createdBy: input.actorSub ?? "system",
     });
 

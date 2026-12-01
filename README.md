@@ -55,6 +55,25 @@ docker compose up --build
 
 Open [http://localhost:3000](http://localhost:3000). Compose starts Postgres, applies migrations, then starts `web` and `worker`.
 
+### Agent sandboxes (optional)
+
+Coding agents can run inside an isolated **sandbox image** instead of on the worker host:
+
+```bash
+docker build -f Dockerfile.sandbox -t consol-sandbox:local .
+export CONSOL_SANDBOX_RUNNER=docker
+export CONSOL_SANDBOX_IMAGE=consol-sandbox:local
+# worker needs a Docker API — locally that is usually the default socket
+npm run worker
+```
+
+- **Self-host:** build and run the same `Dockerfile.sandbox` image with Docker on a laptop, VPS, or any cloud that can schedule containers. Bring your own `GITHUB_TOKEN` / model keys.
+- **Hosted Consol (future plans):** same image on managed capacity, with quotas/metering around create — not a closed fork of the agent code.
+- **Cursor** remains a BYO remote option when you do not want to operate containers.
+- Host `claude-code` is still available for DIY demos; prefer sandbox for real isolation.
+
+The worker must be able to talk to a Docker Engine (`CONSOL_DOCKER_BIN`, default `docker`). Mounting `/var/run/docker.sock` into the worker container is a privileged trust boundary — document it for your deploy; sandbox containers isolate agent code from the app filesystem, but the worker that can create them is powerful. `npm run smoke:sandbox` checks create → exec → destroy when Docker is available.
+
 ### Hosted on Railway
 
 Create two services from this repo, both built from the `Dockerfile`, and point each at its config file (Service → Settings → Config-as-code):
@@ -167,9 +186,16 @@ This is a **separate OAuth App** from Connectors → GitHub (`GITHUB_CLIENT_ID`,
 | `ANTHROPIC_API_KEY` | Claude API key for Forge chat and agent stages (optional: the local `claude` CLI login is used otherwise) |
 | `CONSOL_MODEL` | Default model ref `<provider>:<model>` (e.g. `anthropic:claude-opus-5-5`, `claude-cli`, `openai:gpt-4o-mini`, `gateway:<model>`). Default: workspace preference, then `ANTHROPIC_API_KEY`, then the `claude` CLI, then OpenAI, then Gateway |
 | `CONSOL_MODEL_FALLBACKS` | Comma-separated model refs tried after the primary on rate-limit / capacity errors (other configured providers are also tried automatically) |
-| `CONSOL_CODING_AGENT` | Build-stage coding agent: `cursor` (Cloud Agents) or `claude-code` (local `claude` CLI). Default: Cursor if `CURSOR_API_KEY` is set, else Claude Code if the CLI is installed |
-| `CONSOL_CODING_AGENT_MODEL` | Optional `--model` for local Claude Code runs |
-| `CONSOL_AGENT_ALLOWED_TOOLS` | Comma-separated tool allowlist for local Claude Code runs (default: file edits plus git status/diff/log, npm ci/install/lint/test, npx tsc) |
+| `CONSOL_CODING_AGENT` | Build-stage coding agent: `sandbox`, `cursor`, or `claude-code`. Default: sandbox if `CONSOL_SANDBOX_RUNNER` is set, else Cursor if `CURSOR_API_KEY` is set, else host Claude Code if the CLI is installed |
+| `CONSOL_CODING_AGENT_MODEL` | Optional `--model` for sandbox / host Claude Code runs |
+| `CONSOL_AGENT_ALLOWED_TOOLS` | Comma-separated tool allowlist for sandbox / host Claude Code runs (default: file edits plus git status/diff/log, npm ci/install/lint/test, npx tsc) |
+| `CONSOL_SANDBOX_RUNNER` | Sandbox backend: `docker` (or `none`). Enables isolated Build runs via `Dockerfile.sandbox` |
+| `CONSOL_SANDBOX_IMAGE` | Image tag for sandbox containers (default `consol-sandbox:local`) |
+| `CONSOL_SANDBOX_HARNESS` | Harness inside the sandbox (default `claude`) |
+| `CONSOL_SANDBOX_HARNESS_BIN` | Optional override for the harness binary |
+| `CONSOL_SANDBOX_TIMEOUT_MS` | Best-effort sandbox lifetime before destroy (default 2h) |
+| `CONSOL_SANDBOX_DRY_RUN` | Force dry-run sandbox launches without creating a container |
+| `CONSOL_DOCKER_BIN` | Docker CLI path (default `docker`) |
 | `AI_GATEWAY_API_KEY` | Vercel AI Gateway key (`gateway:` models) |
 | `OPENAI_API_KEY` | OpenAI key (`openai:` models) |
 | `CONSOL_GITHUB_REPO` | Default `owner/repo` for software delivery (default: this checkout's `git remote get-url origin`) |
@@ -191,8 +217,7 @@ This is a **separate OAuth App** from Connectors → GitHub (`GITHUB_CLIENT_ID`,
 No OAuth app or UI setup needed — everything comes from your local checkout and `.env.local`:
 
 1. `gh auth login` (Consol uses `gh auth token` for PRs, checks, and merges), or set `GITHUB_TOKEN`.
-2. Log in to the `claude` CLI. With no keys set, Forge chat and agent stages use it, and the Build stage runs **Claude Code locally**: a worktree of a Consol-managed clone under `.data/repos`, restricted to file edits plus a short shell allowlist. Consol then commits, pushes with your `gh` login, and opens the PR. Logs: `.data/agent-runs/<run>/agent.log`.
-   To use Cursor Cloud Agents instead, set `CURSOR_API_KEY` (Cursor's GitHub app needs repo access). `ANTHROPIC_API_KEY` switches text generation to the API.
+2. For isolated Builds, build the sandbox image and set `CONSOL_SANDBOX_RUNNER=docker` (see [Agent sandboxes](#agent-sandboxes-optional)). Otherwise log in to the `claude` CLI for host-local Claude Code, or set `CURSOR_API_KEY` for Cursor Cloud Agents. `ANTHROPIC_API_KEY` switches text generation to the API.
 3. The default repo is this checkout's `origin` (override with `CONSOL_GITHUB_REPO`, or per work item via the **Repository** input).
 4. From the Forge box on **Home** (or any session) ask for the work, e.g. "implement a footer changelog link in consol". Forge replies with a **work proposal** block (flow, title, goal, repository, acceptance). Edit it and press **Start**, or dismiss it. Nothing runs until you press Start. You can also use **Work → Start flow → Software delivery**. Without a model configured, only "ship: …" / "implement …" style messages are recognised.
 5. Approve the spec — the coding agent opens a PR, **Validate** waits on the repo's CI checks, then you approve ship and Consol merges.
@@ -204,7 +229,7 @@ No OAuth app or UI setup needed — everything comes from your local checkout an
 
 - Text models are interchangeable via **Connectors → Models**, the chat model picker, `CONSOL_MODEL`, or a per-stage `model` in a flow definition (`src/lib/models/`).
 - When Claude (or any primary) hits a rate limit or capacity error, Consol fails over to `CONSOL_MODEL_FALLBACKS` and then any other configured provider keys — so you can keep working instead of waiting out the hour.
-- The Build stage's coding agent is picked by the stage's `agent` config (`auto` by default; see `CONSOL_CODING_AGENT`; providers in `src/lib/coding-agents/`).
+- The Build stage's coding agent is picked by the stage's `agent` config (`auto` by default; see `CONSOL_CODING_AGENT`; providers in `src/lib/coding-agents/` — `sandbox`, `cursor`, `claude-code`).
 
 Do not commit secrets. Published apps get `DATABASE_URL` from Cursor when `cursor-app.json` declares a Postgres database. For Railway testing, prefer `npm run db:railway-env`.
 
