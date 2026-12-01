@@ -232,8 +232,12 @@ export async function hasActiveJobForWorkItem(workItemId: string): Promise<boole
  * (or every item in a process), plus whether background work is in flight.
  */
 export async function workActivity(
-  scope: { workItemId: string } | { processId: string },
+  scope:
+    | { workItemId: string }
+    | { processId: string }
+    | { organizationId: string },
 ): Promise<{ stamp: string; active: boolean }> {
+  if ("organizationId" in scope) return organizationActivity(scope.organizationId);
   const byItem = "workItemId" in scope;
   const filter = byItem
     ? "work_item_id = $1"
@@ -250,6 +254,36 @@ export async function workActivity(
      (select count(*)::int from jobs
       where ${filter} and status in ('queued', 'running')) as active`,
     [id],
+  );
+  return { stamp: rows[0]?.stamp ?? "", active: (rows[0]?.active ?? 0) > 0 };
+}
+
+/**
+ * Workspace-wide change marker for Home: anything Home shows (work items,
+ * jobs, stage events, agent runs, proposals, sessions) moves the stamp.
+ * Item-scoped tables go through `processes.organization_id`.
+ */
+async function organizationActivity(
+  organizationId: string,
+): Promise<{ stamp: string; active: boolean }> {
+  const orgItems = `select wi.id from work_items wi
+       join processes p on p.id = wi.process_id
+       where p.organization_id = $1`;
+  const orgProcesses = `select id from processes where organization_id = $1`;
+  const rows = await sql<{ stamp: string | null; active: number }>(
+    `select greatest(
+       (select max(updated_at) from work_items where id in (${orgItems})),
+       (select max(updated_at) from jobs where work_item_id in (${orgItems})),
+       (select max(created_at) from stage_run_events where process_id in (${orgProcesses})),
+       (select max(updated_at) from agent_runs where process_id in (${orgProcesses})),
+       (select max(updated_at) from work_proposals where organization_id = $1),
+       (select max(updated_at) from knowledge_proposals where organization_id = $1),
+       (select max(greatest(last_message_at, coalesce(archived_at, last_message_at)))
+          from chat_sessions where organization_id = $1)
+     )::text as stamp,
+     (select count(*)::int from jobs
+      where work_item_id in (${orgItems}) and status in ('queued', 'running')) as active`,
+    [organizationId],
   );
   return { stamp: rows[0]?.stamp ?? "", active: (rows[0]?.active ?? 0) > 0 };
 }

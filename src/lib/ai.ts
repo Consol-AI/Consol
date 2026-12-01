@@ -1,3 +1,4 @@
+import { ATTENTION_LABELS, type AttentionBucket } from "@/lib/issues/attention";
 import { MOCK_MODEL_HINT } from "@/lib/models";
 
 export function mockAssistantReply(input: {
@@ -44,10 +45,11 @@ export function formatWorkspaceBriefForPrompt(brief: {
   attention: {
     title: string;
     stage_name: string;
-    stage_type: string;
     process_name: string;
+    bucket: AttentionBucket;
   }[];
   needsYou: number;
+  failed: number;
   agentsWorking: number;
 }): string {
   const attentionLines =
@@ -56,18 +58,13 @@ export function formatWorkspaceBriefForPrompt(brief: {
       : brief.attention
           .slice(0, 12)
           .map((item) => {
-            const bucket =
-              item.stage_type === "human" || item.stage_type === "legacy"
-                ? "needs you"
-                : item.stage_type === "agent"
-                  ? "agents working"
-                  : "waiting";
+            const bucket = ATTENTION_LABELS[item.bucket].toLowerCase();
             return `- [${bucket}] ${item.title} · ${item.process_name} · ${item.stage_name}`;
           })
           .join("\n");
 
   return [
-    `Open work — ${brief.needsYou} need you, ${brief.agentsWorking} with agents:`,
+    `Open work — ${brief.needsYou} need you, ${brief.failed} failed, ${brief.agentsWorking} with agents:`,
     attentionLines,
   ].join("\n");
 }

@@ -2,7 +2,6 @@
 
 import { Markdown } from "@/components/markdown";
 import Link from "next/link";
-import { LiveDot } from "@/components/live-dot";
 import {
   ModelPicker,
   usePreferredModelRef,
@@ -28,22 +27,16 @@ import {
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import type { Message, WorkspaceAttentionItem } from "@/lib/factory";
+import type { Message } from "@/lib/factory";
+import { statusLine, type StatusCounts } from "@/lib/home/status";
 import type { KnowledgeProposalView } from "@/lib/knowledge-proposals/types";
 import type { ModelOption } from "@/lib/models";
 import type {
   ProposalFlowOption,
   WorkProposalView,
 } from "@/lib/proposals/types";
-import { workItemHref } from "@/lib/work-links";
+import { FORGE_SUGGESTIONS, scheduleOnce } from "@/lib/sessions/suggestions";
 import { cn } from "@/lib/utils";
-
-const SUGGESTIONS = [
-  "What needs my decision today?",
-  "Implement a subtle footer changelog link",
-  "Summarize open work across flows",
-  "Help me prioritize what to ship next",
-] as const;
 
 let tempMessageSeq = 0;
 /** Client-only id for optimistic messages until the server echoes them. */
@@ -91,9 +84,10 @@ type Props = {
   initialKnowledgeProposals: KnowledgeProposalView[];
   flows: ProposalFlowOption[];
   knownRepos: string[];
-  attention: WorkspaceAttentionItem[];
-  needsYou: number;
-  agentsWorking: number;
+  /** New sessions only: sent once, as the first message, on mount. */
+  initialPrompt?: string | null;
+  /** Workspace counts for the header; same numbers as Home. */
+  status: StatusCounts;
   modelOptions: ModelOption[];
   defaultModelRef: string | null;
 };
@@ -112,9 +106,8 @@ export function SessionChat({
   initialKnowledgeProposals,
   flows,
   knownRepos,
-  attention,
-  needsYou,
-  agentsWorking,
+  initialPrompt = null,
+  status,
   modelOptions,
   defaultModelRef,
 }: Props) {
@@ -313,7 +306,20 @@ export function SessionChat({
     });
   }
 
-  const spotlight = attention.slice(0, 4);
+  // Home's quick start lands here with `?q=`: send it once as the first
+  // message and drop it from the URL so a reload can't post it again.
+  const sendRef = useRef(send);
+  useEffect(() => {
+    sendRef.current = send;
+  });
+  const initialPromptSent = useRef(false);
+  useEffect(() => {
+    if (sessionId || !initialPrompt) return;
+    return scheduleOnce(initialPromptSent, () => {
+      window.history.replaceState(null, "", window.location.pathname);
+      sendRef.current(initialPrompt);
+    });
+  }, [sessionId, initialPrompt]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -339,25 +345,23 @@ export function SessionChat({
             </div>
           </div>
         </div>
-        <div className="animate-rise-delay hidden shrink-0 items-center gap-3 text-[11px] text-[var(--console-faint)] sm:flex">
-          <span>
-            {needsYou} need you · {agentsWorking} agents
-          </span>
-          <Link
-            href="/app/work"
-            className="inline-flex items-center gap-0.5 font-medium text-[var(--console-accent)] hover:text-[var(--console-accent-hover)]"
-          >
-            Work
-            <ArrowUpRight className="size-3" aria-hidden />
-          </Link>
-        </div>
+        <Link
+          href="/app"
+          className="animate-rise-delay hidden shrink-0 items-center gap-1 text-[11px] text-[var(--console-faint)] hover:text-[var(--console-ink)] sm:inline-flex"
+        >
+          {statusLine(status)}
+          <ArrowUpRight
+            className="size-3 text-[var(--console-accent)]"
+            aria-hidden
+          />
+        </Link>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+      <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
           <ScrollArea className="flex-1 px-5 py-4 md:px-8">
             <div className="mx-auto flex max-w-[720px] flex-col gap-3">
-              {messages.length === 0 ? (
+              {messages.length === 0 && !initialPrompt ? (
                 <div className="animate-rise rounded-xl bg-[var(--console-surface)] px-4 py-5 ring-1 ring-[var(--console-line)]">
                   <div className="flex items-start gap-3">
                     <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--console-panel)] text-[var(--console-muted)]">
@@ -375,7 +379,7 @@ export function SessionChat({
                     </div>
                   </div>
                   <div className="mt-4 flex flex-wrap gap-2">
-                    {SUGGESTIONS.map((prompt) => (
+                    {FORGE_SUGGESTIONS.map((prompt) => (
                       <button
                         key={prompt}
                         type="button"
@@ -484,76 +488,6 @@ export function SessionChat({
             </div>
           </div>
         </div>
-
-        <aside className="hidden w-[280px] shrink-0 flex-col border-l border-[var(--console-line)] bg-[var(--console-sidebar)] lg:flex">
-          <div className="border-b border-[var(--console-line)] px-4 py-3">
-            <p className="text-[12px] font-semibold text-[var(--console-ink)]">
-              Needs attention
-            </p>
-            <p className="mt-0.5 text-[11px] text-[var(--console-faint)]">
-              Decisions and agent work from across flows
-            </p>
-          </div>
-          <ScrollArea className="flex-1">
-            {spotlight.length === 0 ? (
-              <div className="px-4 py-8 text-center">
-                <p className="text-[12px] text-[var(--console-muted)]">
-                  No open work yet. Start a flow, or ask Forge to ship a change.
-                </p>
-                <Link href="/app/work/new" className="mt-3 inline-block">
-                  <Button
-                    size="sm"
-                    variant="outline"
-                    className="h-8 rounded-md border-[var(--console-line)] text-[12px]"
-                  >
-                    Start a flow
-                  </Button>
-                </Link>
-              </div>
-            ) : (
-              <ul className="divide-y divide-[var(--console-line)]">
-                {spotlight.map((item) => {
-                  const needsHuman =
-                    item.stage_type === "human" || item.stage_type === "legacy";
-                  return (
-                    <li key={item.id}>
-                      <Link
-                        href={workItemHref(item)}
-                        className="block px-4 py-3 transition hover:bg-white/70"
-                      >
-                        <p className="truncate text-[12px] font-medium text-[var(--console-ink)]">
-                          {item.title}
-                        </p>
-                        <p className="mt-0.5 truncate text-[11px] text-[var(--console-muted)]">
-                          {item.process_name} · {item.stage_name}
-                        </p>
-                        <p
-                          className={cn(
-                            "mt-1.5 flex items-center gap-1.5 text-[10px] font-medium uppercase tracking-[0.06em]",
-                            needsHuman
-                              ? "text-amber-700"
-                              : item.stage_type === "agent"
-                                ? "text-[var(--console-accent)]"
-                                : "text-[var(--console-faint)]",
-                          )}
-                        >
-                          {!needsHuman && item.stage_type === "agent" ? (
-                            <LiveDot className="size-1.5 [&>span]:size-1.5" />
-                          ) : null}
-                          {needsHuman
-                            ? "Needs you"
-                            : item.stage_type === "agent"
-                              ? "Agents working"
-                              : "Waiting"}
-                        </p>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </ScrollArea>
-        </aside>
       </div>
     </div>
   );

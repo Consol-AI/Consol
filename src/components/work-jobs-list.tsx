@@ -6,45 +6,27 @@ import { Button } from "@/components/ui/button";
 import {
   ATTENTION_LABELS,
   ATTENTION_ORDER,
+  classifyAttention,
   type AttentionBucket,
 } from "@/lib/issues/attention";
-import { stageMeta } from "@/lib/issues/stage-meta";
+import { formatRelativeTime, stageMeta } from "@/lib/issues/stage-meta";
 import type { OrganizationWorkItem } from "@/lib/factory";
 import { workItemHref } from "@/lib/work-links";
 import { cn } from "@/lib/utils";
 
-function formatRelativeTime(iso: string): string {
-  const ms = Date.now() - new Date(iso).getTime();
-  const mins = Math.round(ms / 60_000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hours = Math.round(mins / 60);
-  if (hours < 24) return `${hours}h ago`;
-  const days = Math.round(hours / 24);
-  return `${days}d ago`;
-}
-
-function bucketForWorkItem(item: OrganizationWorkItem): AttentionBucket {
-  if (item.status === "done") return "done";
-  if (item.stage_type === "human" || item.stage_type === "legacy") {
-    return "needs_you";
-  }
-  if (item.stage_type === "agent") return "agents_working";
-  if (item.stage_type === "script") return "waiting";
-  return "waiting";
-}
-
 export function WorkJobsList({ items }: { items: OrganizationWorkItem[] }) {
   const groups: Record<AttentionBucket, OrganizationWorkItem[]> = {
     needs_you: [],
+    failed: [],
     agents_working: [],
     waiting: [],
     done: [],
   };
   const stopped: OrganizationWorkItem[] = [];
   for (const item of items) {
+    // The shared rule files stopped items under "done"; Work lists them apart.
     if (item.status === "stopped") stopped.push(item);
-    else groups[bucketForWorkItem(item)].push(item);
+    else groups[classifyAttention(item)].push(item);
   }
 
   const sections: { key: string; label: string; items: OrganizationWorkItem[] }[] = [
@@ -121,6 +103,10 @@ export function WorkJobsList({ items }: { items: OrganizationWorkItem[] }) {
                   {section.key === "needs_you" ? (
                     <Badge className="h-5 border-transparent bg-[var(--console-accent-soft)] px-1.5 text-[10px] text-[var(--console-accent)]">
                       Action needed
+                    </Badge>
+                  ) : section.key === "failed" ? (
+                    <Badge className="h-5 border-transparent bg-red-50 px-1.5 text-[10px] text-red-700">
+                      Retry or stop
                     </Badge>
                   ) : null}
                 </header>

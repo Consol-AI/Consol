@@ -6,6 +6,12 @@ import { parseStageConfig } from "@/lib/flows/stage-config";
 import type { FlowDefinition, FlowStage, StageType } from "@/lib/flows/types";
 import { normalizeTransitions } from "@/lib/flows/types";
 import { createId } from "@/lib/id";
+import {
+  ATTENTION_ORDER,
+  classifyAttention,
+  emptyAttentionCounts,
+  type AttentionBucket,
+} from "@/lib/issues/attention";
 import { PROCESS_TEMPLATES } from "@/lib/templates";
 
 export type Organization = {
@@ -124,11 +130,28 @@ export type WorkspaceAttentionItem = {
   status: string;
   stage_name: string;
   stage_type: string;
+  stage_key: string;
   process_id: string;
   process_name: string;
   template_key: string;
   updated_at: string;
+  /** Latest job for the current stage failed and nothing is queued since. */
+  failed: boolean;
 };
+
+/**
+ * SQL (needs `wi` = work_items) for "the item's latest job failed on its
+ * current stage". Same rule as the work item page's stalled banner: a
+ * failure for an earlier stage, or any newer job (a retry), clears it.
+ */
+export const LATEST_JOB_FAILED_SQL = `coalesce((
+  select j.status = 'failed'
+     and coalesce(j.payload->>'stageId', wi.stage_id) = wi.stage_id
+  from jobs j
+  where j.work_item_id = wi.id
+  order by j.updated_at desc, j.created_at desc
+  limit 1
+), false)`;
 
 export type OrganizationWorkItem = WorkspaceAttentionItem & {
   inputs: Record<string, string>;
@@ -579,37 +602,98 @@ export async function addMessage(input: {
   )[0];
 }
 
+function isoString(value: unknown): string {
+  return value instanceof Date ? value.toISOString() : String(value ?? "");
+}
+
+export type AttentionRow = WorkspaceAttentionItem & { bucket: AttentionBucket };
+
+export type WorkspaceAttention = {
+  /** Exact open-item totals per bucket (never capped by `perBucket`). */
+  counts: Record<AttentionBucket, number>;
+  /** Up to `perBucket` items per bucket, longest-waiting first. */
+  byBucket: Record<AttentionBucket, AttentionRow[]>;
+};
+
+/**
+ * Open work bucketed by the shared attention rule, in one query.
+ *
+ * SQL ranks items inside each raw (stage_type, stage_key, failed) group and
+ * counts every group; `classifyAttention` then folds groups into buckets. The
+ * bucketing rule lives only in `lib/issues/attention.ts`, yet totals are exact
+ * however many items are open and only a few rows per group are read.
+ */
 export async function listWorkspaceAttention(
   organizationId: string,
-  limit = 24,
-): Promise<WorkspaceAttentionItem[]> {
-  return sql<WorkspaceAttentionItem>(
-    `select
-       wi.id,
-       wi.title,
-       wi.status,
-       s.name as stage_name,
-       coalesce(s.stage_type, 'legacy') as stage_type,
-       p.id as process_id,
-       p.name as process_name,
-       coalesce(p.template_key, '') as template_key,
-       wi.updated_at
-     from work_items wi
-     join stages s on s.id = wi.stage_id
-     join processes p on p.id = wi.process_id
-     where p.organization_id = $1
-       and wi.status not in ('done', 'stopped')
-       and wi.deleted_at is null
-     order by
-       case
-         when coalesce(s.stage_type, 'legacy') in ('human', 'legacy') then 0
-         when s.stage_type = 'agent' then 1
-         else 2
-       end,
-       wi.updated_at desc
-     limit $2`,
-    [organizationId, limit],
+  perBucket = 12,
+): Promise<WorkspaceAttention> {
+  const rows = await sql<
+    Omit<WorkspaceAttentionItem, "updated_at"> & {
+      updated_at: string | Date;
+      rn: number | string;
+      group_total: number | string;
+    }
+  >(
+    `with open_items as (
+       select
+         wi.id,
+         wi.title,
+         wi.status,
+         s.name as stage_name,
+         coalesce(nullif(s.stage_type, ''), 'legacy') as stage_type,
+         coalesce(s.stage_key, '') as stage_key,
+         p.id as process_id,
+         p.name as process_name,
+         coalesce(p.template_key, '') as template_key,
+         wi.updated_at,
+         ${LATEST_JOB_FAILED_SQL} as failed
+       from work_items wi
+       join stages s on s.id = wi.stage_id
+       join processes p on p.id = wi.process_id
+       where p.organization_id = $1
+         and wi.status not in ('done', 'stopped')
+         and wi.deleted_at is null
+     ),
+     ranked as (
+       select o.*,
+         row_number() over (
+           partition by stage_type, stage_key, failed
+           order by updated_at asc, id
+         ) as rn,
+         count(*) over (partition by stage_type, stage_key, failed) as group_total
+       from open_items o
+     )
+     select * from ranked where rn <= $2`,
+    [organizationId, perBucket],
   );
+
+  const counts = emptyAttentionCounts();
+  const byBucket: Record<AttentionBucket, AttentionRow[]> = {
+    needs_you: [],
+    failed: [],
+    agents_working: [],
+    waiting: [],
+    done: [],
+  };
+  for (const { rn, group_total, ...raw } of rows) {
+    const item: WorkspaceAttentionItem = {
+      ...raw,
+      failed: Boolean(raw.failed),
+      updated_at: isoString(raw.updated_at),
+    };
+    const bucket = classifyAttention(item);
+    if (Number(rn) === 1) counts[bucket] += Number(group_total) || 0;
+    byBucket[bucket].push({ ...item, bucket });
+  }
+  for (const bucket of ATTENTION_ORDER) {
+    byBucket[bucket] = byBucket[bucket]
+      .sort(
+        (a, b) =>
+          a.updated_at.localeCompare(b.updated_at) || a.id.localeCompare(b.id),
+      )
+      .slice(0, perBucket);
+  }
+  return { counts, byBucket };
 }
 
 export async function listOrganizationWorkItems(
@@ -623,11 +707,13 @@ export async function listOrganizationWorkItems(
        wi.status,
        wi.inputs,
        s.name as stage_name,
-       coalesce(s.stage_type, 'legacy') as stage_type,
+       coalesce(nullif(s.stage_type, ''), 'legacy') as stage_type,
+       coalesce(s.stage_key, '') as stage_key,
        p.id as process_id,
        p.name as process_name,
        coalesce(p.template_key, '') as template_key,
-       wi.updated_at
+       wi.updated_at,
+       ${LATEST_JOB_FAILED_SQL} as failed
      from work_items wi
      join stages s on s.id = wi.stage_id
      join processes p on p.id = wi.process_id
@@ -647,6 +733,8 @@ export async function listOrganizationWorkItems(
   );
   return rows.map((row) => ({
     ...row,
+    failed: Boolean(row.failed),
+    updated_at: isoString(row.updated_at),
     inputs: parseWorkItemInputs(row.inputs),
   }));
 }
@@ -683,30 +771,33 @@ export async function ensureOrgProcess(input: {
   });
 }
 
-export async function buildWorkspaceBrief(organizationId: string): Promise<{
-  attention: WorkspaceAttentionItem[];
+export type WorkspaceBrief = {
+  /** Most urgent open items: bucket order, then longest-waiting first. */
+  attention: AttentionRow[];
   needsYou: number;
+  failed: number;
   agentsWorking: number;
-}> {
-  const attention = await listWorkspaceAttention(organizationId);
-  const needsYou = attention.filter(
-    (item) => item.stage_type === "human" || item.stage_type === "legacy",
-  ).length;
-  const agentsWorking = attention.filter((item) => {
-    if (item.stage_type === "agent") return true;
-    if (item.stage_type !== "script") return false;
-    const name = (item.stage_name || "").toLowerCase();
-    return (
-      name === "build" ||
-      name === "validate" ||
-      name.includes("cursor") ||
-      name.includes("check")
-    );
-  }).length;
+  waiting: number;
+};
+
+/**
+ * Open-work summary for Forge's chat context and session headers. Counts are
+ * exact and use the same buckets as Home and the Work page.
+ */
+export async function buildWorkspaceBrief(
+  organizationId: string,
+  perBucket = 8,
+): Promise<WorkspaceBrief> {
+  const { counts, byBucket } = await listWorkspaceAttention(
+    organizationId,
+    perBucket,
+  );
   return {
-    attention,
-    needsYou,
-    agentsWorking,
+    attention: ATTENTION_ORDER.flatMap((bucket) => byBucket[bucket]),
+    needsYou: counts.needs_you,
+    failed: counts.failed,
+    agentsWorking: counts.agents_working,
+    waiting: counts.waiting,
   };
 }
 

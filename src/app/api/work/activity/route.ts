@@ -1,12 +1,17 @@
 import { getViewer } from "@/lib/auth";
-import { assertProcessAccess, getWorkItem } from "@/lib/factory";
+import {
+  assertOrgAccess,
+  assertProcessAccess,
+  getWorkItem,
+} from "@/lib/factory";
 import { workActivity } from "@/lib/jobs/queue";
 
 export const runtime = "nodejs";
 
 /**
  * Read-only change marker for live refresh. The worker does the actual work;
- * the browser only asks "did anything change?".
+ * the browser only asks "did anything change?". Scope by one item, one
+ * process, or (Home) the whole workspace.
  */
 export async function GET(request: Request) {
   const viewer = await getViewer();
@@ -15,6 +20,7 @@ export async function GET(request: Request) {
   const params = new URL(request.url).searchParams;
   const workItemId = params.get("itemId");
   const processId = params.get("processId");
+  const organizationId = params.get("organizationId");
 
   if (workItemId) {
     const item = await getWorkItem(workItemId);
@@ -32,5 +38,15 @@ export async function GET(request: Request) {
     return Response.json(await workActivity({ processId }));
   }
 
-  return Response.json({ error: "itemId or processId required" }, { status: 400 });
+  if (organizationId) {
+    if (!(await assertOrgAccess(organizationId, viewer.sub))) {
+      return Response.json({ error: "forbidden" }, { status: 403 });
+    }
+    return Response.json(await workActivity({ organizationId }));
+  }
+
+  return Response.json(
+    { error: "itemId, processId or organizationId required" },
+    { status: 400 },
+  );
 }
