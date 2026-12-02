@@ -56,6 +56,8 @@ export type FlowCanvasContextValue = {
   entryId: string | null;
   /** `${nodeId}:${portId}` for every output with an edge. */
   connectedPorts: Set<string>;
+  /** Start form (`inputs.*`) issues, shown on the Manual start node. */
+  inputIssues?: ValidationIssue[];
 };
 
 export const FlowCanvasContext = createContext<FlowCanvasContextValue>({
@@ -63,6 +65,7 @@ export const FlowCanvasContext = createContext<FlowCanvasContextValue>({
   highlights: new Map(),
   entryId: null,
   connectedPorts: new Set(),
+  inputIssues: [],
 });
 
 /**

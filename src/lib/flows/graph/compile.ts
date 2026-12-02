@@ -12,6 +12,7 @@ import {
   type FlowInputsConfig,
   type GraphEdge,
   type GraphNode,
+  type GraphPosition,
 } from "@/lib/flows/graph/types";
 import {
   hasErrors,
@@ -253,5 +254,30 @@ export function parseGraph(raw: unknown): FlowGraph {
   if (record.inputs && typeof record.inputs === "object") {
     graph.inputs = normalizeFlowInputsConfig(record.inputs);
   }
+  const triggerLayout = parseTriggerLayout(record.triggerLayout);
+  if (triggerLayout) graph.triggerLayout = triggerLayout;
   return upgradeGraphSchema(graph);
+}
+
+const MAX_TRIGGER_LAYOUT_ENTRIES = 100;
+const TRIGGER_LAYOUT_KEY = /^[A-Za-z0-9_-]{1,64}$/;
+
+/**
+ * Editor-only trigger positions. Malformed entries are dropped rather than
+ * failing the parse, since they never affect how the flow runs.
+ */
+function parseTriggerLayout(raw: unknown): FlowGraph["triggerLayout"] {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return undefined;
+  const layout: Record<string, GraphPosition> = {};
+  let count = 0;
+  for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
+    if (count >= MAX_TRIGGER_LAYOUT_ENTRIES) break;
+    if (!TRIGGER_LAYOUT_KEY.test(key) || !value || typeof value !== "object") continue;
+    const { x, y } = value as Record<string, unknown>;
+    if (typeof x !== "number" || typeof y !== "number") continue;
+    if (!Number.isFinite(x) || !Number.isFinite(y)) continue;
+    layout[key] = { x: Math.round(x), y: Math.round(y) };
+    count += 1;
+  }
+  return count ? layout : undefined;
 }

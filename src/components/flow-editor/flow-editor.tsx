@@ -14,6 +14,7 @@ import {
   useReactFlow,
   type Connection,
   type FinalConnectionState,
+  type OnNodesChange,
 } from "@xyflow/react";
 import {
   AlertTriangle,
@@ -28,7 +29,6 @@ import {
   Redo2,
   Sparkles,
   Undo2,
-  Webhook,
   X,
 } from "lucide-react";
 import {
@@ -44,20 +44,39 @@ import {
   type NodeHighlight,
 } from "@/components/flow-editor/flow-node";
 import {
+  buildTriggerElements,
   EDITOR_NODE_TYPE,
   elementsToGraph,
   graphToElements,
+  isTriggerNode,
+  isTriggerNodeId,
+  TRIGGER_NODE_TYPE,
+  triggerNodeId,
+  type CanvasNode,
   type EditorEdge,
   type EditorNode,
   type FlowGraphMeta,
+  type TriggerCanvasNode,
 } from "@/components/flow-editor/rf-mapping";
-import { FlowTriggersPanel } from "@/components/flow-triggers-panel";
+import {
+  TRIGGER_ICONS,
+  TRIGGER_KIND_LABELS,
+  TriggerNode,
+} from "@/components/flow-editor/trigger-node";
+import {
+  TriggerCreateForm,
+  TriggerDetails,
+  TriggerKindIcon,
+  type TriggerCreated,
+} from "@/components/flow-triggers-panel";
 import { Button } from "@/components/ui/button";
 import type {
   CustomFlowSource,
   CustomFlowStatus,
   CustomFlowVersionSummary,
 } from "@/lib/flows/custom";
+import { TRIGGER_KIND_OPTIONS } from "@/lib/flows/trigger-kind-options";
+import type { TriggerKind } from "@/lib/flows/trigger-kinds";
 import type { FlowTriggerSummary } from "@/lib/flows/triggers";
 import { diffGraphs, isEmptyDiff, type GraphDiff } from "@/lib/flows/graph/diff";
 import { DEFAULT_FLOW_INPUTS, FLOW_INPUT_FIELDS } from "@/lib/flows/graph/inputs";
@@ -71,9 +90,11 @@ import {
 import {
   AUTO_END_OUTCOMES,
   FLOW_GRAPH_SCHEMA_VERSION,
+  MANUAL_TRIGGER_ID,
   type FlowGraph,
   type FlowInputsConfig,
   type GraphNode,
+  type GraphPosition,
   type ValidationIssue,
 } from "@/lib/flows/graph/types";
 import {
@@ -86,9 +107,43 @@ import {
 import { formatRelativeTime } from "@/lib/issues/stage-meta";
 import { cn } from "@/lib/utils";
 
-const NODE_TYPES = { [EDITOR_NODE_TYPE]: FlowNode };
+const NODE_TYPES = { [EDITOR_NODE_TYPE]: FlowNode, [TRIGGER_NODE_TYPE]: TriggerNode };
 const DRAG_MIME = "application/x-consol-node";
+/** Palette drags of trigger kinds carry `trigger:<kind>` instead of a node type. */
+const TRIGGER_DRAG_PREFIX = "trigger:";
 const HISTORY_LIMIT = 50;
+const TRIGGER_KINDS_LIST = Object.values(TRIGGER_KIND_OPTIONS);
+
+/** Canvas-only state for trigger nodes (they aren't part of the graph). */
+type TriggerViewState = Record<
+  string,
+  Pick<TriggerCanvasNode, "selected" | "dragging" | "measured">
+>;
+
+type CreatingTrigger = { kind: TriggerKind; position?: GraphPosition; key: number };
+
+type OnCanvasNodesChange = OnNodesChange<CanvasNode>;
+
+/** The canvas node an issue belongs to; start form issues live on Manual start. */
+function issueTarget(issue: ValidationIssue): string | null {
+  if (issue.nodeId) return issue.nodeId;
+  if (issue.field?.startsWith("inputs.")) return triggerNodeId(MANUAL_TRIGGER_ID);
+  return null;
+}
+
+function deselectTriggers(prev: TriggerViewState): TriggerViewState {
+  return Object.fromEntries(
+    Object.entries(prev).map(([id, view]) => [id, { ...view, selected: false }]),
+  );
+}
+
+/** The graph for AI drafting: canvas layout of triggers is irrelevant there. */
+function withoutTriggerLayout(graph: FlowGraph): FlowGraph {
+  if (!graph.triggerLayout) return graph;
+  const copy = { ...graph };
+  delete copy.triggerLayout;
+  return copy;
+}
 
 type Notice = { kind: "error" | "info" | "success"; text: string } | null;
 
@@ -101,7 +156,7 @@ type Proposal = {
   meta: FlowGraphMeta;
 };
 
-type SidePanel = "versions" | "triggers" | null;
+type SidePanel = "versions" | null;
 
 export type FlowEditorProps = {
   flowId: string;
@@ -174,7 +229,7 @@ function FlowEditorInner({
   triggers,
   hasModel,
 }: FlowEditorProps) {
-  const { fitView, screenToFlowPosition } = useReactFlow<EditorNode, EditorEdge>();
+  const { fitView, screenToFlowPosition } = useReactFlow<CanvasNode, EditorEdge>();
   const canvasRef = useRef<HTMLDivElement>(null);
   const editKeyRef = useRef<string | null>(null);
   const clipboardRef = useRef<FlowGraph | null>(null);
@@ -205,6 +260,12 @@ function FlowEditorInner({
   const [proposal, setProposal] = useState<Proposal | null>(null);
   const [panel, setPanel] = useState<SidePanel>(null);
   const [restoring, setRestoring] = useState<string | null>(null);
+  // Triggers are `flow_triggers` rows, saved immediately; only their canvas
+  // positions are part of the graph (`meta.triggerLayout`).
+  const [triggerList, setTriggerList] = useState<FlowTriggerSummary[]>(triggers);
+  const [triggerView, setTriggerView] = useState<TriggerViewState>({});
+  const [creatingTrigger, setCreatingTrigger] = useState<CreatingTrigger | null>(null);
+  const [revealed, setRevealed] = useState<{ id: string; token: string } | null>(null);
 
   const graph = useMemo(() => elementsToGraph(nodes, edges, meta), [nodes, edges, meta]);
   const viewGraph = useMemo(
@@ -243,12 +304,45 @@ function FlowEditorInner({
     [viewGraph],
   );
 
-  const canvasContext = useMemo(
-    () => ({ issuesByNode, highlights, entryId, connectedPorts }),
-    [issuesByNode, highlights, entryId, connectedPorts],
+  const inputIssues = useMemo(
+    () => issues.filter((issue) => issue.field?.startsWith("inputs.")),
+    [issues],
   );
 
-  const shownNodes = proposal ? proposal.nodes : nodes;
+  const canvasContext = useMemo(
+    () => ({ issuesByNode, highlights, entryId, connectedPorts, inputIssues }),
+    [issuesByNode, highlights, entryId, connectedPorts, inputIssues],
+  );
+
+  const flowActive = status === "active";
+  const triggerElements = useMemo(() => {
+    const entryNode = entryId ? viewGraph.nodes.find((n) => n.id === entryId) : undefined;
+    const entryPort = entryNode
+      ? nodeRegistry.get(entryNode.type)?.inputs.find((p) => p.dataType === WORK_PORT)?.id
+      : undefined;
+    return buildTriggerElements({
+      triggers: triggerList,
+      steps: viewGraph.nodes,
+      entryId,
+      layout: meta.triggerLayout,
+      flowActive,
+      entryPort,
+    });
+  }, [triggerList, viewGraph, entryId, meta.triggerLayout, flowActive]);
+
+  const triggerNodes = useMemo(
+    () =>
+      triggerElements.nodes.map((node): TriggerCanvasNode => {
+        const view = triggerView[node.id];
+        return view ? { ...node, ...view } : node;
+      }),
+    [triggerElements, triggerView],
+  );
+
+  const shownNodes = useMemo<CanvasNode[]>(
+    () => [...triggerNodes, ...(proposal ? proposal.nodes : nodes)],
+    [triggerNodes, proposal, nodes],
+  );
   const shownEdges = useMemo(() => {
     const list = proposal ? proposal.edges : edges;
     const sourceNodes = new Map(
@@ -256,7 +350,7 @@ function FlowEditorInner({
     );
     const badEdges = new Set(issues.flatMap((i) => (i.edgeId ? [i.edgeId] : [])));
     const added = new Set(proposal?.diff?.addedEdges ?? []);
-    return list.map((edge): EditorEdge => {
+    const stepEdges = list.map((edge): EditorEdge => {
       const spec = nodeRegistry.get(sourceNodes.get(edge.source)?.data.nodeType ?? "");
       const port = spec?.outputs.find((p) => p.id === edge.sourceHandle);
       const loop = port?.outcome === "reject" || port?.outcome === "failure";
@@ -275,11 +369,28 @@ function FlowEditorInner({
         markerEnd: { type: MarkerType.ArrowClosed, color: stroke },
       };
     });
-  }, [proposal, edges, nodes, issues]);
+    const triggerEdges = triggerElements.edges.map((edge): EditorEdge => ({
+      ...edge,
+      style: { stroke: "#10b981", strokeDasharray: "5 4" },
+      markerEnd: { type: MarkerType.ArrowClosed, color: "#10b981" },
+    }));
+    return [...triggerEdges, ...stepEdges];
+  }, [proposal, edges, nodes, issues, triggerElements]);
 
   const selectedNodes = nodes.filter((node) => node.selected);
-  const selected = selectedNodes.length === 1 ? selectedNodes[0]! : null;
+  const selectedTriggers = triggerNodes.filter((node) => node.selected);
+  const selected =
+    selectedNodes.length === 1 && selectedTriggers.length === 0 ? selectedNodes[0]! : null;
   const selectedSpec = selected ? nodeRegistry.get(selected.data.nodeType) : undefined;
+  const selectedTrigger =
+    selectedTriggers.length === 1 && selectedNodes.length === 0 ? selectedTriggers[0]! : null;
+  const selectedTriggerRow = selectedTrigger
+    ? triggerList.find((t) => t.id === selectedTrigger.data.triggerId) ?? null
+    : null;
+  const entryNode = entryId ? viewGraph.nodes.find((n) => n.id === entryId) : undefined;
+  const entryName = entryNode
+    ? nodeDisplayName(entryNode.config, nodeRegistry.get(entryNode.type))
+    : null;
 
   const errorCount = issues.filter((i) => i.severity === "error").length;
   const warningCount = issues.length - errorCount;
@@ -342,6 +453,8 @@ function FlowEditorInner({
     }
     const id = uniqueId(type.split(".").pop() ?? "node", new Set(nodes.map((n) => n.id)));
     pushHistory();
+    setTriggerView(deselectTriggers);
+    setCreatingTrigger(null);
     setNodes((prev) => [
       ...prev.map((n) => (n.selected ? { ...n, selected: false } : n)),
       {
@@ -416,8 +529,43 @@ function FlowEditorInner({
     };
   }
 
+  /** Trigger → step: only into a step's work input. */
+  function checkTriggerConnection(conn: Connection): string | null {
+    if (isTriggerNodeId(conn.target)) return "Triggers can't receive connections.";
+    const target = graph.nodes.find((n) => n.id === conn.target);
+    const spec = target ? nodeRegistry.get(target.type) : undefined;
+    const port = spec?.inputs.find((p) => p.id === conn.targetHandle);
+    if (!target || !spec || spec.role !== "step" || port?.dataType !== WORK_PORT) {
+      return "Connect a trigger to a step's input to start work there.";
+    }
+    return null;
+  }
+
+  /**
+   * Dragging a trigger's output onto a step makes it the first step. The
+   * runtime has one entry, so every trigger moves with it.
+   */
+  function connectTrigger(conn: Connection) {
+    const reason = checkTriggerConnection(conn);
+    if (reason) {
+      setNotice({ kind: "error", text: reason });
+      return;
+    }
+    if (conn.target === entryId) return;
+    makeFirstStep(conn.target);
+    const target = graph.nodes.find((n) => n.id === conn.target);
+    setNotice({
+      kind: "info",
+      text: `Work now starts at ${target ? nodeDisplayName(target.config, nodeRegistry.get(target.type)) : conn.target}. All triggers start at the same first step.`,
+    });
+  }
+
   function onConnect(conn: Connection) {
     if (readOnly) return;
+    if (isTriggerNodeId(conn.source) || isTriggerNodeId(conn.target)) {
+      connectTrigger(conn);
+      return;
+    }
     const edge = connectionFor(conn);
     const check = checkConnection(graph, edge, nodeRegistry);
     if (!check.ok) {
@@ -449,6 +597,16 @@ function FlowEditorInner({
       state.fromHandle.type === "source"
         ? [state.fromHandle, state.toHandle]
         : [state.toHandle, state.fromHandle];
+    if (isTriggerNodeId(from.nodeId) || isTriggerNodeId(to.nodeId)) {
+      const reason = checkTriggerConnection({
+        source: from.nodeId,
+        sourceHandle: from.id ?? null,
+        target: to.nodeId,
+        targetHandle: to.id ?? null,
+      });
+      if (reason) setNotice({ kind: "error", text: reason });
+      return;
+    }
     const check = checkConnection(
       graph,
       { source: from.nodeId, sourcePort: from.id ?? "", target: to.nodeId, targetPort: to.id ?? "" },
@@ -503,13 +661,50 @@ function FlowEditorInner({
   function autoArrange() {
     if (readOnly) return;
     pushHistory();
-    loadGraph(applyLayout(graph, entryId ?? undefined));
+    // Triggers drop their saved positions and re-stack beside the first step.
+    loadGraph(withoutTriggerLayout(applyLayout(graph, entryId ?? undefined)));
     setTimeout(() => void fitView({ padding: 0.2, duration: 250 }), 50);
   }
 
-  function focusNode(nodeId: string) {
+  function selectOnly(nodeId: string) {
     setNodes((prev) => prev.map((n) => ({ ...n, selected: n.id === nodeId })));
+    setTriggerView((prev) => {
+      const next = deselectTriggers(prev);
+      if (isTriggerNodeId(nodeId)) next[nodeId] = { ...next[nodeId], selected: true };
+      return next;
+    });
+  }
+
+  function focusNode(nodeId: string) {
+    selectOnly(nodeId);
+    setCreatingTrigger(null);
     void fitView({ nodes: [{ id: nodeId }], padding: 0.6, duration: 250, maxZoom: 1.2 });
+  }
+
+  /** Open the inspector's create form; the row is only created on confirm. */
+  function startCreateTrigger(kind: TriggerKind, position?: GraphPosition) {
+    if (readOnly) return;
+    setPanel(null);
+    setNodes((prev) => prev.map((n) => (n.selected ? { ...n, selected: false } : n)));
+    setTriggerView(deselectTriggers);
+    // A new key remounts an already-open form with the chosen kind.
+    setCreatingTrigger((prev) => ({ kind, position, key: (prev?.key ?? 0) + 1 }));
+  }
+
+  function onTriggerCreated({ triggers: next, created, token }: TriggerCreated) {
+    const placement = creatingTrigger?.position;
+    setTriggerList(next);
+    setCreatingTrigger(null);
+    if (!created) return;
+    if (token) setRevealed({ id: created.id, token });
+    if (placement) {
+      pushHistory();
+      setMeta((prev) => ({
+        ...prev,
+        triggerLayout: { ...prev.triggerLayout, [created.id]: placement },
+      }));
+    }
+    selectOnly(triggerNodeId(created.id));
   }
 
   function onDrop(event: DragEvent<HTMLDivElement>) {
@@ -517,7 +712,40 @@ function FlowEditorInner({
     if (!type) return;
     event.preventDefault();
     const at = screenToFlowPosition({ x: event.clientX, y: event.clientY });
+    if (type.startsWith(TRIGGER_DRAG_PREFIX)) {
+      const kind = type.slice(TRIGGER_DRAG_PREFIX.length);
+      if (kind in TRIGGER_KIND_OPTIONS) {
+        startCreateTrigger(kind as TriggerKind, { x: at.x - 105, y: at.y - 30 });
+      }
+      return;
+    }
     addNode(type, { x: at.x - 105, y: at.y - 30 });
+  }
+
+  /**
+   * Trigger nodes aren't in `nodes`: their selection and size live in
+   * `triggerView`, and dragging one writes `meta.triggerLayout`.
+   */
+  function applyTriggerChanges(changes: Parameters<OnCanvasNodesChange>[0]) {
+    const next = changes.applyTo(triggerNodes);
+    const view: TriggerViewState = {};
+    const moved: Record<string, GraphPosition> = {};
+    const before = new Map(triggerNodes.map((n) => [n.id, n]));
+    for (const node of next) {
+      if (!isTriggerNode(node)) continue;
+      view[node.id] = { selected: node.selected, dragging: node.dragging, measured: node.measured };
+      const prior = before.get(node.id);
+      if (
+        prior &&
+        (prior.position.x !== node.position.x || prior.position.y !== node.position.y)
+      ) {
+        moved[node.data.triggerId] = node.position;
+      }
+    }
+    setTriggerView(view);
+    if (Object.keys(moved).length && !readOnly) {
+      setMeta((prev) => ({ ...prev, triggerLayout: { ...prev.triggerLayout, ...moved } }));
+    }
   }
 
   // ---- server round-trips ---------------------------------------------------
@@ -532,12 +760,17 @@ function FlowEditorInner({
       return;
     }
     setSaving(nextStatus);
+    // Drop positions of triggers that were deleted since the last save.
+    const live = new Set([MANUAL_TRIGGER_ID, ...triggerList.map((t) => t.id)]);
+    const layout = Object.entries(graph.triggerLayout ?? {}).filter(([id]) => live.has(id));
+    const toSave: FlowGraph = withoutTriggerLayout(graph);
+    if (layout.length) toSave.triggerLayout = Object.fromEntries(layout);
     try {
       const result = await saveCustomFlowAction({
         flowId,
         name,
         description,
-        graph,
+        graph: toSave,
         status: nextStatus,
         source,
         prompt: lastPrompt,
@@ -546,7 +779,8 @@ function FlowEditorInner({
         setNotice({ kind: "error", text: result.error });
         return;
       }
-      setSavedKey(saveKey(graph, name, description));
+      setMeta((prev) => ({ ...prev, triggerLayout: toSave.triggerLayout }));
+      setSavedKey(saveKey(toSave, name, description));
       setStatus(result.status);
       setSource("manual");
       setLastPrompt(null);
@@ -604,7 +838,7 @@ function FlowEditorInner({
       const result = await draftCustomFlowAction({
         flowId,
         prompt: text,
-        graph: replaceAll ? empty : graph,
+        graph: replaceAll ? empty : withoutTriggerLayout(graph),
       });
       if (!result.ok) {
         setNotice({ kind: "error", text: `${result.error} Your flow is unchanged.` });
@@ -628,7 +862,13 @@ function FlowEditorInner({
   function acceptProposal() {
     if (!proposal) return;
     pushHistory();
-    loadGraph(elementsToGraph(proposal.nodes, proposal.edges, proposal.meta));
+    // Drafts never include triggers; keep where they sit on the canvas.
+    loadGraph(
+      elementsToGraph(proposal.nodes, proposal.edges, {
+        ...proposal.meta,
+        triggerLayout: meta.triggerLayout,
+      }),
+    );
     setSource("ai");
     setLastPrompt(proposal.prompt);
     setProposal(null);
@@ -762,16 +1002,6 @@ function FlowEditorInner({
           >
             <History />
           </Button>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            title="Triggers"
-            aria-label="Triggers"
-            aria-pressed={panel === "triggers"}
-            onClick={() => setPanel((p) => (p === "triggers" ? null : "triggers"))}
-          >
-            <Webhook />
-          </Button>
         </div>
         <div className="flex items-center gap-2">
           <Button
@@ -820,6 +1050,32 @@ function FlowEditorInner({
 
       <div className="flex min-h-0 flex-1">
         <aside className="hidden w-[200px] shrink-0 overflow-y-auto border-r border-[var(--console-line)] bg-[var(--console-surface)] p-3 md:block">
+          <div className="mb-4">
+            <p className="mb-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--console-faint)]">
+              Triggers
+            </p>
+            <ul className="space-y-1">
+              {TRIGGER_KINDS_LIST.map((option) => (
+                <li key={option.kind}>
+                  <button
+                    type="button"
+                    draggable={!readOnly}
+                    disabled={readOnly}
+                    onDragStart={(event) => {
+                      event.dataTransfer.setData(DRAG_MIME, `${TRIGGER_DRAG_PREFIX}${option.kind}`);
+                      event.dataTransfer.effectAllowed = "move";
+                    }}
+                    onClick={() => startCreateTrigger(option.kind)}
+                    title={option.description}
+                    className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] transition hover:bg-[var(--console-hover)] hover:ring-emerald-500 disabled:opacity-50"
+                  >
+                    <TriggerKindIcon kind={option.kind} className="size-3.5 text-emerald-600" />
+                    {option.label}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
           {categories.map(([category, specs]) => (
             <div key={category} className="mb-4">
               <p className="mb-1.5 text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--console-faint)]">
@@ -851,8 +1107,9 @@ function FlowEditorInner({
             </div>
           ))}
           <p className="text-[11px] leading-relaxed text-[var(--console-faint)]">
-            Click or drag to add. Drag from an output to an input to connect.
-            Backspace deletes; Ctrl+C / Ctrl+V copies.
+            Click or drag to add. Drag from an output to an input to connect;
+            drag a trigger onto a step to start work there. Backspace deletes
+            steps (delete triggers from their settings); Ctrl+C / Ctrl+V copies.
           </p>
         </aside>
 
@@ -869,15 +1126,23 @@ function FlowEditorInner({
             onDrop={onDrop}
           >
             <FlowCanvasContext.Provider value={canvasContext}>
-              <ReactFlow<EditorNode, EditorEdge>
+              <ReactFlow<CanvasNode, EditorEdge>
                 nodes={shownNodes}
                 edges={shownEdges}
                 nodeTypes={NODE_TYPES}
                 onNodesChange={(changes) => {
+                  if (changes.getByType("select").some((change) => change.selected)) {
+                    setCreatingTrigger(null);
+                  }
+                  applyTriggerChanges(changes);
+                  const steps = (list: EditorNode[]) =>
+                    changes
+                      .applyTo(list)
+                      .filter((node): node is EditorNode => !isTriggerNode(node));
                   if (proposal) {
-                    setProposal((prev) => (prev ? { ...prev, nodes: changes.applyTo(prev.nodes) } : prev));
+                    setProposal((prev) => (prev ? { ...prev, nodes: steps(prev.nodes) } : prev));
                   } else {
-                    setNodes((prev) => changes.applyTo(prev));
+                    setNodes(steps);
                   }
                 }}
                 onEdgesChange={(changes) => {
@@ -895,16 +1160,23 @@ function FlowEditorInner({
                 onConnect={onConnect}
                 onConnectEnd={onConnectEnd}
                 isValidConnection={(conn) =>
-                  checkConnection(
-                    graph,
-                    {
-                      source: conn.source,
-                      sourcePort: conn.sourceHandle ?? "",
-                      target: conn.target,
-                      targetPort: conn.targetHandle ?? "",
-                    },
-                    nodeRegistry,
-                  ).ok
+                  isTriggerNodeId(conn.source) || isTriggerNodeId(conn.target)
+                    ? checkTriggerConnection({
+                        source: conn.source,
+                        sourceHandle: conn.sourceHandle ?? null,
+                        target: conn.target,
+                        targetHandle: conn.targetHandle ?? null,
+                      }) === null
+                    : checkConnection(
+                        graph,
+                        {
+                          source: conn.source,
+                          sourcePort: conn.sourceHandle ?? "",
+                          target: conn.target,
+                          targetPort: conn.targetHandle ?? "",
+                        },
+                        nodeRegistry,
+                      ).ok
                 }
                 nodesDraggable={!readOnly}
                 nodesConnectable={!readOnly}
@@ -1001,15 +1273,7 @@ function FlowEditorInner({
         </div>
 
         <aside className="hidden w-[300px] shrink-0 overflow-y-auto border-l border-[var(--console-line)] bg-[var(--console-surface)] lg:block">
-          {panel === "triggers" ? (
-            <FlowTriggersPanel
-              flowKey={flowKey}
-              initialTriggers={triggers}
-              collectsRepo={flowInputs.collectRepo}
-              flowActive={status === "active"}
-              compact
-            />
-          ) : panel === "versions" ? (
+          {panel === "versions" ? (
             <section className="p-4">
               <h2 className="text-[13px] font-semibold text-[var(--console-ink)]">Version history</h2>
               <p className="mt-0.5 text-[11px] text-[var(--console-muted)]">
@@ -1054,6 +1318,97 @@ function FlowEditorInner({
                   </li>
                 ))}
               </ul>
+            </section>
+          ) : creatingTrigger && !readOnly ? (
+            <section className="p-4">
+              <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--console-faint)]">
+                New trigger
+              </p>
+              <h2 className="mt-0.5 text-[13px] font-semibold text-[var(--console-ink)]">
+                Add a {TRIGGER_KIND_OPTIONS[creatingTrigger.kind].label} trigger
+              </h2>
+              <p className="mt-1 text-[11px] leading-relaxed text-[var(--console-muted)]">
+                {TRIGGER_KIND_OPTIONS[creatingTrigger.kind].description} Trigger
+                changes apply immediately — they don&apos;t wait for Save.
+              </p>
+              <TriggerCreateForm
+                key={creatingTrigger.key}
+                className="mt-3"
+                flowKey={flowKey}
+                existing={triggerList}
+                initialKind={creatingTrigger.kind}
+                collectsRepo={flowInputs.collectRepo}
+                onCancel={() => setCreatingTrigger(null)}
+                onCreated={onTriggerCreated}
+              />
+            </section>
+          ) : selectedTrigger ? (
+            <section className="p-4">
+              <p className="flex items-center gap-1 text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--console-faint)]">
+                {(() => {
+                  const Icon = TRIGGER_ICONS[selectedTrigger.data.kind];
+                  return <Icon className="size-3" aria-hidden />;
+                })()}
+                Trigger · {TRIGGER_KIND_LABELS[selectedTrigger.data.kind]}
+              </p>
+              <div className="mt-3 rounded-lg p-2.5 text-[11px] ring-1 ring-[var(--console-line)]">
+                {entryName ? (
+                  <p className="flex items-center gap-1.5 font-medium text-[var(--console-accent)]">
+                    <Play className="size-3" aria-hidden />
+                    Starts work at {entryName}
+                  </p>
+                ) : (
+                  <p className="text-amber-800">
+                    Not connected. Drag this trigger&apos;s output onto a step to
+                    start work there.
+                  </p>
+                )}
+                <p className="mt-1 text-[var(--console-faint)]">
+                  Every trigger starts at the same first step; dragging any
+                  trigger onto another step moves them all.
+                </p>
+              </div>
+              {selectedTrigger.data.kind === "manual" ? (
+                <div className="mt-4">
+                  <h2 className="text-[13px] font-semibold text-[var(--console-ink)]">Manual start</h2>
+                  <p className="mt-0.5 mb-3 text-[11px] text-[var(--console-muted)]">
+                    People start this flow by hand from Work with this start
+                    form: a title, a brief, and optionally a repository.
+                    Schedule and API triggers provide the same inputs. Manual
+                    start is always available and can&apos;t be removed.
+                    {flowActive ? "" : " Paused until the flow is saved & activated."}
+                  </p>
+                  <ConfigFieldsForm
+                    fields={FLOW_INPUT_FIELDS}
+                    values={flowInputs as unknown as Record<string, unknown>}
+                    issues={inputIssues.map((i) => ({
+                      ...i,
+                      field: i.field!.slice("inputs.".length),
+                    }))}
+                    readOnly={readOnly}
+                    idPrefix="inputs"
+                    onChange={updateInputs}
+                  />
+                  <p className="mt-3 text-[11px] text-[var(--console-faint)]">
+                    Start form changes are part of the flow — Save to apply them.
+                  </p>
+                </div>
+              ) : selectedTriggerRow ? (
+                <div className="mt-4">
+                  <p className="mb-2 rounded-md bg-[var(--console-accent-soft)] px-2 py-1.5 text-[11px] text-[var(--console-accent)]">
+                    Trigger changes apply immediately — they don&apos;t wait for Save.
+                  </p>
+                  <TriggerDetails
+                    key={selectedTriggerRow.id}
+                    trigger={selectedTriggerRow}
+                    flowActive={flowActive}
+                    readOnly={readOnly}
+                    token={revealed?.id === selectedTriggerRow.id ? revealed.token : null}
+                    onToken={(token) => setRevealed({ id: selectedTriggerRow.id, token })}
+                    onChange={setTriggerList}
+                  />
+                </div>
+              ) : null}
             </section>
           ) : selected && selectedSpec ? (
             <section className="p-4">
@@ -1168,8 +1523,11 @@ function FlowEditorInner({
                   <li key={`${issue.code}-${issue.nodeId ?? issue.edgeId ?? ""}-${index}`}>
                     <button
                       type="button"
-                      disabled={!issue.nodeId || proposal !== null}
-                      onClick={() => issue.nodeId && focusNode(issue.nodeId)}
+                      disabled={!issueTarget(issue) || proposal !== null}
+                      onClick={() => {
+                        const target = issueTarget(issue);
+                        if (target) focusNode(target);
+                      }}
                       className={cn(
                         "w-full rounded-md px-2 py-1.5 text-left text-[11px] leading-snug ring-1",
                         issue.severity === "error"
@@ -1183,26 +1541,10 @@ function FlowEditorInner({
                 ))}
               </ul>
               <p className="mt-4 text-[11px] text-[var(--console-faint)]">
-                Select a node to edit its settings. Work starts at the first
-                step and finishes at any output left unconnected.
+                Select a node to edit its settings. Work starts where the
+                triggers connect and finishes at any output left unconnected.
+                Select Manual start to edit the start form.
               </p>
-              <div className="mt-5 border-t border-[var(--console-line)] pt-4">
-                <h2 className="text-[13px] font-semibold text-[var(--console-ink)]">Start form</h2>
-                <p className="mt-0.5 mb-3 text-[11px] text-[var(--console-muted)]">
-                  What people (and triggers) provide when this flow starts: a
-                  title, a brief, and optionally a repository.
-                </p>
-                <ConfigFieldsForm
-                  fields={FLOW_INPUT_FIELDS}
-                  values={flowInputs as unknown as Record<string, unknown>}
-                  issues={issues
-                    .filter((i) => i.field?.startsWith("inputs."))
-                    .map((i) => ({ ...i, field: i.field!.slice("inputs.".length) }))}
-                  readOnly={readOnly}
-                  idPrefix="inputs"
-                  onChange={updateInputs}
-                />
-              </div>
             </section>
           )}
         </aside>
