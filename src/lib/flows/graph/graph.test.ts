@@ -567,4 +567,44 @@ describe("layout, diff, parse", () => {
     assert.deepEqual(parsed.edges, []);
     assert.equal(parsed.entry, undefined);
   });
+
+  it("keeps a valid triggerLayout and drops malformed entries", () => {
+    const parsed = parseGraph({
+      ...linear(),
+      triggerLayout: {
+        manual: { x: -300.4, y: 10 },
+        ftr_abc: { x: 5, y: 6 },
+        "bad key!": { x: 1, y: 1 },
+        missingY: { x: 1 },
+        notNumbers: { x: "1", y: "2" },
+        infinite: { x: Infinity, y: 0 },
+        nullish: null,
+      },
+    });
+    assert.deepEqual(parsed.triggerLayout, {
+      manual: { x: -300, y: 10 },
+      ftr_abc: { x: 5, y: 6 },
+    });
+    for (const junk of [[1, 2], "layout", 7, null, { a: null }]) {
+      assert.equal(parseGraph({ ...linear(), triggerLayout: junk }).triggerLayout, undefined);
+    }
+  });
+
+  it("ignores triggerLayout when validating and compiling", () => {
+    const meta = { key: "custom:cfl_1:v1", name: "Review loop", description: "" };
+    const withLayout: FlowGraph = {
+      ...linear(),
+      triggerLayout: { manual: { x: -300, y: 0 }, ftr_1: { x: -300, y: 120 } },
+    };
+    assert.deepEqual(validateGraph(withLayout, nodeRegistry), validateGraph(linear(), nodeRegistry));
+    assert.deepEqual(
+      compileGraph(withLayout, meta, nodeRegistry),
+      compileGraph(linear(), meta, nodeRegistry),
+    );
+  });
+
+  it("keeps triggerLayout when upgrading a v1 graph", () => {
+    const layout = { manual: { x: 1, y: 2 } };
+    assert.deepEqual(parseGraph({ ...linearV1(), triggerLayout: layout }).triggerLayout, layout);
+  });
 });

@@ -1,5 +1,6 @@
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { Cron } from "croner";
+import { TRIGGER_KIND_OPTIONS } from "@/lib/flows/trigger-kind-options";
 
 /**
  * Pure trigger helpers (no database): config validation per kind, cron
@@ -149,15 +150,11 @@ export function renderScheduleInputs(
 
 export const TRIGGER_KINDS: Record<TriggerKind, TriggerKindSpec> = {
   api: {
-    kind: "api",
-    label: "API",
-    description: "Start the flow with an authenticated HTTP request.",
+    ...TRIGGER_KIND_OPTIONS.api,
     normalizeConfig: () => ({ ok: true, config: {} }),
   },
   schedule: {
-    kind: "schedule",
-    label: "Schedule",
-    description: "Start the flow on a cron schedule with fixed inputs.",
+    ...TRIGGER_KIND_OPTIONS.schedule,
     normalizeConfig: normalizeScheduleConfig,
   },
 };

@@ -55,7 +55,16 @@ export type FlowGraph = {
   entry?: string;
   /** Start-form settings; defaults apply when unset. */
   inputs?: FlowInputsConfig;
+  /**
+   * Editor-only canvas positions of trigger nodes, keyed by trigger id (or
+   * `MANUAL_TRIGGER_ID`). Triggers themselves live in `flow_triggers`, not in
+   * the graph; compilation and validation ignore this field.
+   */
+  triggerLayout?: Record<string, GraphPosition>;
 };
+
+/** `triggerLayout` key for the always-present Manual start node. */
+export const MANUAL_TRIGGER_ID = "manual";
 
 export type ConfigOption = { value: string; label: string };
 

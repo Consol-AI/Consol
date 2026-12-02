@@ -71,5 +71,6 @@ export function upgradeGraphSchema(graph: FlowGraph): FlowGraph {
   const inputs =
     graph.inputs ?? (start ? normalizeFlowInputsConfig(start.config) : undefined);
   if (inputs) upgraded.inputs = inputs;
+  if (graph.triggerLayout) upgraded.triggerLayout = graph.triggerLayout;
   return upgraded;
 }
