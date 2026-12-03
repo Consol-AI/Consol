@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import pg from "pg";
+import { applyPendingMigrations } from "./migration-order.mjs";
 
 const databaseUrl = process.env.DATABASE_URL?.trim() ?? "";
 const globalForDb = globalThis as typeof globalThis & {
@@ -80,13 +81,27 @@ async function startLocal(): Promise<PGlite> {
     ).rows.map((row) => row.name),
   );
   const migrationsDir = path.join(process.cwd(), "migrations");
-  const files = (await readdir(migrationsDir).catch(() => []))
-    .filter((f) => f.endsWith(".sql"))
-    .sort();
-  for (const file of files) {
-    if (done.has(file)) continue;
-    await db.exec(await readFile(path.join(migrationsDir, file), "utf8"));
-    await db.query("insert into schema_migrations (name) values ($1)", [file]);
+  const files = (await readdir(migrationsDir).catch(() => [])).filter((f) =>
+    f.endsWith(".sql"),
+  );
+  if (files.length > 0) {
+    await applyPendingMigrations({
+      files,
+      applied: done,
+      readSql: (file) => readFile(path.join(migrationsDir, file), "utf8"),
+      applyFile: async (file, sqlText) => {
+        await db.exec(sqlText);
+        await db.query("insert into schema_migrations (name) values ($1)", [
+          file,
+        ]);
+      },
+      recordAlias: async (file, legacyName) => {
+        await db.query("insert into schema_migrations (name) values ($1)", [
+          file,
+        ]);
+        console.log(`migrate: ${file} already applied as ${legacyName}`);
+      },
+    });
   }
   return db;
 }
