@@ -1,4 +1,4 @@
-import { Bot, GitBranch, ShieldCheck, Terminal } from "lucide-react";
+import { Bot, GitBranch, Globe, ShieldCheck, Terminal } from "lucide-react";
 import type { Stage, StageRunEvent } from "@/lib/factory";
 
 export function stageMeta(type: string): {
@@ -30,6 +30,14 @@ export function stageMeta(type: string): {
       icon: Terminal,
       badgeClass: "border-transparent bg-zinc-100 text-zinc-700",
       railClass: "bg-zinc-500",
+    };
+  }
+  if (type === "http") {
+    return {
+      label: "HTTP",
+      icon: Globe,
+      badgeClass: "border-transparent bg-sky-50 text-sky-800",
+      railClass: "bg-sky-500",
     };
   }
   return {

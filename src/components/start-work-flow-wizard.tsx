@@ -132,7 +132,7 @@ export function StartWorkFlowWizard({
                       {entry.description}
                     </span>
                     <span className="mt-2 flex flex-wrap gap-1.5">
-                      {(["agent", "human", "script"] as const).map((type) => {
+                      {(["agent", "human", "script", "http"] as const).map((type) => {
                         const count = typeCounts[type];
                         if (!count) return null;
                         const meta = stageMeta(type);

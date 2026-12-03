@@ -83,6 +83,14 @@ function stageRowConfig(stage: FlowStage): Record<string, unknown> {
       approves: stage.approves,
     };
   }
+  if (stage.type === "http") {
+    return {
+      method: stage.method || "GET",
+      url: stage.url || "",
+      headers: stage.headers ?? "",
+      body: stage.body ?? "",
+    };
+  }
   return {
     path: stage.path ?? null,
     inline: stage.inline ?? null,

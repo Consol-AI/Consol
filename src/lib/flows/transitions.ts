@@ -27,7 +27,7 @@ export function legalOutcomesForStage(
       edges.some((e) => e.when_label === label),
     );
   }
-  if (stage.stage_type === "script") {
+  if (stage.stage_type === "script" || stage.stage_type === "http") {
     return ["success", "failure"].filter((label) =>
       edges.some((e) => e.when_label === label),
     );

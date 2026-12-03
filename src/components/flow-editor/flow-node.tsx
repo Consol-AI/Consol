@@ -13,6 +13,7 @@ import {
   Bot,
   Flag,
   GitBranch,
+  Globe,
   Play,
   ShieldCheck,
   Terminal,
@@ -28,6 +29,7 @@ const ICONS: Record<string, LucideIcon> = {
   bot: Bot,
   "shield-check": ShieldCheck,
   terminal: Terminal,
+  globe: Globe,
   flag: Flag,
 };
 

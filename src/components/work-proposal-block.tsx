@@ -55,7 +55,11 @@ function statusLabel(item: NonNullable<WorkProposalView["work_item"]>): string {
   if (item.stage_type === "human" || item.stage_type === "legacy") {
     return "needs you";
   }
-  if (item.stage_type === "agent" || item.stage_type === "script") {
+  if (
+    item.stage_type === "agent" ||
+    item.stage_type === "script" ||
+    item.stage_type === "http"
+  ) {
     return "running";
   }
   return item.status;

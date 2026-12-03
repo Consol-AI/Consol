@@ -58,6 +58,15 @@ const CODING_AGENT_OPTIONS: ConfigOption[] = [
   { value: "claude-code", label: "Claude Code (host)" },
 ];
 
+const HTTP_METHOD_OPTIONS: ConfigOption[] = [
+  { value: "GET", label: "GET" },
+  { value: "POST", label: "POST" },
+  { value: "PUT", label: "PUT" },
+  { value: "PATCH", label: "PATCH" },
+  { value: "DELETE", label: "DELETE" },
+  { value: "HEAD", label: "HEAD" },
+];
+
 function text(config: Record<string, unknown>, key: string): string {
   const value = config[key];
   return typeof value === "string" ? value.trim() : "";
@@ -307,6 +316,88 @@ export const scriptNode: NodeTypeSpec = {
   }),
 };
 
+export const httpNode: NodeTypeSpec = {
+  type: "stage.http",
+  version: 1,
+  label: "HTTP request",
+  category: "Steps",
+  icon: "globe",
+  description:
+    "Calls an external HTTP API and routes on success (2xx) or failure. Use {{inputKey}} for start-form values.",
+  role: "step",
+  allowCycles: true,
+  inputs: [inPort],
+  outputs: [
+    {
+      id: "success",
+      label: "Success",
+      dataType: WORK_PORT,
+      outcome: "success",
+      max: 1,
+    },
+    {
+      id: "failure",
+      label: "Failure",
+      dataType: WORK_PORT,
+      outcome: "failure",
+      max: 1,
+    },
+  ],
+  fields: [
+    NAME_FIELD,
+    DESCRIPTION_FIELD,
+    {
+      key: "method",
+      label: "Method",
+      kind: "select",
+      required: true,
+      options: HTTP_METHOD_OPTIONS,
+    },
+    {
+      key: "url",
+      label: "URL",
+      kind: "string",
+      required: true,
+      placeholder: "https://api.example.com/hooks/{{brief}}",
+      maxLength: 2000,
+    },
+    {
+      key: "headers",
+      label: "Headers",
+      kind: "text",
+      placeholder: 'Authorization: Bearer …\nContent-Type: application/json',
+      description: "One Header: value per line, or a JSON object.",
+      maxLength: 4000,
+    },
+    {
+      key: "body",
+      label: "Body",
+      kind: "text",
+      placeholder: '{"title":"{{title}}"}',
+      description: "Sent for POST, PUT, and PATCH. Supports {{inputKey}} placeholders.",
+      maxLength: 20_000,
+    },
+  ],
+  defaults: {
+    name: "HTTP request",
+    description: "",
+    method: "GET",
+    url: "",
+    headers: "",
+    body: "",
+  },
+  toStage: ({ node, name }) => ({
+    id: node.id,
+    type: "http",
+    name,
+    description: text(node.config, "description") || undefined,
+    method: text(node.config, "method") || "GET",
+    url: text(node.config, "url"),
+    headers: text(node.config, "headers") || undefined,
+    body: text(node.config, "body") || undefined,
+  }),
+};
+
 /**
  * Deprecated (graph schema v1). An unconnected output now ends the flow;
  * edges into Done become `endPorts` on upgrade.
@@ -331,6 +422,7 @@ export const BUILTIN_NODE_TYPES: NodeTypeSpec[] = [
   agentNode,
   humanNode,
   scriptNode,
+  httpNode,
   doneNode,
 ];
 

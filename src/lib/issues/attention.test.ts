@@ -13,6 +13,7 @@ describe("classifyAttention", () => {
     ["legacy stage", { status: "open", stage_type: "legacy" }, "needs_you"],
     ["missing stage type", { status: "open", stage_type: "" }, "needs_you"],
     ["agent stage", { status: "open", stage_type: "agent", stage_key: "spec" }, "agents_working"],
+    ["http stage", { status: "open", stage_type: "http", stage_key: "notify" }, "agents_working"],
     ["script build", { status: "open", stage_type: "script", stage_key: "build" }, "agents_working"],
     ["script validate", { status: "open", stage_type: "script", stage_key: "validate" }, "agents_working"],
     ["script cursor-build", { status: "open", stage_type: "script", stage_key: "cursor-build" }, "agents_working"],

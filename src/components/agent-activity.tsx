@@ -6,6 +6,7 @@ import {
   Clock,
   ExternalLink,
   GitPullRequest,
+  Globe,
   Terminal,
 } from "lucide-react";
 import { Elapsed, useNow } from "@/components/elapsed";
@@ -85,7 +86,9 @@ export function WorkingNowPanel({
   const headline =
     current.stage_type === "agent"
       ? `${agentName} is drafting the ${current.name.toLowerCase()}`
-      : verbs?.working ?? `Working on ${current.name}`;
+      : current.stage_type === "http"
+        ? `Sending ${current.name}`
+        : verbs?.working ?? `Working on ${current.name}`;
   const description = stageDescriptionForDisplay(current);
   const queued = jobState.active?.status === "queued" && !agentRunActive;
   const since = jobState.active?.since ?? latestAgentRun?.created_at ?? "";
@@ -107,6 +110,8 @@ export function WorkingNowPanel({
           <span className="relative mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-[var(--console-accent)] ring-1 ring-[var(--console-accent)]/20">
             {current.stage_type === "agent" ? (
               <Bot className="size-4.5" />
+            ) : current.stage_type === "http" ? (
+              <Globe className="size-4" />
             ) : (
               <Terminal className="size-4" />
             )}
