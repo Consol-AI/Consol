@@ -13,9 +13,13 @@ import {
   type ScheduleConfig,
 } from "@/lib/flows/trigger-kinds";
 import { fireTrigger, getTriggerById, setTriggerNextRun } from "@/lib/flows/triggers";
+import { hydrateMetric } from "@/lib/facts/hydrate";
+import { getMetricById } from "@/lib/facts/store";
 import {
   enqueueAgentRunPoll,
+  enqueueFactHydrate,
   type AgentRunPollPayload,
+  type FactHydratePayload,
   type StageExecutePayload,
   type TriggerSchedulePayload,
 } from "@/lib/jobs/enqueue";
@@ -195,8 +199,49 @@ async function fireScheduledTrigger(job: Job): Promise<JobOutcome> {
   };
 }
 
+/**
+ * Hydrate one scheduled fact, then requeue for the next occurrence.
+ * On-demand hydrates skip this job kind and call hydrateMetric directly.
+ */
+async function hydrateScheduledFact(job: Job): Promise<JobOutcome> {
+  const payload = job.payload as FactHydratePayload;
+  const metric = await getMetricById(payload.metricId);
+  if (
+    !metric ||
+    !metric.enabled ||
+    !metric.scheduleCron ||
+    metric.sourceKind === "manual"
+  ) {
+    return DONE;
+  }
+  // Edited since this job was queued: the replacement job owns the schedule.
+  if (metric.nextRunAt && metric.nextRunAt !== payload.occurrence) return DONE;
+
+  await hydrateMetric(metric.id, {
+    actorSub: "schedule",
+    reschedule: true,
+  });
+
+  const fresh = await getMetricById(metric.id);
+  if (
+    !fresh ||
+    !fresh.enabled ||
+    !fresh.scheduleCron ||
+    !fresh.nextRunAt ||
+    fresh.sourceKind === "manual"
+  ) {
+    return DONE;
+  }
+  await enqueueFactHydrate({
+    metricId: fresh.id,
+    occurrence: new Date(fresh.nextRunAt),
+  });
+  return DONE;
+}
+
 export const JOB_HANDLERS: Record<JobKind, JobHandler> = {
   "stage.execute": executeStage,
   "agent_run.poll": pollRun,
   "trigger.schedule": fireScheduledTrigger,
+  "fact.hydrate": hydrateScheduledFact,
 };

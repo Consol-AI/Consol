@@ -26,6 +26,12 @@ export type TriggerSchedulePayload = {
   occurrence: string;
 };
 
+export type FactHydratePayload = {
+  metricId: string;
+  /** ISO time of the scheduled occurrence this job fires for. */
+  occurrence: string;
+};
+
 /** One queued job per schedule trigger, due at its next occurrence. */
 export function triggerScheduleDedupeKey(triggerId: string): string {
   return `trigger:${triggerId}`;
@@ -90,5 +96,27 @@ export async function enqueueAgentRunPoll(input: {
     delayMs: input.delayMs ?? 10_000,
     // Polling is read-mostly; tolerate transient provider errors.
     maxAttempts: 5,
+  });
+}
+
+/** One queued job per scheduled fact, due at its next occurrence. */
+export function factHydrateDedupeKey(metricId: string): string {
+  return `fact:${metricId}`;
+}
+
+export async function enqueueFactHydrate(input: {
+  metricId: string;
+  occurrence: Date;
+}) {
+  const payload: FactHydratePayload = {
+    metricId: input.metricId,
+    occurrence: input.occurrence.toISOString(),
+  };
+  return enqueueJob({
+    kind: "fact.hydrate",
+    payload,
+    dedupeKey: factHydrateDedupeKey(input.metricId),
+    delayMs: Math.max(0, input.occurrence.getTime() - Date.now()),
+    maxAttempts: 3,
   });
 }
