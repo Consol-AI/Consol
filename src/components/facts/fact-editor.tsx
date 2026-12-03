@@ -10,11 +10,8 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import {
-  FACT_SOURCE_OPTIONS,
-  type FactSourceKind,
-  type SemanticMetric,
-} from "@/lib/facts";
+import { FACT_SOURCE_OPTIONS } from "@/lib/facts/sources";
+import type { FactSourceKind, SemanticMetric } from "@/lib/facts/types";
 import { cn } from "@/lib/utils";
 
 const INITIAL: FactFormState = { error: null };
