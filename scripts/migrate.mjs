@@ -1,10 +1,17 @@
 import { readdir, readFile } from "node:fs/promises";
 import pg from "pg";
+import {
+  applyPendingMigrations,
+  assertUniqueMigrationPrefixes,
+} from "../src/lib/migration-order.mjs";
 
 const url = process.env.DATABASE_URL?.trim() ?? "";
-const files = (await readdir("migrations").catch(() => []))
-  .filter((f) => f.endsWith(".sql"))
-  .sort();
+const files = (await readdir("migrations").catch(() => [])).filter((f) =>
+  f.endsWith(".sql"),
+);
+// Validate even when there is no database, so a duplicate prefix fails
+// `npm run db:migrate` locally and in any environment that invokes it.
+if (files.length > 0) assertUniqueMigrationPrefixes(files);
 if (url === "" || files.length === 0) {
   console.log("migrate: nothing to do");
   process.exit(0);
@@ -49,20 +56,38 @@ try {
       (r) => r.name,
     ),
   );
-  for (const file of files.filter((f) => !done.has(f))) {
-    await client.query("begin");
-    try {
-      await client.query(await readFile(`migrations/${file}`, "utf8"));
-      await client.query("insert into schema_migrations (name) values ($1)", [
-        file,
-      ]);
-      await client.query("commit");
-      console.log(`migrate: applied ${file}`);
-    } catch (error) {
-      await client.query("rollback");
-      throw error;
-    }
-  }
+  await applyPendingMigrations({
+    files,
+    applied: done,
+    readSql: (file) => readFile(`migrations/${file}`, "utf8"),
+    applyFile: async (file, sqlText) => {
+      await client.query("begin");
+      try {
+        await client.query(sqlText);
+        await client.query("insert into schema_migrations (name) values ($1)", [
+          file,
+        ]);
+        await client.query("commit");
+        console.log(`migrate: applied ${file}`);
+      } catch (error) {
+        await client.query("rollback");
+        throw error;
+      }
+    },
+    recordAlias: async (file, legacyName) => {
+      await client.query("begin");
+      try {
+        await client.query("insert into schema_migrations (name) values ($1)", [
+          file,
+        ]);
+        await client.query("commit");
+        console.log(`migrate: ${file} already applied as ${legacyName}`);
+      } catch (error) {
+        await client.query("rollback");
+        throw error;
+      }
+    },
+  });
 } finally {
   await client.end();
 }
