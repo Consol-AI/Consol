@@ -143,6 +143,16 @@ export function FlowPreview({ flow }: { flow: FlowDefinition }) {
                         </span>
                       </p>
                     ) : null}
+                    {stage.type === "http" ? (
+                      <p className="mt-2 text-[12px] text-[var(--console-faint)]">
+                        <span className="font-mono text-[var(--console-muted)]">
+                          {stage.method || "GET"}
+                        </span>{" "}
+                        <span className="break-all font-mono text-[var(--console-muted)]">
+                          {stage.url || "…"}
+                        </span>
+                      </p>
+                    ) : null}
                   </div>
                 </div>
               </li>

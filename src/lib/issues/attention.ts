@@ -56,6 +56,7 @@ export function classifyAttention(input: AttentionInput): AttentionBucket {
   // Legacy free-move stages still need a human to nudge them.
   if (type === "legacy") return "needs_you";
   if (type === "agent") return "agents_working";
+  if (type === "http") return "agents_working";
   if (type === "script") {
     return AGENT_SCRIPT_STAGE_KEYS.includes(input.stage_key || "")
       ? "agents_working"

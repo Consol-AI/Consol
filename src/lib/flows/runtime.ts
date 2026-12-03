@@ -6,6 +6,10 @@ import {
   normalizeFeedback,
   pendingFeedbackForStage,
 } from "@/lib/flows/feedback";
+import {
+  executeHttpRequest,
+  normalizeHttpMethod,
+} from "@/lib/flows/http";
 import { runFlowScript } from "@/lib/flows/scripts";
 import { cancelAgentRunsForWorkItem } from "@/lib/flows/stop";
 import { resolveRepo } from "@/lib/integrations/local";
@@ -244,9 +248,98 @@ export async function runScriptStage(input: {
   return { outcome: result.outcome, summary: result.summary };
 }
 
-/** Agent and script stages run on the worker; human/legacy stages wait. */
+export async function runHttpStage(input: {
+  item: WorkItem;
+  stage: Stage;
+  actorSub: string;
+  signal?: AbortSignal;
+}): Promise<{
+  outcome: "success" | "failure";
+  summary: string;
+}> {
+  const config = stageConfig(input.stage);
+  const method = normalizeHttpMethod(config.method);
+  const url = asString(config.url);
+  const headersText = asString(config.headers);
+  const body = asString(config.body);
+  const vars: Record<string, string> = {
+    ...input.item.inputs,
+    title: input.item.title,
+  };
+
+  const result = await executeHttpRequest({
+    config: { method, url, headersText, body },
+    vars,
+    signal: input.signal,
+  });
+
+  await assertStillRunning(input.item.id, input.signal);
+
+  const responseBlock = result.responseBody
+    ? [
+        "",
+        "```",
+        result.responseBody,
+        "```",
+      ].join("\n")
+    : "";
+  const note = [
+    result.summary,
+    result.contentType ? `Content-Type: ${result.contentType}` : "",
+    responseBlock,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  const nextBody = [
+    input.item.body.trim(),
+    "",
+    `---`,
+    `### ${input.stage.name}`,
+    note,
+  ]
+    .join("\n")
+    .trim();
+
+  await updateWorkItem({
+    itemId: input.item.id,
+    title: input.item.title,
+    body: nextBody,
+  });
+
+  await appendSystemNote({
+    processId: input.item.process_id,
+    workItemId: input.item.id,
+    content: note,
+    authorName: "HTTP request",
+  });
+
+  await addStageRunEvent({
+    workItemId: input.item.id,
+    processId: input.item.process_id,
+    stageKey: input.stage.stage_key || input.stage.id,
+    stageType: "http",
+    outcome: result.outcome,
+    summary: result.summary,
+    createdBy: input.actorSub,
+    metadata: {
+      method,
+      url,
+      status: result.status,
+      contentType: result.contentType,
+    },
+  });
+
+  return { outcome: result.outcome, summary: result.summary };
+}
+
+/** Agent, script, and HTTP stages run on the worker; human/legacy stages wait. */
 export function isAutomatedStage(stage: Pick<Stage, "stage_type">): boolean {
-  return stage.stage_type === "agent" || stage.stage_type === "script";
+  return (
+    stage.stage_type === "agent" ||
+    stage.stage_type === "script" ||
+    stage.stage_type === "http"
+  );
 }
 
 /**
@@ -368,6 +461,15 @@ export async function advanceWorkItem(input: {
           pending: true,
         };
       }
+    } else if (stage.stage_type === "http") {
+      const httpResult = await runHttpStage({
+        item: (await getWorkItem(item.id))!,
+        stage,
+        actorSub: input.actorSub,
+        signal: input.signal,
+      });
+      summary = httpResult.summary;
+      outcome = httpResult.outcome;
     } else if (stage.stage_type === "human") {
       throw new Error("Human stages require approve/reject, not execute");
     }

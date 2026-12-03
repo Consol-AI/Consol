@@ -23,6 +23,7 @@ export type {
   FlowDefinition,
   FlowInputField,
   FlowStage,
+  HttpStage,
   HumanStage,
   NormalizedTransition,
   ScriptStage,

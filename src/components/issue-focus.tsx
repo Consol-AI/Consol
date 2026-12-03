@@ -10,6 +10,7 @@ import {
   ChevronRight,
   ExternalLink,
   GitPullRequest,
+  Globe,
   Loader2,
   Pencil,
   Play,
@@ -715,7 +716,10 @@ function NowPanel(props: NowPanelProps) {
               ) : null}
             </div>
           </div>
-          {flowBacked && (current.stage_type === "agent" || current.stage_type === "script") ? (
+          {flowBacked &&
+          (current.stage_type === "agent" ||
+            current.stage_type === "script" ||
+            current.stage_type === "http") ? (
             <div className="mt-3 pl-8">{runButton("Try again", RotateCcw)}</div>
           ) : null}
         </div>
@@ -764,6 +768,12 @@ function NowPanel(props: NowPanelProps) {
             ? runButton(
                 lastFailed ? `Retry ${current.name.toLowerCase()}` : verbs.action,
                 lastFailed ? RotateCcw : verbs.icon,
+              )
+            : null}
+          {flowBacked && current.stage_type === "http"
+            ? runButton(
+                lastFailed ? "Retry request" : "Send request",
+                lastFailed ? RotateCcw : Globe,
               )
             : null}
           {legalTargets.map((s) => (

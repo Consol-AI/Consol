@@ -1,6 +1,6 @@
 import type { AgentToolName } from "@/lib/agents/types";
 
-export type StageType = "agent" | "human" | "script";
+export type StageType = "agent" | "human" | "script" | "http";
 
 export type AgentStage = {
   id: string;
@@ -36,7 +36,22 @@ export type ScriptStage = {
   agent?: string;
 };
 
-export type FlowStage = AgentStage | HumanStage | ScriptStage;
+export type HttpStage = {
+  id: string;
+  type: "http";
+  name: string;
+  description?: string;
+  /** GET | POST | PUT | PATCH | DELETE | HEAD */
+  method: string;
+  /** Absolute http(s) URL; supports `{{inputKey}}` placeholders. */
+  url: string;
+  /** JSON object or `Header: value` lines. */
+  headers?: string;
+  /** Request body for methods that allow one. */
+  body?: string;
+};
+
+export type FlowStage = AgentStage | HumanStage | ScriptStage | HttpStage;
 
 export type TransitionEdge = {
   next: string;

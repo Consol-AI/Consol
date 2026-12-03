@@ -101,6 +101,15 @@ function stageConfig(stage: FlowStage): Record<string, unknown> {
   if (stage.type === "human") {
     return { ...base, responsible: stage.responsible, approves: stage.approves };
   }
+  if (stage.type === "http") {
+    return {
+      ...base,
+      method: stage.method || "GET",
+      url: stage.url || "",
+      headers: stage.headers ?? "",
+      body: stage.body ?? "",
+    };
+  }
   return { ...base, path: stage.path ?? "", agent: stage.agent ?? "auto" };
 }
 

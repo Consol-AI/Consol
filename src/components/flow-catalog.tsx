@@ -83,7 +83,7 @@ export function FlowCatalog({
                           </p>
                         </div>
                         <div className="flex flex-wrap gap-1.5">
-                          {(["agent", "human", "script"] as const).map(
+                          {(["agent", "human", "script", "http"] as const).map(
                             (type) => {
                               const count = typeCounts[type];
                               if (!count) return null;

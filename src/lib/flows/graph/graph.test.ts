@@ -263,6 +263,37 @@ describe("compileGraph", () => {
     assert.deepEqual(flow.inputs.map((f) => f.key), ["title", "brief"]);
   });
 
+  it("compiles HTTP request nodes with method, url, and success/failure routes", () => {
+    const graph: FlowGraph = {
+      schemaVersion: 2,
+      nodes: [
+        node("ping", "stage.http", {
+          name: "Notify",
+          method: "POST",
+          url: "https://hooks.example.com/{{brief}}",
+          headers: "Content-Type: application/json",
+          body: '{"ok":true}',
+        }),
+        node("after", "stage.agent", { name: "After", rolePrompt: "x" }),
+      ],
+      edges: [edge("ping", "success", "after")],
+      entry: "ping",
+    };
+    assert.deepEqual(errors(graph), []);
+    const flow = compileGraph(graph, meta, nodeRegistry);
+    const stage = flow.stages[0];
+    assert.equal(stage?.type, "http");
+    if (stage?.type !== "http") throw new Error("expected http stage");
+    assert.equal(stage.name, "Notify");
+    assert.equal(stage.method, "POST");
+    assert.equal(stage.url, "https://hooks.example.com/{{brief}}");
+    assert.equal(stage.headers, "Content-Type: application/json");
+    assert.equal(stage.body, '{"ok":true}');
+    // Failure stays unconnected unless the editor marks it as an end port.
+    assert.deepEqual(flow.transitions.ping, [{ next: "after", when: "success" }]);
+    assert.ok(availableNodeTypes(nodeRegistry).some((s) => s.type === "stage.http"));
+  });
+
   it("ends the flow on an unconnected success, and on failure only when set", () => {
     const graph: FlowGraph = {
       schemaVersion: 2,
