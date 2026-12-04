@@ -12,7 +12,11 @@ import { createId } from "@/lib/id";
  * finishes after a stop cannot revive its job.
  */
 
-export type JobKind = "stage.execute" | "agent_run.poll" | "trigger.schedule";
+export type JobKind =
+  | "stage.execute"
+  | "agent_run.poll"
+  | "trigger.schedule"
+  | "fact.hydrate";
 
 export type JobStatus =
   | "queued"

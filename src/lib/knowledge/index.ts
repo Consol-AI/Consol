@@ -1,3 +1,4 @@
+import { factsContextFor } from "@/lib/facts";
 import { KnowledgeBase } from "@/lib/knowledge/base";
 import {
   buildKnowledgeContext,
@@ -27,8 +28,8 @@ export function knowledgeBaseForOrg(organizationId: string): KnowledgeBase {
 }
 
 /**
- * Relevant notes for an agent prompt. Never throws: a knowledge-base
- * failure must not fail the agent stage or chat turn.
+ * Relevant notes plus authoritative figures for an agent prompt. Never
+ * throws: a knowledge/facts failure must not fail the agent stage or chat.
  */
 export async function knowledgeContextFor(
   organizationId: string | null | undefined,
@@ -37,8 +38,16 @@ export async function knowledgeContextFor(
   const empty = { text: "", documents: [] };
   if (!organizationId) return empty;
   try {
-    const documents = await knowledgeBaseForOrg(organizationId).list();
-    return buildKnowledgeContext(documents, contextQuery(queryParts));
+    const [documents, facts] = await Promise.all([
+      knowledgeBaseForOrg(organizationId).list(),
+      factsContextFor(organizationId),
+    ]);
+    const knowledge = buildKnowledgeContext(
+      documents,
+      contextQuery(queryParts),
+    );
+    const text = [facts.text, knowledge.text].filter(Boolean).join("\n\n");
+    return { text, documents: knowledge.documents };
   } catch (error) {
     console.warn("[knowledge] could not load context", error);
     return empty;
