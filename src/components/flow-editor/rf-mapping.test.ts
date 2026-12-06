@@ -46,16 +46,16 @@ const steps = [
 ];
 
 describe("React Flow mapping", () => {
-  it("round-trips the stored graph, including positions, entry and inputs", () => {
+  it("round-trips the stored graph, including positions and inputs", () => {
     const graph = starterGraph(nodeRegistry);
-    graph.nodes[0]!.endPorts = ["done"];
     const { nodes, edges, meta } = graphToElements(graph);
     assert.deepEqual(elementsToGraph(nodes, edges, meta), graph);
   });
 
-  it("drops a first step that was deleted from the canvas", () => {
-    const { edges, meta } = graphToElements(starterGraph(nodeRegistry));
-    assert.equal(elementsToGraph([], edges, meta).entry, undefined);
+  it("drops a legacy pinned first step, so the editor infers it", () => {
+    const graph = { ...starterGraph(nodeRegistry), entry: "draft" };
+    const { nodes, edges, meta } = graphToElements(graph);
+    assert.equal(elementsToGraph(nodes, edges, meta).entry, undefined);
   });
 
   it("keeps triggerLayout and never saves trigger nodes or edges", () => {
@@ -67,7 +67,7 @@ describe("React Flow mapping", () => {
     const triggers = buildTriggerElements({
       triggers: [trigger("ftr_1", "api")],
       steps: graph.nodes,
-      entryId: graph.entry ?? null,
+      entryId: graph.nodes[0]!.id,
       layout: meta.triggerLayout,
       flowActive: true,
     });

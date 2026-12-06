@@ -52,6 +52,13 @@ export function layoutGraph(
     }
   }
 
+  // Rows fill in this order: put the root first so it lands top-left, which
+  // is where the editor infers the first step from.
+  if (rootId && order.includes(rootId)) {
+    order.splice(order.indexOf(rootId), 1);
+    order.unshift(rootId);
+  }
+
   const rows = new Map<number, number>();
   const positions: Record<string, GraphPosition> = {};
   for (const id of order) {

@@ -88,7 +88,6 @@ import {
   WORK_PORT,
 } from "@/lib/flows/graph/registry";
 import {
-  AUTO_END_OUTCOMES,
   FLOW_GRAPH_SCHEMA_VERSION,
   MANUAL_TRIGGER_ID,
   type FlowGraph,
@@ -496,30 +495,6 @@ function FlowEditorInner({
     }));
   }
 
-  function makeFirstStep(nodeId: string) {
-    if (readOnly) return;
-    pushHistory();
-    setMeta((prev) => ({ ...prev, entry: nodeId }));
-  }
-
-  function setPortEnds(nodeId: string, portId: string, ends: boolean) {
-    if (readOnly) return;
-    pushHistory();
-    setNodes((prev) =>
-      prev.map((node) => {
-        if (node.id !== nodeId) return node;
-        const current = new Set(node.data.endPorts ?? []);
-        if (ends) current.add(portId);
-        else current.delete(portId);
-        const endPorts = [...current].sort();
-        return {
-          ...node,
-          data: { ...node.data, endPorts: endPorts.length ? endPorts : undefined },
-        };
-      }),
-    );
-  }
-
   function connectionFor(conn: Connection) {
     return {
       source: conn.source,
@@ -542,8 +517,8 @@ function FlowEditorInner({
   }
 
   /**
-   * Dragging a trigger's output onto a step makes it the first step. The
-   * runtime has one entry, so every trigger moves with it.
+   * Triggers always point at the inferred first step, so dragging one onto a
+   * step only explains how to make that step first.
    */
   function connectTrigger(conn: Connection) {
     const reason = checkTriggerConnection(conn);
@@ -552,11 +527,13 @@ function FlowEditorInner({
       return;
     }
     if (conn.target === entryId) return;
-    makeFirstStep(conn.target);
     const target = graph.nodes.find((n) => n.id === conn.target);
+    const targetName = target
+      ? nodeDisplayName(target.config, nodeRegistry.get(target.type))
+      : conn.target;
     setNotice({
       kind: "info",
-      text: `Work now starts at ${target ? nodeDisplayName(target.config, nodeRegistry.get(target.type)) : conn.target}. All triggers start at the same first step.`,
+      text: `Work starts at the leftmost step with nothing connected into it. To start at ${targetName}, move it to the left${entryName ? ` of ${entryName}` : ""}.`,
     });
   }
 
@@ -1364,8 +1341,8 @@ function FlowEditorInner({
                   </p>
                 )}
                 <p className="mt-1 text-[var(--console-faint)]">
-                  Every trigger starts at the same first step; dragging any
-                  trigger onto another step moves them all.
+                  Every trigger starts at the first step: the leftmost step
+                  with nothing connected into it.
                 </p>
               </div>
               {selectedTrigger.data.kind === "manual" ? (
@@ -1428,24 +1405,11 @@ function FlowEditorInner({
                       <Play className="size-3" aria-hidden />
                       First step — work starts here
                     </p>
-                  ) : (
-                    <Button
-                      variant="outline"
-                      size="xs"
-                      className="border-[var(--console-line)]"
-                      disabled={readOnly}
-                      onClick={() => makeFirstStep(selected.id)}
-                    >
-                      <Play />
-                      Make first step
-                    </Button>
-                  )}
+                  ) : null}
                   {selectedSpec.outputs
                     .filter((port) => port.dataType === WORK_PORT)
                     .map((port) => {
                       const connected = connectedPorts.has(`${selected.id}:${port.id}`);
-                      const auto = AUTO_END_OUTCOMES.includes(port.outcome);
-                      const ends = (selected.data.endPorts ?? []).includes(port.id);
                       return (
                         <div
                           key={port.id}
@@ -1457,21 +1421,8 @@ function FlowEditorInner({
                           </span>
                           {connected ? (
                             <span className="text-[var(--console-faint)]">Connected</span>
-                          ) : auto ? (
-                            <span>Ends the flow</span>
                           ) : (
-                            <label className="flex items-center gap-1.5">
-                              <input
-                                type="checkbox"
-                                className="accent-[var(--console-accent)]"
-                                checked={ends}
-                                disabled={readOnly}
-                                onChange={(event) =>
-                                  setPortEnds(selected.id, port.id, event.target.checked)
-                                }
-                              />
-                              End flow
-                            </label>
+                            <span>Ends the flow</span>
                           )}
                         </div>
                       );
@@ -1496,28 +1447,10 @@ function FlowEditorInner({
                   ? "No problems — this flow can be activated."
                   : `${errorCount} error${errorCount === 1 ? "" : "s"}, ${warningCount} warning${warningCount === 1 ? "" : "s"}. Errors block activation; drafts can still be saved.`}
               </p>
-              {!entry.ok && entry.candidates.length > 1 && !readOnly ? (
-                <div className="mt-3 rounded-md bg-[var(--console-panel)] p-2 text-[11px] text-[var(--console-muted)]">
-                  <p>Where should work start?</p>
-                  <div className="mt-1.5 flex flex-wrap gap-1">
-                    {entry.candidates.map((id) => {
-                      const node = graph.nodes.find((n) => n.id === id);
-                      return (
-                        <Button
-                          key={id}
-                          variant="outline"
-                          size="xs"
-                          className="border-[var(--console-line)] bg-white"
-                          onClick={() => makeFirstStep(id)}
-                        >
-                          <Play />
-                          {node ? nodeDisplayName(node.config, nodeRegistry.get(node.type)) : id}
-                        </Button>
-                      );
-                    })}
-                  </div>
-                </div>
-              ) : null}
+              <p className="mt-2 text-[11px] text-[var(--console-faint)]">
+                Work starts at the leftmost step with nothing connected into
+                it. Any output left unconnected ends the flow.
+              </p>
               <ul className="mt-3 space-y-1.5">
                 {issues.map((issue, index) => (
                   <li key={`${issue.code}-${issue.nodeId ?? issue.edgeId ?? ""}-${index}`}>

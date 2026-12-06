@@ -38,9 +38,7 @@ export function diffGraphs(before: FlowGraph, after: FlowGraph): GraphDiff {
         const prior = beforeNodes.get(n.id);
         return (
           prior !== undefined &&
-          (prior.type !== n.type ||
-            stable(prior.config) !== stable(n.config) ||
-            stable(prior.endPorts ?? []) !== stable(n.endPorts ?? []))
+          (prior.type !== n.type || stable(prior.config) !== stable(n.config))
         );
       })
       .map((n) => n.id),
