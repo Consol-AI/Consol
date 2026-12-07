@@ -9,10 +9,10 @@
  * PR with `gh pr create`. Progress goes to <runDir>/agent.log; the outcome to
  * <runDir>/status.json, which the Consol worker polls.
  */
-import { spawn } from "node:child_process";
 import { createWriteStream } from "node:fs";
 import { readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { spawnExecutable } from "../src/lib/which.mjs";
 
 const runDir = process.argv[2];
 if (!runDir) {
@@ -36,7 +36,11 @@ async function writeStatus(status) {
 function run(cmd, args, { cwd = config.worktree, input, capture = false } = {}) {
   return new Promise((resolve, reject) => {
     log.write(`\n$ ${cmd} ${args.map((a) => (a.length > 80 ? `${a.slice(0, 77)}...` : a)).join(" ")}\n`);
-    const child = spawn(cmd, args, { cwd, stdio: ["pipe", "pipe", "pipe"], env: process.env });
+    const child = spawnExecutable(cmd, args, {
+      cwd,
+      stdio: ["pipe", "pipe", "pipe"],
+      env: process.env,
+    });
     let out = "";
     child.stdout.on("data", (d) => {
       if (capture) out += d.toString();
