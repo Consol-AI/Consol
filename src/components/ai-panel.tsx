@@ -243,7 +243,7 @@ export function AiPanel({
           placeholder="Ask about this work…"
           className="min-h-20 resize-none border-[var(--console-line)] bg-[var(--console-panel)]/40 text-[13px] shadow-none focus-visible:border-[var(--console-accent)] focus-visible:ring-[var(--console-accent-ring)]"
           onKeyDown={(e) => {
-            if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+            if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
               send();
             }
@@ -259,11 +259,10 @@ export function AiPanel({
                 onChange={setModelRef}
                 compact
               />
-            ) : (
-              <p className="text-[11px] text-[var(--console-faint)]">
-                ⌘/Ctrl + Enter
-              </p>
-            )}
+            ) : null}
+            <p className="text-[11px] text-[var(--console-faint)]">
+              Shift + Enter for new line
+            </p>
           </div>
           <Button
             type="button"
