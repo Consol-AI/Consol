@@ -15,7 +15,9 @@ export const SEARCH_CONSOLE_OAUTH_SCOPES = [
 export const SEARCH_CONSOLE_PROVIDER = "search-console";
 
 const TOKEN_TIMEOUT_MS = 10_000;
-const USERINFO_URL = "https://openidconnect.googleapis.com/userinfo";
+/** From Google's OpenID Connect discovery `userinfo_endpoint`. */
+export const SEARCH_CONSOLE_USERINFO_URL =
+  "https://openidconnect.googleapis.com/v1/userinfo";
 const REVOKE_URL = "https://oauth2.googleapis.com/revoke";
 
 export type SearchConsoleOAuthConfig = {
@@ -186,13 +188,18 @@ export async function refreshSearchConsoleToken(input: {
   return json;
 }
 
+/**
+ * Resolve the connected Google account label. Prefers the OIDC userinfo
+ * endpoint; falls back to decoding the id_token payload when present.
+ */
 export async function fetchSearchConsoleUser(
   accessToken: string,
   fetchImpl: FetchLike = fetch,
+  idToken?: string,
 ): Promise<SearchConsoleUser> {
   let response: Response;
   try {
-    response = await fetchImpl(USERINFO_URL, {
+    response = await fetchImpl(SEARCH_CONSOLE_USERINFO_URL, {
       headers: {
         Accept: "application/json",
         Authorization: `Bearer ${accessToken}`,
@@ -200,10 +207,14 @@ export async function fetchSearchConsoleUser(
       signal: AbortSignal.timeout(TOKEN_TIMEOUT_MS),
     });
   } catch (error) {
+    const fromId = idToken ? userFromIdToken(idToken) : null;
+    if (fromId) return fromId;
     const reason = error instanceof Error ? error.name : "network_error";
     throw new Error(`Search Console user lookup failed (${reason})`);
   }
   if (!response.ok) {
+    const fromId = idToken ? userFromIdToken(idToken) : null;
+    if (fromId) return fromId;
     throw new Error(`Search Console user lookup failed (${response.status})`);
   }
   const json = (await response.json()) as {
@@ -213,6 +224,8 @@ export async function fetchSearchConsoleUser(
     picture?: string;
   };
   if (!json.sub) {
+    const fromId = idToken ? userFromIdToken(idToken) : null;
+    if (fromId) return fromId;
     throw new Error("Search Console userinfo missing sub");
   }
   return {
@@ -221,6 +234,36 @@ export async function fetchSearchConsoleUser(
     name: json.name?.trim() || json.email?.trim() || json.sub,
     picture: json.picture?.trim() || "",
   };
+}
+
+/** Best-effort profile from an ID token JWT payload (no signature verify). */
+export function userFromIdToken(idToken: string): SearchConsoleUser | null {
+  try {
+    const parts = idToken.split(".");
+    if (parts.length < 2 || !parts[1]) return null;
+    const payload = JSON.parse(
+      Buffer.from(parts[1], "base64url").toString("utf8"),
+    ) as {
+      sub?: unknown;
+      email?: unknown;
+      name?: unknown;
+      picture?: unknown;
+    };
+    if (typeof payload.sub !== "string" || !payload.sub) return null;
+    const email =
+      typeof payload.email === "string" ? payload.email.trim() : "";
+    const name = typeof payload.name === "string" ? payload.name.trim() : "";
+    const picture =
+      typeof payload.picture === "string" ? payload.picture.trim() : "";
+    return {
+      sub: payload.sub,
+      email: email || payload.sub,
+      name: name || email || payload.sub,
+      picture,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export async function revokeSearchConsoleToken(input: {

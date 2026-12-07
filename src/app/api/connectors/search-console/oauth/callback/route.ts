@@ -52,7 +52,11 @@ export async function GET(request: Request) {
       code,
       redirectUri,
     });
-    const user = await fetchSearchConsoleUser(token.access_token);
+    const user = await fetchSearchConsoleUser(
+      token.access_token,
+      fetch,
+      token.id_token,
+    );
 
     await upsertOrganizationConnection({
       organizationId: payload.orgId,

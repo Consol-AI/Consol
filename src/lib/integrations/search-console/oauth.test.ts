@@ -130,9 +130,13 @@ describe("search console oauth", () => {
     assert.equal(token.access_token, "ya29.new");
   });
 
-  it("loads the connected Google user", async () => {
-    const fetchImpl: FetchLike = async () =>
-      new Response(
+  it("loads the connected Google user from the v1 userinfo endpoint", async () => {
+    const fetchImpl: FetchLike = async (url) => {
+      assert.equal(
+        url,
+        "https://openidconnect.googleapis.com/v1/userinfo",
+      );
+      return new Response(
         JSON.stringify({
           sub: "sub-123",
           email: "ops@example.com",
@@ -141,9 +145,31 @@ describe("search console oauth", () => {
         }),
         { status: 200, headers: { "Content-Type": "application/json" } },
       );
+    };
     const user = await fetchSearchConsoleUser("ya29.access", fetchImpl);
     assert.equal(user.email, "ops@example.com");
     assert.equal(user.sub, "sub-123");
+  });
+
+  it("falls back to the id_token when userinfo returns 404", async () => {
+    const fetchImpl: FetchLike = async () =>
+      new Response("Not Found", { status: 404 });
+    const payload = Buffer.from(
+      JSON.stringify({
+        sub: "sub-fallback",
+        email: "fallback@example.com",
+        name: "Fallback",
+      }),
+      "utf8",
+    ).toString("base64url");
+    const idToken = `hdr.${payload}.sig`;
+    const user = await fetchSearchConsoleUser(
+      "ya29.access",
+      fetchImpl,
+      idToken,
+    );
+    assert.equal(user.sub, "sub-fallback");
+    assert.equal(user.email, "fallback@example.com");
   });
 
   it("computes expiry with a refresh skew", () => {
