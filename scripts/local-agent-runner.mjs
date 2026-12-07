@@ -33,10 +33,34 @@ async function writeStatus(status) {
   await rename(tmp, file);
 }
 
+const BATCH = /\.(bat|cmd)$/i;
+
+function quoteCmdArg(arg) {
+  if (arg.length === 0) return '""';
+  if (!/[\t "|&<>^%!]/.test(arg)) return arg;
+  return `"${arg.replace(/"/g, '""')}"`;
+}
+
+/** `.exe` spawns directly. Node refuses `.cmd` / `.bat` unless they go through cmd.exe. */
+function spawnExecutable(bin, args, options) {
+  if (process.platform === "win32" && BATCH.test(bin)) {
+    const command = [bin, ...args].map(quoteCmdArg).join(" ");
+    return spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", command], {
+      ...options,
+      windowsVerbatimArguments: true,
+    });
+  }
+  return spawn(bin, args, options);
+}
+
 function run(cmd, args, { cwd = config.worktree, input, capture = false } = {}) {
   return new Promise((resolve, reject) => {
     log.write(`\n$ ${cmd} ${args.map((a) => (a.length > 80 ? `${a.slice(0, 77)}...` : a)).join(" ")}\n`);
-    const child = spawn(cmd, args, { cwd, stdio: ["pipe", "pipe", "pipe"], env: process.env });
+    const child = spawnExecutable(cmd, args, {
+      cwd,
+      stdio: ["pipe", "pipe", "pipe"],
+      env: process.env,
+    });
     let out = "";
     child.stdout.on("data", (d) => {
       if (capture) out += d.toString();
