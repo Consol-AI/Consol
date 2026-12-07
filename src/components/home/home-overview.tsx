@@ -18,6 +18,7 @@ import {
 import { Elapsed } from "@/components/elapsed";
 import { CapabilityPacksSection } from "@/components/home/capability-packs";
 import { HomeQuickStart } from "@/components/home/home-quick-start";
+import { WorkspaceSetupCta } from "@/components/home/workspace-setup-cta";
 import { LiveDot } from "@/components/live-dot";
 import { LiveRefresh } from "@/components/live-refresh";
 import { Badge } from "@/components/ui/badge";
@@ -33,6 +34,7 @@ import type {
 import { describeActivity, statusLine } from "@/lib/home/status";
 import { formatRelativeTime } from "@/lib/issues/stage-meta";
 import type { PackStatus } from "@/lib/packs/types";
+import type { WorkspaceSetupStatus } from "@/lib/workspace/types";
 import { workItemHref } from "@/lib/work-links";
 import { cn } from "@/lib/utils";
 
@@ -52,13 +54,16 @@ export function HomeOverview({
   orgName,
   overview,
   packStatuses = [],
+  workspaceSetupStatus = "none",
 }: {
   organizationId: string;
   orgName: string;
   overview: Overview;
   packStatuses?: PackStatus[];
+  workspaceSetupStatus?: WorkspaceSetupStatus;
 }) {
   const { counts } = overview;
+  const workspaceReady = workspaceSetupStatus === "ready";
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto">
       <LiveRefresh
@@ -83,6 +88,21 @@ export function HomeOverview({
               </p>
             </div>
             <div className="flex shrink-0 gap-2">
+              {workspaceReady ? (
+                <Link
+                  href="/app/workspace"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-3 text-[12px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] hover:bg-[var(--console-hover)]"
+                >
+                  Workspace
+                </Link>
+              ) : (
+                <Link
+                  href="/app/workspace/setup"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-3 text-[12px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] hover:bg-[var(--console-hover)]"
+                >
+                  Set up workspace
+                </Link>
+              )}
               <Link
                 href="/app/sessions/new"
                 className="inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-3 text-[12px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] hover:bg-[var(--console-hover)]"
@@ -102,12 +122,14 @@ export function HomeOverview({
           <HomeQuickStart />
         </header>
 
-        {packStatuses.length > 0 ? (
+        {!workspaceReady ? <WorkspaceSetupCta /> : null}
+
+        {workspaceReady && packStatuses.length > 0 ? (
           <CapabilityPacksSection statuses={packStatuses} />
         ) : null}
 
         {overview.isEmpty ? (
-          <Onboarding />
+          <Onboarding workspaceReady={workspaceReady} />
         ) : (
           <div className="animate-rise-delay grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
             <div className="flex min-w-0 flex-col gap-5">
@@ -543,27 +565,48 @@ function RecentActivity({ entries }: { entries: HomeActivity[] }) {
   );
 }
 
-function Onboarding() {
-  const steps = [
-    {
-      href: "/app#capability-packs",
-      icon: Workflow,
-      title: "Pick a business outcome",
-      body: "Grow traffic, win partners, ship changes, or read the numbers — Consol pairs the expertise.",
-    },
-    {
-      href: "/app/sessions/new",
-      icon: MessageSquareText,
-      title: "Start a session with Forge",
-      body: "Describe a goal in plain words; Forge proposes the work for you to confirm.",
-    },
-    {
-      href: "/app/connectors",
-      icon: Plug,
-      title: "Connect your tools",
-      body: "Link GitHub, coding agents, and email so packs can do real work.",
-    },
-  ];
+function Onboarding({ workspaceReady }: { workspaceReady: boolean }) {
+  const steps = workspaceReady
+    ? [
+        {
+          href: "/app/workspace",
+          icon: Workflow,
+          title: "Open your workspace hub",
+          body: "Objectives, active packs, and shortcuts to teammates, flows, and Facts.",
+        },
+        {
+          href: "/app#capability-packs",
+          icon: MessageSquareText,
+          title: "Pick a business outcome",
+          body: "Grow traffic, win partners, ship changes, or read the numbers — Consol pairs the expertise.",
+        },
+        {
+          href: "/app/connectors",
+          icon: Plug,
+          title: "Connect your tools",
+          body: "Link GitHub, coding agents, and email so packs can do real work.",
+        },
+      ]
+    : [
+        {
+          href: "/app/workspace/setup",
+          icon: Workflow,
+          title: "Set up your workspace",
+          body: "Template or description → review packs and objectives → confirm.",
+        },
+        {
+          href: "/app/sessions/new",
+          icon: MessageSquareText,
+          title: "Start a session with Forge",
+          body: "Describe a goal in plain words; Forge proposes the work for you to confirm.",
+        },
+        {
+          href: "/app/connectors",
+          icon: Plug,
+          title: "Connect your tools",
+          body: "Link GitHub, coding agents, and email so packs can do real work.",
+        },
+      ];
   return (
     <section
       className="animate-rise-delay rounded-xl bg-[var(--console-surface)] px-5 py-6 shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]"
@@ -573,8 +616,9 @@ function Onboarding() {
         Welcome to your factory
       </h2>
       <p className="mt-1 text-[12px] text-[var(--console-muted)]">
-        You do not need to know SEO, engineering, or analytics up front.
-        Start from an outcome above, or use one of these:
+        {workspaceReady
+          ? "You do not need to know SEO, engineering, or analytics up front. Start from an outcome or the workspace hub."
+          : "First set up your workspace so Consol can pair the right packs and playbooks — then run the business from Home."}
       </p>
       <ul className="mt-4 grid gap-3 md:grid-cols-3">
         {steps.map((step) => (

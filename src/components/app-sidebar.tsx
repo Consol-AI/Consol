@@ -10,6 +10,7 @@ import {
   Database,
   GitBranch,
   Home,
+  LayoutDashboard,
   Users,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
@@ -28,6 +29,7 @@ const NAV: {
   exact?: boolean;
 }[] = [
   { href: "/app", label: "Home", icon: Home, exact: true },
+  { href: "/app/workspace", label: "Workspace", icon: LayoutDashboard },
   { href: "/app/work", label: "Work", icon: Briefcase },
   { href: "/app/flows", label: "Flows", icon: GitBranch },
   { href: "/app/knowledge", label: "Knowledge", icon: BookOpen },
