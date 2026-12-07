@@ -1,4 +1,8 @@
-import { formatWorkspaceBriefForPrompt, mockAssistantReply } from "@/lib/ai";
+import {
+  buildForgeSystemPrompt,
+  formatWorkspaceBriefForPrompt,
+  mockAssistantReply,
+} from "@/lib/ai";
 import { getRequestViewer } from "@/lib/auth";
 import { getFlow, listFlows } from "@/lib/flows";
 import { knowledgeContextFor } from "@/lib/knowledge";
@@ -300,27 +304,11 @@ export async function POST(request: Request) {
     contextLabel,
   ]);
 
-  const baseSystem = workspaceBriefText
-    ? [
-        "You are Forge, the AI coordinator on the Consol product-factory home screen.",
-        "Help the user coordinate tasks and decisions across flows, work items, and teammates.",
-        "Be concrete and concise. Surface what needs a human decision first, then agent work, then waiting items.",
-        "When useful, point to a work item by name and suggest the next decision or handoff.",
-        "Users can start work from chat by asking for it, e.g. \"implement a footer changelog link in owner/repo\". Forge then shows a work proposal they confirm; you never start work yourself.",
-        "Users can also ask Forge to document things in the knowledge base, e.g. \"document this work item in the knowledge base\". Forge then shows a draft entry (create or update) they review and save. You never write to the knowledge base yourself in this reply, and you must never say an entry was saved or updated unless the user confirmed it and a \"Saved …\" message appears in the conversation.",
-        "Do not invent work that is not in the workspace brief unless the user asks to draft something new.",
-        "",
-        `Workspace brief:\n${workspaceBriefText}`,
-      ].join("\n")
-    : [
-        "You are Forge, an AI collaborator inside a product factory workspace.",
-        "Help cross-functional teams move work through professional lifecycles.",
-        `Current context: ${contextLabel}.`,
-        stageNames.length ? `Lifecycle stages: ${stageNames.join(" → ")}.` : "",
-        "Be concrete, concise, and actionable. Prefer short structured answers.",
-      ]
-        .filter(Boolean)
-        .join(" ");
+  const baseSystem = buildForgeSystemPrompt({
+    workspaceBrief: workspaceBriefText,
+    contextLabel,
+    stageNames,
+  });
   const system = knowledge.text
     ? `${baseSystem}\n\n${knowledge.text}`
     : baseSystem;
