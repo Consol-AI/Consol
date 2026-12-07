@@ -69,6 +69,21 @@ export {
   GITHUB_OAUTH_SCOPES,
 } from "@/lib/integrations/github/oauth";
 export {
+  SEARCH_CONSOLE_OAUTH_SCOPES,
+  SEARCH_CONSOLE_PROVIDER,
+  searchConsoleOAuthConfigured,
+} from "@/lib/integrations/search-console/oauth";
+export { getSearchConsoleAccessToken } from "@/lib/integrations/search-console/credentials";
+export {
+  listSearchConsoleSites,
+  querySearchAnalytics,
+} from "@/lib/integrations/search-console/client";
+export type {
+  SearchAnalyticsQuery,
+  SearchAnalyticsRow,
+  SearchConsoleSite,
+} from "@/lib/integrations/search-console/client";
+export {
   createAgentRun,
   getAgentRun,
   listActiveAgentRuns,

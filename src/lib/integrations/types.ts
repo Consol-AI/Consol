@@ -1,4 +1,4 @@
-export type IntegrationProvider = "github";
+export type IntegrationProvider = "github" | "search-console";
 
 export type GithubIntegrationConfig = {
   owner: string;

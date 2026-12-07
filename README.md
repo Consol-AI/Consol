@@ -8,7 +8,7 @@ Consol is a **product factory** for cross-functional teams: one shared workspace
 2. Open **Work** to see running jobs (where you are needed) and **start a flow** with required input context.
 3. Browse **Flows** to preview process templates (stages, owners, inputs, transitions) before starting or attaching them — or build your own: **New flow** (or **Customize** on a template) opens a canvas editor where you drag in nodes, connect outcomes, and edit settings, or describe the flow and let the model draft it. Every save is a version; **Save & activate** makes it startable from Work. Node types live in one registry (`src/lib/flows/graph/registry.ts`) — add an entry there to get a new palette item, config form, validation, and AI drafting support.
 4. Start process flow templates (PM, software delivery, design, data analysis) — typed stages (`agent` / `human` / `script` / `http`) with transitions.
-5. Open **Connectors** to see how GitHub and Cursor are wired up.
+5. Open **Connectors** to see how GitHub, Cursor, and Google Search Console are wired up.
 6. Advance **work items** through the flow (run agents, open PRs, approve human gates, run scripts).
 7. Chat with **Forge AI** in a session (started from Home or **Sessions**), on a process, or on a specific item.
 8. **Create teammate agents** (preset or blank) — each one is a Consol specialist and a deployable Agent SDK project under `agents/<slug>/`.
@@ -143,7 +143,7 @@ Users are matched by Google `sub`. On first login, a Google account whose **veri
 
 1. In **APIs & Services → OAuth consent screen**, configure the app with scopes `openid`, `email`, `profile`. Add test users while the app is unverified (Google caps unverified apps at 100 users). Publish or verify it before production.
 2. In **APIs & Services → Credentials → Create credentials → OAuth client ID**, choose type **Web application**.
-3. Under **Authorized redirect URIs**, add `<origin>/api/auth/google/callback`. Locally that is `http://127.0.0.1:43123/api/auth/google/callback`. It must match exactly: scheme, host, port, and path.
+3. Under **Authorized redirect URIs**, add `<origin>/api/auth/google/callback`. Locally that is `http://127.0.0.1:43123/api/auth/google/callback`. It must match exactly: scheme, host, port, and path. For **Connectors → Google Search Console**, also add `<origin>/api/connectors/search-console/oauth/callback` on the same client and enable the **Google Search Console API**.
 4. Set the env vars below from your secret manager. Never commit them.
 
 | Variable | Purpose |
@@ -152,6 +152,7 @@ Users are matched by Google `sub`. On first login, a Google account whose **veri
 | `GOOGLE_CLIENT_SECRET` | OAuth client secret |
 | `GOOGLE_REDIRECT_URI` | Optional; overrides `<request origin>/api/auth/google/callback`. Set it when behind a proxy that rewrites the host |
 | `GOOGLE_ALLOWED_HD` | Optional; restricts sign-in to one Google Workspace domain (`hd` claim) |
+| `SEARCH_CONSOLE_OAUTH_REDIRECT_URI` | Optional; overrides `<request origin>/api/connectors/search-console/oauth/callback` for the Search Console connector |
 | `CONSOL_SESSION_SECRET` | **Required in production.** Signs session and OAuth-state cookies. Generate with `openssl rand -base64 32`. Dev falls back to a fixed value |
 
 ## Sign in with GitHub
@@ -205,6 +206,7 @@ This is a **separate OAuth App** from Connectors → GitHub (`GITHUB_CLIENT_ID`,
 | `GITHUB_CLIENT_ID` | GitHub OAuth App client id |
 | `GITHUB_CLIENT_SECRET` | GitHub OAuth App client secret |
 | `GITHUB_OAUTH_REDIRECT_URI` | Optional callback URL override |
+| `SEARCH_CONSOLE_OAUTH_REDIRECT_URI` | Optional Search Console connector callback override (reuses `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`) |
 | `CONNECTOR_TOKEN_SECRET` | Encrypts stored OAuth tokens (falls back to `GITHUB_CLIENT_SECRET`). **Required on hosted deploys** — production encrypt fails closed without it; local/dev may use a reversible `plain.*` fallback |
 | `CONSOL_GITHUB_DRY_RUN` | Force dry-run PR opens (`1`) even when OAuth is connected |
 | `CURSOR_API_KEY` | Cursor Cloud Agents key for the Build stage |

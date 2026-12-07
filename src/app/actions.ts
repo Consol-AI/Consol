@@ -241,6 +241,38 @@ export async function disconnectGithubOauthAction() {
   revalidatePath("/app/connectors/github");
 }
 
+export async function disconnectSearchConsoleOauthAction() {
+  const viewer = await requireViewer();
+  const org = await ensureWorkspace(viewer);
+  if (!(await assertOrgAccess(org.id, viewer.sub))) {
+    throw new Error("Forbidden");
+  }
+
+  const {
+    SEARCH_CONSOLE_PROVIDER,
+    revokeSearchConsoleToken,
+  } = await import("@/lib/integrations/search-console/oauth");
+
+  const token = await getOrganizationAccessToken(
+    org.id,
+    SEARCH_CONSOLE_PROVIDER,
+  );
+  const deleted = await deleteOrganizationConnection(
+    org.id,
+    SEARCH_CONSOLE_PROVIDER,
+  );
+  if (deleted && token) {
+    try {
+      await revokeSearchConsoleToken({ accessToken: token });
+    } catch {
+      // Local row already removed; revoke is best-effort.
+    }
+  }
+
+  revalidatePath("/app/connectors");
+  revalidatePath("/app/connectors/search-console");
+}
+
 export async function saveCursorApiKeyAction(formData: FormData) {
   const viewer = await requireViewer();
   const org = await ensureWorkspace(viewer);
