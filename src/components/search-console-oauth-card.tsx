@@ -15,7 +15,23 @@ type Props = {
   scope?: string;
   error?: string | null;
   justConnected?: boolean;
+  /** Absolute callback URI Consol sends to Google — must match the OAuth client. */
+  redirectUri: string;
 };
+
+function errorMessage(error: string, redirectUri: string): string {
+  const decoded = decodeURIComponent(error);
+  if (error === "oauth_not_configured") {
+    return "Google OAuth isn't set up for this deployment yet. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, enable the Search Console API, and add the callback URI below to the OAuth client.";
+  }
+  if (
+    error === "redirect_uri_mismatch" ||
+    decoded.includes("redirect_uri_mismatch")
+  ) {
+    return `Google rejected the callback URL (redirect_uri_mismatch). In Google Cloud → Credentials → your OAuth client → Authorized redirect URIs, add exactly: ${redirectUri}`;
+  }
+  return decoded;
+}
 
 export function SearchConsoleOauthCard({
   oauthAppConfigured,
@@ -25,6 +41,7 @@ export function SearchConsoleOauthCard({
   scope,
   error,
   justConnected,
+  redirectUri,
 }: Props) {
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -66,9 +83,7 @@ export function SearchConsoleOauthCard({
       <div className="space-y-3 px-4 py-4">
         {error ? (
           <div className="rounded-lg bg-red-50 px-3 py-2 text-[12px] text-red-700">
-            {error === "oauth_not_configured"
-              ? "Google OAuth isn't set up for this deployment yet. Ask an administrator to configure GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, enable the Search Console API, and add the connector callback URI."
-              : decodeURIComponent(error)}
+            {errorMessage(error, redirectUri)}
           </div>
         ) : null}
         {justConnected ? (
@@ -78,19 +93,42 @@ export function SearchConsoleOauthCard({
           </div>
         ) : null}
 
-        {!oauthAppConfigured ? (
+        {!connected ? (
           <div className="rounded-lg bg-[var(--console-panel)] px-3 py-3 text-[12px] text-[var(--console-muted)]">
             <p className="font-medium text-[var(--console-ink)]">
-              Google OAuth isn&apos;t set up for this deployment
+              {oauthAppConfigured
+                ? "Authorized redirect URI"
+                : "Google OAuth isn't set up for this deployment"}
             </p>
             <p className="mt-1">
-              An administrator needs to create a Google OAuth client (or reuse
-              the sign-in client), enable the{" "}
-              <strong>Google Search Console API</strong>, and add this callback
-              URL:{" "}
-              <code className="rounded bg-white px-1 py-0.5 text-[11px]">
-                /api/connectors/search-console/oauth/callback
-              </code>
+              {oauthAppConfigured ? (
+                <>
+                  This connector reuses your Google sign-in client, but needs
+                  its <em>own</em> callback registered (separate from{" "}
+                  <code className="rounded bg-white px-1 py-0.5 text-[11px]">
+                    /api/auth/google/callback
+                  </code>
+                  ). In Google Cloud → APIs &amp; Services → Credentials → your
+                  Web client, enable the{" "}
+                  <strong>Google Search Console API</strong> and add this exact
+                  Authorized redirect URI:
+                </>
+              ) : (
+                <>
+                  Set <code className="rounded bg-white px-1 py-0.5 text-[11px]">GOOGLE_CLIENT_ID</code>{" "}
+                  and{" "}
+                  <code className="rounded bg-white px-1 py-0.5 text-[11px]">GOOGLE_CLIENT_SECRET</code>
+                  , enable the <strong>Google Search Console API</strong>, and
+                  add this Authorized redirect URI on the OAuth client:
+                </>
+              )}
+            </p>
+            <code className="mt-2 block break-all rounded bg-white px-2 py-1.5 text-[11px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)]">
+              {redirectUri}
+            </code>
+            <p className="mt-2 text-[11px] text-[var(--console-faint)]">
+              Scheme, host, port, and path must match character-for-character
+              (e.g. <code>127.0.0.1</code> ≠ <code>localhost</code>).
             </p>
           </div>
         ) : null}
@@ -137,7 +175,7 @@ export function SearchConsoleOauthCard({
               type="button"
               size="sm"
               disabled={!oauthAppConfigured || pending}
-              className="h-8 rounded-md bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
+              className="h-8 rounded-md bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)] disabled:opacity-50"
               onClick={() => {
                 window.location.href =
                   "/api/connectors/search-console/oauth/start";

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { headers } from "next/headers";
 import { ArrowLeft } from "lucide-react";
 import { ConnectorLogoTile } from "@/components/connector-logo";
 import { SearchConsoleOauthCard } from "@/components/search-console-oauth-card";
@@ -8,9 +9,21 @@ import { getPublicOrganizationConnection } from "@/lib/integrations/connections"
 import { listSearchConsoleSites } from "@/lib/integrations/search-console/client";
 import { getSearchConsoleAccessToken } from "@/lib/integrations/search-console/credentials";
 import {
+  defaultSearchConsoleRedirectUri,
   SEARCH_CONSOLE_PROVIDER,
   searchConsoleOAuthConfigured,
 } from "@/lib/integrations/search-console/oauth";
+
+function originFromHeaders(headerStore: Headers): string {
+  const host =
+    headerStore.get("x-forwarded-host")?.split(",")[0]?.trim() ||
+    headerStore.get("host")?.trim();
+  if (!host) return "http://127.0.0.1:43123";
+  const proto =
+    headerStore.get("x-forwarded-proto")?.split(",")[0]?.trim() ||
+    (host.includes("localhost") || host.startsWith("127.") ? "http" : "https");
+  return `${proto}://${host}`;
+}
 
 export default async function SearchConsoleConnectorPage({
   searchParams,
@@ -22,6 +35,10 @@ export default async function SearchConsoleConnectorPage({
 }) {
   const viewer = await requirePageViewer();
   const { error, connected: connectedParam } = await searchParams;
+  const headerStore = await headers();
+  const redirectUri = defaultSearchConsoleRedirectUri(
+    originFromHeaders(headerStore),
+  );
 
   const org = await ensureWorkspace(viewer);
   const oauthConnection = await getPublicOrganizationConnection(
@@ -76,6 +93,7 @@ export default async function SearchConsoleConnectorPage({
         scope={oauthConnection?.scope}
         error={error ?? null}
         justConnected={connectedParam === "1"}
+        redirectUri={redirectUri}
       />
 
       {oauthConnected ? (
