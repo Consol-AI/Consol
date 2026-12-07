@@ -47,6 +47,7 @@ const SCRIPT_OPTIONS: ConfigOption[] = [
   { value: "open-pr", label: "Open pull request" },
   { value: "validate-pr-checks", label: "Validate PR checks" },
   { value: "merge-pr", label: "Merge pull request" },
+  { value: "pull-and-run", label: "Pull and run local Consol" },
   { value: "verify-delivery", label: "Verify delivery" },
   { value: "validate-evidence", label: "Validate evidence" },
 ];
@@ -299,12 +300,20 @@ export const scriptNode: NodeTypeSpec = {
       options: CODING_AGENT_OPTIONS,
       description: "Only used by the coding agent script.",
     },
+    {
+      key: "optional",
+      label: "Optional — run or skip",
+      kind: "boolean",
+      description:
+        "Wait for someone to run this step or skip it. Skipping finishes the flow.",
+    },
   ],
   defaults: {
     name: "Script step",
     description: "",
     path: "",
     agent: "auto",
+    optional: false,
   },
   toStage: ({ node, name }) => ({
     id: node.id,
@@ -313,6 +322,7 @@ export const scriptNode: NodeTypeSpec = {
     description: text(node.config, "description") || undefined,
     path: text(node.config, "path") || undefined,
     agent: text(node.config, "agent") || undefined,
+    ...(node.config.optional === true ? { optional: true } : {}),
   }),
 };
 

@@ -1,4 +1,5 @@
 import type { Stage, StageTransition } from "@/lib/factory";
+import { parseStageConfig } from "@/lib/flows/stage-config";
 
 export function resolveTransition(
   transitions: StageTransition[],
@@ -28,9 +29,9 @@ export function legalOutcomesForStage(
     );
   }
   if (stage.stage_type === "script" || stage.stage_type === "http") {
-    return ["success", "failure"].filter((label) =>
-      edges.some((e) => e.when_label === label),
-    );
+    const labels = ["success", "failure"];
+    if (parseStageConfig(stage.config).optional === true) labels.push("skip");
+    return labels.filter((label) => edges.some((e) => e.when_label === label));
   }
   if (stage.stage_type === "agent") {
     const labels = edges.map((e) => e.when_label);

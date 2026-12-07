@@ -114,6 +114,7 @@ async function main() {
     "validate",
     "ship-approve",
     "merge",
+    "pull-and-run",
   ];
   const got = stages.map((s) => s.stage_key);
   if (JSON.stringify(got) !== JSON.stringify(expected)) {

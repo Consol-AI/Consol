@@ -72,6 +72,13 @@ export function compileGraph(
         edges.push({ next: "done", when: port.outcome });
       }
     }
+    // Optional steps can be skipped; that finishes the flow.
+    if (
+      node.config.optional === true &&
+      !edges.some((edge) => (edge.when ?? "default") === "skip")
+    ) {
+      edges.push({ next: "done", when: "skip" });
+    }
     if (edges.length) transitions[node.id] = edges;
   }
 
@@ -110,7 +117,12 @@ function stageConfig(stage: FlowStage): Record<string, unknown> {
       body: stage.body ?? "",
     };
   }
-  return { ...base, path: stage.path ?? "", agent: stage.agent ?? "auto" };
+  return {
+    ...base,
+    path: stage.path ?? "",
+    agent: stage.agent ?? "auto",
+    optional: stage.optional === true,
+  };
 }
 
 /** Turn a code-defined template into an editable graph ("Customize"). */

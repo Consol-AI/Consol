@@ -279,7 +279,11 @@ export function IssueFocus({
           ordered={ordered}
           item={item}
           working={working}
-          needsYou={!done && current?.stage_type === "human"}
+          needsYou={
+            !done &&
+            !working &&
+            (current?.stage_type === "human" || outcomes.includes("skip"))
+          }
         />
       </header>
 
@@ -646,6 +650,22 @@ function NowPanel(props: NowPanelProps) {
 
   const config = parseStageConfig(current.config);
   const runOutcome = current.stage_type === "agent" ? "done" : "success";
+  const canSkip = flowBacked && props.outcomes.includes("skip");
+  const skipButton = canSkip ? (
+    <Button
+      type="button"
+      size="sm"
+      variant="outline"
+      disabled={pending}
+      onClick={() => onAdvance("skip")}
+      className="h-8 gap-1.5 border-[var(--console-line)] bg-white text-[12px] text-[var(--console-ink)] hover:bg-[var(--console-hover)]"
+    >
+      {pendingAction === "skip" ? (
+        <Loader2 className="size-3.5 animate-spin" />
+      ) : null}
+      Skip
+    </Button>
+  ) : null;
   const runButton = (label: string, Icon: typeof Play) => (
     <Button
       type="button"
@@ -720,7 +740,10 @@ function NowPanel(props: NowPanelProps) {
           (current.stage_type === "agent" ||
             current.stage_type === "script" ||
             current.stage_type === "http") ? (
-            <div className="mt-3 pl-8">{runButton("Try again", RotateCcw)}</div>
+            <div className="mt-3 flex flex-wrap gap-1.5 pl-8">
+              {runButton("Try again", RotateCcw)}
+              {skipButton}
+            </div>
           ) : null}
         </div>
       </section>
@@ -749,7 +772,7 @@ function NowPanel(props: NowPanelProps) {
               lastFailed ? "text-red-700" : "text-[var(--console-faint)]",
             )}
           >
-            {lastFailed ? "Last attempt failed" : "Up next"}
+            {lastFailed ? "Last attempt failed" : canSkip ? "Optional" : "Up next"}
           </p>
           <p className="mt-0.5 text-[16px] font-semibold text-[var(--console-ink)]">
             {current.name}
@@ -757,6 +780,11 @@ function NowPanel(props: NowPanelProps) {
           {current.description ? (
             <p className="text-[12px] text-[var(--console-muted)]">
               {stageDescriptionForDisplay(current)}
+            </p>
+          ) : null}
+          {canSkip && !lastFailed ? (
+            <p className="mt-1 text-[12px] text-[var(--console-muted)]">
+              Run it on this checkout, or skip to finish the work item.
             </p>
           ) : null}
         </div>
@@ -776,6 +804,7 @@ function NowPanel(props: NowPanelProps) {
                 lastFailed ? RotateCcw : Globe,
               )
             : null}
+          {skipButton}
           {legalTargets.map((s) => (
             <Button
               key={s.id}

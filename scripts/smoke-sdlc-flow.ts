@@ -1,6 +1,6 @@
 /**
  * End-to-end dry-run of chat-style software delivery:
- * Spec → Approve → Cursor build → Validate → Ship approve → Merge
+ * Spec → Approve → Cursor build → Validate → Ship approve → Merge → Pull & run (skip)
  *
  * Run: npx tsx scripts/smoke-sdlc-flow.ts
  */
@@ -58,6 +58,7 @@ async function main() {
     "validate",
     "ship-approve",
     "merge",
+    "pull-and-run",
   ];
   if (JSON.stringify(stageIds) !== JSON.stringify(expected)) {
     throw new Error(`Unexpected stages: ${stageIds.join(",")}`);
@@ -217,7 +218,7 @@ async function main() {
   }
   console.log("agent_run:", runs[0].status, runs[0].external_agent_id);
 
-  // Approve ship → auto merge → done
+  // Approve ship → merge → optional Pull & run. Skipping finishes the item.
   result = await advanceWorkItem({
     itemId: item.id,
     outcome: "approve",
@@ -226,25 +227,39 @@ async function main() {
   console.log("ship-approve→", result.toStageKey, result.summary, "done=", result.completed);
 
   item = (await getWorkItem(item.id))!;
-  if (item.status !== "done" && result.toStageKey !== "done" && !result.completed) {
-    // Might be on merge if auto-chain failed — execute merge.
+  current = (await listStages(started.process.id)).find(
+    (s) => s.id === item!.stage_id,
+  );
+  if (current?.stage_key === "merge") {
+    result = await advanceWorkItem({
+      itemId: item.id,
+      outcome: "default",
+      actorSub: "smoke",
+      execute: true,
+    });
+    console.log("merge→", result.toStageKey, result.summary);
+    item = (await getWorkItem(item.id))!;
     current = (await listStages(started.process.id)).find(
       (s) => s.id === item!.stage_id,
     );
-    if (current?.stage_key === "merge") {
-      result = await advanceWorkItem({
-        itemId: item.id,
-        outcome: "default",
-        actorSub: "smoke",
-        execute: true,
-      });
-      console.log("merge→", result.toStageKey, result.summary);
-    }
+  }
+  if (current?.stage_key !== "pull-and-run" || item.status === "done") {
+    throw new Error(
+      `Expected optional pull-and-run after merge, got ${current?.stage_key} status ${item.status}`,
+    );
   }
 
+  result = await advanceWorkItem({
+    itemId: item.id,
+    outcome: "skip",
+    actorSub: "smoke",
+  });
+  console.log("pull-and-run skip→", result.toStageKey, result.summary);
   item = (await getWorkItem(item.id))!;
-  if (item.status !== "done") {
-    throw new Error(`Expected done status, got ${item.status} at stage ${item.stage_id}`);
+  if (item.status !== "done" || result.toStageKey !== "done") {
+    throw new Error(
+      `Skip should complete the item, got ${item.status} → ${result.toStageKey}`,
+    );
   }
 
   events = await listStageRunEvents(item.id);

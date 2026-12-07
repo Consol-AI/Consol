@@ -18,6 +18,8 @@ describe("classifyAttention", () => {
     ["script validate", { status: "open", stage_type: "script", stage_key: "validate" }, "agents_working"],
     ["script cursor-build", { status: "open", stage_type: "script", stage_key: "cursor-build" }, "agents_working"],
     ["other script stage", { status: "open", stage_type: "script", stage_key: "merge" }, "waiting"],
+    ["optional pull and run", { status: "open", stage_type: "script", stage_key: "pull-and-run" }, "needs_you"],
+    ["optional script flag", { status: "open", stage_type: "script", stage_key: "custom", optional: true }, "needs_you"],
     ["script named like a build but keyed otherwise", { status: "open", stage_type: "script", stage_key: "check-ci" }, "waiting"],
     ["unknown stage type", { status: "open", stage_type: "mystery" }, "waiting"],
     ["failed job at an agent stage", { status: "open", stage_type: "agent", failed: true }, "failed"],

@@ -34,6 +34,11 @@ export type ScriptStage = {
   inline?: string;
   /** Coding agent for the coding-agent script: "cursor", "sandbox", "claude-code", or "auto" (default). */
   agent?: string;
+  /**
+   * When true, entering the stage waits for a person to run it or skip it.
+   * Skip completes the flow (a `skip` → done transition).
+   */
+  optional?: boolean;
 };
 
 export type HttpStage = {
