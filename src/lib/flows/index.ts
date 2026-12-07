@@ -1,6 +1,9 @@
+import { contentSeoFlow } from "@/lib/flows/content-seo";
 import { dataAnalysisFlow, designFlow } from "@/lib/flows/legacy-linear";
+import { partnerOutreachFlow } from "@/lib/flows/partner-outreach";
 import { productManagementFlow } from "@/lib/flows/product-management";
 import { softwareDeliveryFlow } from "@/lib/flows/software-delivery";
+import { weeklyPerformanceFlow } from "@/lib/flows/weekly-performance";
 import type { FlowDefinition } from "@/lib/flows/types";
 
 export const FLOW_DEFINITIONS: FlowDefinition[] = [
@@ -8,6 +11,9 @@ export const FLOW_DEFINITIONS: FlowDefinition[] = [
   softwareDeliveryFlow,
   designFlow,
   dataAnalysisFlow,
+  contentSeoFlow,
+  partnerOutreachFlow,
+  weeklyPerformanceFlow,
 ];
 
 export function getFlow(key: string): FlowDefinition | undefined {

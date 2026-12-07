@@ -4,13 +4,15 @@ export type ConnectorKey =
   | "cursor"
   | "linear"
   | "jira"
-  | "slack";
+  | "slack"
+  | "gmail";
 
 export type ConnectorCategoryKey =
   | "source-control"
   | "coding-agents"
   | "project-management"
-  | "communication";
+  | "communication"
+  | "email";
 
 export type ConnectorCategory = {
   key: ConnectorCategoryKey;
@@ -52,6 +54,11 @@ export const CONNECTOR_CATEGORIES: ConnectorCategory[] = [
     key: "communication",
     name: "Communication",
     description: "Let the team know when a flow needs them.",
+  },
+  {
+    key: "email",
+    name: "Email",
+    description: "Draft and send outreach after a human approves.",
   },
 ];
 
@@ -112,6 +119,16 @@ export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [
     available: false,
     href: "/app/connectors/slack",
     capabilities: ["Stage notifications", "Approval reminders"],
+  },
+  {
+    key: "gmail",
+    name: "Gmail",
+    description:
+      "Send approved partner outreach from your workspace mailbox.",
+    category: "email",
+    available: false,
+    href: "/app/connectors/gmail",
+    capabilities: ["Approve-and-send outreach", "Reply logging"],
   },
 ];
 

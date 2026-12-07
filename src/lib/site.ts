@@ -11,21 +11,21 @@ function resolveSiteUrl(): string {
 export const site = {
   name: "Consol",
   url: resolveSiteUrl(),
-  title: "Consol — The AI product factory for cross-functional teams",
+  title: "Consol — Run your business with AI specialists in the loop",
   shortDescription:
-    "One AI workspace for product, engineering, design, and data lifecycles.",
+    "Pick a business outcome; Consol pairs SEO, outreach, engineering, and analytics expertise for you.",
   description:
-    "Consol is an AI product factory where product management, software delivery, design, and data analysis run as linked workflows — with AI teammates working alongside your people on the same board, brief, and thread.",
+    "Consol is an AI product factory and business-ops shop: capability packs pair plain-language outcomes with specialist teammates, guided flows, and human gates — so you can grow traffic, win partners, ship product, and read the numbers without being an expert in each craft.",
   keywords: [
+    "AI business operations",
     "AI product management",
     "AI workspace",
     "product factory",
     "AI teammates",
     "AI agents for teams",
+    "SEO automation",
+    "partner outreach AI",
     "software delivery workflow",
-    "product lifecycle management",
     "cross-functional collaboration",
-    "design workflow",
-    "data analysis workflow",
   ],
 } as const;
