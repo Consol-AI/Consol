@@ -1,4 +1,5 @@
 import { hostname } from "node:os";
+import { reconcileConnectorSchedules } from "@/lib/connectors/job";
 import { isFlowStoppedError } from "@/lib/flows/errors";
 import { reconcileScheduleTriggers } from "@/lib/flows/triggers";
 import { listActiveAgentRuns } from "@/lib/integrations/agent-runs";
@@ -134,6 +135,13 @@ export function startWorker(options: WorkerOptions = {}): WorkerHandle {
       })
       .catch((error) =>
         log(`schedule reconcile failed: ${error instanceof Error ? error.message : error}`),
+      );
+    await reconcileConnectorSchedules()
+      .then((queued) => {
+        if (queued) log(`queued ${queued} connector sync schedule(s)`);
+      })
+      .catch((error) =>
+        log(`connector reconcile failed: ${error instanceof Error ? error.message : error}`),
       );
     while (!stopping) {
       try {

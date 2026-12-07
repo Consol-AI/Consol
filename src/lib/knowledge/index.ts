@@ -1,3 +1,4 @@
+import { connectorStatusContextFor } from "@/lib/connectors/context";
 import { factsContextFor } from "@/lib/facts";
 import { KnowledgeBase } from "@/lib/knowledge/base";
 import {
@@ -38,15 +39,18 @@ export async function knowledgeContextFor(
   const empty = { text: "", documents: [] };
   if (!organizationId) return empty;
   try {
-    const [documents, facts] = await Promise.all([
+    const [documents, facts, dataSources] = await Promise.all([
       knowledgeBaseForOrg(organizationId).list(),
       factsContextFor(organizationId),
+      connectorStatusContextFor(organizationId),
     ]);
     const knowledge = buildKnowledgeContext(
       documents,
       contextQuery(queryParts),
     );
-    const text = [facts.text, knowledge.text].filter(Boolean).join("\n\n");
+    const text = [facts.text, dataSources, knowledge.text]
+      .filter(Boolean)
+      .join("\n\n");
     return { text, documents: knowledge.documents };
   } catch (error) {
     console.warn("[knowledge] could not load context", error);

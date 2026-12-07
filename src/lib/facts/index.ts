@@ -10,9 +10,11 @@ export {
   nextFactRun,
 } from "@/lib/facts/schedule";
 export {
+  EDITABLE_FACT_SOURCE_KINDS,
   FACT_SOURCE_KINDS,
   FACT_SOURCE_OPTIONS,
   formatFactValue,
+  isEditableFactSourceKind,
   isFactSourceKind,
   normalizeSourceConfig,
   readJsonPath,

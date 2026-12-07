@@ -15,6 +15,10 @@ export type OauthStatePayload = {
   nonce: string;
   exp: number;
   returnTo?: string;
+  /** Connector the state was issued for; callbacks must check it. */
+  provider?: string;
+  /** Access mode requested (connector framework: read | readwrite). */
+  mode?: string;
 };
 
 /** Signed, short-lived state for connector OAuth redirects. */
@@ -22,6 +26,8 @@ export function createOauthState(input: {
   orgId: string;
   userSub: string;
   returnTo?: string;
+  provider?: string;
+  mode?: string;
 }): string {
   const payload: OauthStatePayload = {
     orgId: input.orgId,
@@ -29,6 +35,8 @@ export function createOauthState(input: {
     nonce: randomBytes(16).toString("hex"),
     exp: Date.now() + 10 * 60 * 1000,
     returnTo: input.returnTo,
+    provider: input.provider,
+    mode: input.mode,
   };
   const body = Buffer.from(JSON.stringify(payload), "utf8").toString(
     "base64url",

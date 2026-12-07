@@ -16,7 +16,8 @@ export type JobKind =
   | "stage.execute"
   | "agent_run.poll"
   | "trigger.schedule"
-  | "fact.hydrate";
+  | "fact.hydrate"
+  | "connector.sync";
 
 export type JobStatus =
   | "queued"

@@ -94,6 +94,13 @@ export async function hydrateMetric(
   if (!metric) {
     throw new Error(`Fact not found: ${metricId}`);
   }
+  if (metric.sourceKind === "connector") {
+    // Connector facts refresh through their connector's sync job
+    // (src/lib/connectors/sync.ts); callers should queue that instead.
+    throw new Error(
+      "Connector facts refresh through their connector's sync, not hydrate.",
+    );
+  }
 
   const reschedule =
     options.reschedule && metric.scheduleCron

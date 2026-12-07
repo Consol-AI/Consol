@@ -3,7 +3,11 @@
  * Agents get these as authoritative figures so they don't invent numbers.
  */
 
-export type FactSourceKind = "manual" | "static" | "http";
+/**
+ * `connector` facts are written only by the connector framework
+ * (src/lib/connectors) and are read-only in the facts UI.
+ */
+export type FactSourceKind = "manual" | "static" | "http" | "connector";
 
 export type ManualSourceConfig = Record<string, never>;
 
@@ -46,6 +50,12 @@ export type SemanticMetric = {
   provenance: Record<string, string>;
   lastError: string;
   nextRunAt: string | null;
+  /** Set on connector-sourced facts: which connector/connection wrote it. */
+  connectorKey: string | null;
+  connectionId: string | null;
+  /** Inclusive date range (YYYY-MM-DD) the value covers, when known. */
+  periodStart: string | null;
+  periodEnd: string | null;
   createdBy: string;
   updatedBy: string | null;
   createdAt: string;

@@ -1,0 +1,335 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import type { ConnectorConnection } from "@/lib/connectors/connections";
+import { formatConnectorStatusContext } from "@/lib/connectors/context";
+import {
+  ConnectorError,
+  connectorErrorFromResponse,
+  toConnectorError,
+} from "@/lib/connectors/errors";
+import { validateConnectorFacts } from "@/lib/connectors/facts";
+import { deriveHealth, formatAge } from "@/lib/connectors/health";
+import { buildConnectorAuthorizeUrl, connectorRedirectUri } from "@/lib/connectors/oauth";
+import { redact } from "@/lib/connectors/redact";
+import { defineConnector } from "@/lib/connectors/registry";
+import {
+  assertWriteAllowed,
+  checkGrantedScopes,
+  requestedScopes,
+} from "@/lib/connectors/scopes";
+import { syncRangeFor, userFacingSyncError } from "@/lib/connectors/sync";
+import type { OAuth2AuthSpec } from "@/lib/connectors/types";
+
+const HOUR = 60 * 60 * 1000;
+const NOW = new Date("2026-12-07T12:00:00.000Z");
+
+const adapter = {
+  key: "fake",
+  name: "Fake Source",
+  auth: { kind: "api_key" as const, label: "API key" },
+  defaults: { scheduleCron: "0 6 * * *", staleAfterMs: 36 * HOUR, syncWindowDays: 28 },
+};
+
+function connection(overrides: Partial<ConnectorConnection> = {}): ConnectorConnection {
+  return {
+    id: "con_1",
+    organizationId: "org",
+    connectorKey: "fake",
+    status: "connected",
+    authKind: "api_key",
+    accessMode: "read",
+    writeEnabledBy: null,
+    writeEnabledAt: null,
+    accountId: "acct",
+    accountLabel: "acct@example.com",
+    scope: "",
+    config: {},
+    scheduleCron: "0 6 * * *",
+    scheduleTimezone: "UTC",
+    syncEnabled: true,
+    nextSyncAt: "2026-12-08T06:00:00.000Z",
+    lastSyncAt: null,
+    lastSuccessAt: null,
+    dataThrough: null,
+    lastErrorCode: null,
+    lastError: "",
+    consecutiveFailures: 0,
+    createdBy: "u",
+    createdAt: "2026-12-01T00:00:00.000Z",
+    ...overrides,
+  };
+}
+
+const oauth: OAuth2AuthSpec = {
+  kind: "oauth2",
+  authorizeUrl: "https://provider.example/authorize",
+  tokenUrl: "https://provider.example/token",
+  clientEnv: { id: "X_ID", secret: "X_SECRET" },
+  scopes: { read: ["openid", "email", "read:stats"], write: ["write:stats"] },
+  authorizeParams: { access_type: "offline", include_granted_scopes: "true" },
+  describeAccount: async () => ({ id: "a", label: "a" }),
+};
+
+describe("deriveHealth", () => {
+  it("is not_connected without a connection", () => {
+    assert.equal(deriveHealth(null, adapter, NOW).state, "not_connected");
+    assert.equal(
+      deriveHealth(connection({ status: "disconnected" }), adapter, NOW).state,
+      "not_connected",
+    );
+  });
+
+  it("is stale when never synced", () => {
+    const h = deriveHealth(connection(), adapter, NOW);
+    assert.equal(h.state, "stale");
+    assert.equal(h.ageText, null);
+  });
+
+  it("is connected within staleAfterMs and stale after it", () => {
+    const fresh = deriveHealth(
+      connection({ lastSuccessAt: new Date(NOW.getTime() - 5 * HOUR).toISOString() }),
+      adapter,
+      NOW,
+    );
+    assert.equal(fresh.state, "connected");
+    assert.equal(fresh.ageText, "5 hours");
+
+    const edge = deriveHealth(
+      connection({ lastSuccessAt: new Date(NOW.getTime() - 36 * HOUR).toISOString() }),
+      adapter,
+      NOW,
+    );
+    assert.equal(edge.state, "connected");
+
+    const old = deriveHealth(
+      connection({ lastSuccessAt: new Date(NOW.getTime() - 72 * HOUR).toISOString() }),
+      adapter,
+      NOW,
+    );
+    assert.equal(old.state, "stale");
+    assert.equal(old.ageText, "3 days");
+  });
+
+  it("does not treat provider data lag as stale", () => {
+    const h = deriveHealth(
+      connection({
+        lastSuccessAt: new Date(NOW.getTime() - HOUR).toISOString(),
+        dataThrough: "2026-12-04",
+      }),
+      adapter,
+      NOW,
+    );
+    assert.equal(h.state, "connected");
+    assert.equal(h.dataThrough, "2026-12-04");
+  });
+
+  it("is error on auth/config codes or 3 failures in a row", () => {
+    const recent = new Date(NOW.getTime() - HOUR).toISOString();
+    assert.equal(
+      deriveHealth(
+        connection({ lastSuccessAt: recent, lastErrorCode: "auth", lastError: "Reconnect required" }),
+        adapter,
+        NOW,
+      ).state,
+      "error",
+    );
+    assert.equal(
+      deriveHealth(connection({ lastSuccessAt: recent, lastErrorCode: "config", lastError: "x" }), adapter, NOW).state,
+      "error",
+    );
+    assert.equal(
+      deriveHealth(
+        connection({ lastSuccessAt: recent, lastErrorCode: "transient", lastError: "x", consecutiveFailures: 2 }),
+        adapter,
+        NOW,
+      ).state,
+      "connected",
+    );
+    assert.equal(
+      deriveHealth(
+        connection({ lastSuccessAt: recent, lastErrorCode: "transient", lastError: "x", consecutiveFailures: 3 }),
+        adapter,
+        NOW,
+      ).state,
+      "error",
+    );
+  });
+
+  it("formats ages", () => {
+    assert.equal(formatAge(10_000), "less than a minute");
+    assert.equal(formatAge(60_000), "1 minute");
+    assert.equal(formatAge(2 * HOUR), "2 hours");
+    assert.equal(formatAge(25 * HOUR), "1 day");
+  });
+});
+
+describe("Forge data sources context", () => {
+  it("reports staleness, data age and errors", () => {
+    const stale = deriveHealth(
+      connection({
+        lastSuccessAt: "2026-12-04T12:00:00.000Z",
+        dataThrough: "2026-12-02",
+        lastErrorCode: "auth",
+        lastError: "Reconnect required",
+      }),
+      adapter,
+      NOW,
+    );
+    const text = formatConnectorStatusContext([
+      stale,
+      deriveHealth(null, { ...adapter, key: "other", name: "Other" }, NOW),
+    ]);
+    assert.match(text, /## Data sources/);
+    assert.match(text, /say how old the data is/);
+    assert.match(
+      text,
+      /Fake Source — error: last successful sync 3 days ago \(2026-12-04 12:00 UTC\); data through 2026-12-02\. Error: Reconnect required\./,
+    );
+    assert.match(text, /Other — not connected/);
+    assert.equal(formatConnectorStatusContext([]), "");
+  });
+});
+
+describe("redact", () => {
+  it("removes known secrets and credential shapes", () => {
+    const secret = "sk_live_abcdef123456";
+    const text = redact(
+      `failed with key ${secret}; Authorization: Bearer ya29.tok-en; GET https://x.test/a?key=AIzaXYZ&q=1 {"access_token":"abc123"} https://u:p4ss@host/x`,
+      [secret],
+    );
+    assert.doesNotMatch(text, /sk_live_abcdef123456/);
+    assert.doesNotMatch(text, /ya29/);
+    assert.doesNotMatch(text, /AIzaXYZ/);
+    assert.doesNotMatch(text, /abc123/);
+    assert.doesNotMatch(text, /p4ss/);
+    assert.match(text, /q=1/);
+  });
+
+  it("ignores very short secrets", () => {
+    assert.equal(redact("abc", ["abc"]), "abc");
+  });
+});
+
+describe("scopes", () => {
+  it("authorize URL requests read scopes only unless opted in", () => {
+    const read = new URL(
+      buildConnectorAuthorizeUrl({ auth: oauth, clientId: "cid", redirectUri: "https://app/cb", state: "s", mode: "read" }),
+    );
+    assert.equal(read.searchParams.get("scope"), "openid email read:stats");
+    assert.equal(read.searchParams.get("include_granted_scopes"), null);
+    assert.equal(read.searchParams.get("access_type"), "offline");
+
+    const rw = new URL(
+      buildConnectorAuthorizeUrl({ auth: oauth, clientId: "cid", redirectUri: "https://app/cb", state: "s", mode: "readwrite" }),
+    );
+    assert.match(rw.searchParams.get("scope") ?? "", /write:stats/);
+    assert.deepEqual(requestedScopes(oauth, "read"), ["openid", "email", "read:stats"]);
+  });
+
+  it("rejects write scopes granted in read mode and drops other extras", () => {
+    assert.deepEqual(
+      checkGrantedScopes({ auth: oauth, mode: "read", granted: "openid read:stats write:stats" }),
+      { ok: false, reason: "write_scope_in_read_mode", extra: ["write:stats"] },
+    );
+    const extra = checkGrantedScopes({
+      auth: oauth,
+      mode: "read",
+      granted: "openid https://www.googleapis.com/auth/userinfo.email read:stats calendar",
+    });
+    assert.equal(extra.ok, true);
+    if (extra.ok) {
+      assert.deepEqual(extra.extra, ["calendar"]);
+      assert.doesNotMatch(extra.scope, /calendar/);
+    }
+    const omitted = checkGrantedScopes({ auth: oauth, mode: "read", granted: "" });
+    assert.equal(omitted.ok && omitted.scope, "openid email read:stats");
+  });
+
+  it("assertWrite fails in read mode", () => {
+    assert.throws(() => assertWriteAllowed("read"), (e: unknown) => e instanceof ConnectorError && e.code === "write_not_enabled");
+    assert.doesNotThrow(() => assertWriteAllowed("readwrite"));
+  });
+
+  it("redirect URI matches the dedicated route shape", () => {
+    assert.equal(
+      connectorRedirectUri("search-console", "https://consol.app/", {}),
+      "https://consol.app/api/connectors/search-console/oauth/callback",
+    );
+    assert.equal(
+      connectorRedirectUri("search-console", "https://x", { SEARCH_CONSOLE_OAUTH_REDIRECT_URI: "https://fixed/cb" }),
+      "https://fixed/cb",
+    );
+  });
+});
+
+describe("facts validation", () => {
+  const base = { name: "Clicks", value: 1, periodStart: "2026-11-01", periodEnd: "2026-11-28" };
+  it("enforces prefix, key shape, values and periods", () => {
+    assert.deepEqual(validateConnectorFacts({ factKeyPrefix: "fk_" }, [{ ...base, key: "fk_clicks" }]), []);
+    const problems = validateConnectorFacts({ factKeyPrefix: "fk_" }, [
+      { ...base, key: "clicks" },
+      { ...base, key: "fk_Bad-Key" },
+      { ...base, key: "fk_nan", value: Number.NaN },
+      { ...base, key: "fk_range", periodStart: "2026-12-01" },
+      { ...base, key: "fk_date", periodEnd: "2026-02-30" },
+    ]);
+    assert.equal(problems.length, 5);
+  });
+});
+
+describe("sync range and errors", () => {
+  it("ends the window at the provider lag", () => {
+    assert.deepEqual(
+      syncRangeFor({ scheduleCron: "", staleAfterMs: 1, syncWindowDays: 28, expectedDataLagDays: 3 }, NOW),
+      { start: "2026-11-07", end: "2026-12-04" },
+    );
+    assert.deepEqual(syncRangeFor({ scheduleCron: "", staleAfterMs: 1, syncWindowDays: 1 }, NOW), {
+      start: "2026-12-07",
+      end: "2026-12-07",
+    });
+  });
+
+  it("classifies responses and thrown errors", () => {
+    assert.equal(connectorErrorFromResponse(new Response("", { status: 401 })).code, "auth");
+    const limited = connectorErrorFromResponse(
+      new Response("", { status: 429, headers: { "Retry-After": "30" } }),
+    );
+    assert.equal(limited.code, "rate_limited");
+    assert.equal(limited.retryAfterMs, 30_000);
+    assert.equal(connectorErrorFromResponse(new Response("", { status: 503 })).code, "transient");
+    assert.equal(connectorErrorFromResponse(new Response("", { status: 404 })).code, "permanent");
+    assert.equal(toConnectorError(new TypeError("fetch failed")).code, "transient");
+    assert.equal(toConnectorError(new Error("boom")).code, "permanent");
+  });
+
+  it("uses fixed user-facing wording", () => {
+    const run = { runId: "csr_1", retry: false, attempt: 3 };
+    assert.equal(userFacingSyncError(new ConnectorError("auth"), run), "Reconnect required");
+    assert.equal(userFacingSyncError(new ConnectorError("transient"), run), "Provider unavailable; retried 3×");
+    assert.equal(
+      userFacingSyncError(new ConnectorError("permanent", { detail: "secret stuff" }), run),
+      "Unexpected error (ref csr_1)",
+    );
+    assert.match(
+      userFacingSyncError(new ConnectorError("config"), run),
+      /Connector needs setup \(e\.g\. choose a property\)/,
+    );
+  });
+});
+
+describe("defineConnector", () => {
+  it("rejects invalid definitions", () => {
+    const valid = {
+      ...adapter,
+      factKeyPrefix: "fk_",
+      test: async () => ({ ok: true as const }),
+      sync: async () => ({ facts: [] }),
+    };
+    assert.doesNotThrow(() => defineConnector(valid));
+    assert.throws(() => defineConnector({ ...valid, key: "Bad Key" }));
+    assert.throws(() => defineConnector({ ...valid, factKeyPrefix: "fk" }));
+    assert.throws(() =>
+      defineConnector({ ...valid, defaults: { ...valid.defaults, scheduleCron: "* * * * *" } }),
+    );
+  });
+});

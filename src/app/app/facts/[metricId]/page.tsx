@@ -67,12 +67,35 @@ export default async function FactDetailPage({
             : ""}
           {metric.nextRunAt ? ` · next run ${metric.nextRunAt}` : ""}
         </p>
+        {metric.periodStart && metric.periodEnd ? (
+          <p className="mt-1 text-[12px] text-[var(--console-muted)]">
+            Period {metric.periodStart} – {metric.periodEnd}
+            {metric.provenance.source ? ` · ${metric.provenance.source}` : ""}
+          </p>
+        ) : null}
         {metric.lastError ? (
           <p className="mt-2 text-[12px] text-red-600">{metric.lastError}</p>
         ) : null}
       </section>
 
-      <FactEditor metric={metric} />
+      {metric.sourceKind === "connector" ? (
+        <p className="text-[12px] text-[var(--console-muted)]">
+          Synced by a connector — read-only here. Refresh queues a sync of{" "}
+          {metric.connectorKey ? (
+            <Link
+              href={`/app/connectors/${metric.connectorKey}`}
+              className="text-[var(--console-accent)] hover:underline"
+            >
+              {metric.provenance.source || metric.connectorKey}
+            </Link>
+          ) : (
+            "its connector"
+          )}
+          .
+        </p>
+      ) : (
+        <FactEditor metric={metric} />
+      )}
 
       {runs.length > 0 ? (
         <section className="overflow-hidden rounded-xl bg-[var(--console-surface)] shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]">
