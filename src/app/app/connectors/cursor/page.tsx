@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { ConnectorLogoTile } from "@/components/connector-logo";
 import { CursorApiKeyCard } from "@/components/cursor-api-key-card";
 import { LocalCliStatus } from "@/components/local-cli-status";
 import { requirePageViewer } from "@/lib/auth";
@@ -30,14 +31,16 @@ export default async function CursorConnectorPage() {
           <ArrowLeft className="size-3" />
           Connectors
         </Link>
-        <h1 className="mt-2 text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
-          Cursor
-        </h1>
+        <div className="mt-3 flex items-center gap-3">
+          <ConnectorLogoTile connectorKey="cursor" size="lg" />
+          <h1 className="text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
+            Cursor
+          </h1>
+        </div>
         <p className="mt-1 max-w-xl text-[13px] text-[var(--console-muted)]">
           The Build stage launches Cursor Cloud Agents against the work
-          item&apos;s GitHub repository. Locally, an authenticated Cursor CLI
-          (`agent login`) also marks this connector ready. Or set
-          CURSOR_API_KEY / paste a key below.
+          item&apos;s GitHub repository. Add an API key for the workspace, or
+          use the Cursor CLI already signed in on this machine.
         </p>
       </div>
 

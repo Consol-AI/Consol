@@ -68,7 +68,7 @@ export function CursorApiKeyCard({
             Cursor Cloud Agents
           </h2>
           <p className="mt-0.5 text-[12px] text-[var(--console-muted)]">
-            Paste a Cursor API key so software delivery can launch Cloud Agents
+            Save a Cursor API key so delivery flows can launch Cloud Agents
             that write code and open pull requests.
           </p>
         </div>
@@ -82,7 +82,7 @@ export function CursorApiKeyCard({
           </span>
         ) : envFallbackConfigured ? (
           <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
-            Env fallback
+            Deployment key
           </span>
         ) : (
           <span className="rounded-md bg-[var(--console-panel)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--console-muted)]">
@@ -99,13 +99,13 @@ export function CursorApiKeyCard({
           </p>
         ) : (
           <p className="text-[12px] text-[var(--console-muted)]">
-            Create a key in Cursor Dashboard → API Keys. Without a key, builds
-            run in dry-run mode.
+            Create a key in the Cursor dashboard under API Keys. Without a
+            key, builds run as dry runs.
             {localCliReady
-              ? " Your local Cursor CLI login is detected and ready."
+              ? " The Cursor CLI on this machine is signed in and ready."
               : null}
             {envFallbackConfigured
-              ? " A CURSOR_API_KEY env var is available as fallback."
+              ? " This deployment also provides a key, used when none is saved here."
               : null}
           </p>
         )}

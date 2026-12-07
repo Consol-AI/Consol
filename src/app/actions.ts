@@ -291,8 +291,7 @@ export async function saveModelPreferenceAction(formData: FormData) {
   }
   await writeModelPreference(modelRef);
   revalidatePath("/app");
-  revalidatePath("/app/connectors");
-  revalidatePath("/app/connectors/models");
+  revalidatePath("/app/models");
 }
 
 export async function clearModelPreferenceAction() {
@@ -300,8 +299,7 @@ export async function clearModelPreferenceAction() {
   const { clearModelPreference } = await import("@/lib/models");
   await clearModelPreference();
   revalidatePath("/app");
-  revalidatePath("/app/connectors");
-  revalidatePath("/app/connectors/models");
+  revalidatePath("/app/models");
 }
 
 export async function startSoftwareDeliveryAction(input: {

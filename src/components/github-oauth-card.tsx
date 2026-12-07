@@ -4,6 +4,7 @@ import { useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { GitPullRequest, Loader2 } from "lucide-react";
 import { disconnectGithubOauthAction } from "@/app/actions";
+import { ConnectorLogo } from "@/components/connector-logo";
 import { Button } from "@/components/ui/button";
 
 type Props = {
@@ -58,7 +59,7 @@ export function GithubOauthCard({
         </div>
         <p className="mt-1 text-[12px] text-[var(--console-muted)]">
           Authorize Consol with GitHub so this workspace can open draft pull
-          requests. No product is required to connect.
+          requests.
         </p>
       </div>
 
@@ -66,7 +67,7 @@ export function GithubOauthCard({
         {error ? (
           <div className="rounded-lg bg-red-50 px-3 py-2 text-[12px] text-red-700">
             {error === "oauth_not_configured"
-              ? "GitHub OAuth is not configured. Set GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET."
+              ? "GitHub sign-in isn't set up for this deployment yet. Ask an administrator to register a GitHub OAuth app."
               : decodeURIComponent(error)}
           </div>
         ) : null}
@@ -80,18 +81,11 @@ export function GithubOauthCard({
         {!oauthAppConfigured ? (
           <div className="rounded-lg bg-[var(--console-panel)] px-3 py-3 text-[12px] text-[var(--console-muted)]">
             <p className="font-medium text-[var(--console-ink)]">
-              OAuth app credentials required
+              GitHub sign-in isn&apos;t set up for this deployment
             </p>
             <p className="mt-1">
-              Create a GitHub OAuth App and set{" "}
-              <code className="rounded bg-white px-1 py-0.5 text-[11px]">
-                GITHUB_CLIENT_ID
-              </code>{" "}
-              and{" "}
-              <code className="rounded bg-white px-1 py-0.5 text-[11px]">
-                GITHUB_CLIENT_SECRET
-              </code>
-              . Callback URL:{" "}
+              An administrator needs to register a GitHub OAuth app for
+              Consol. Use this callback URL:{" "}
               <code className="rounded bg-white px-1 py-0.5 text-[11px]">
                 /api/connectors/github/oauth/callback
               </code>
@@ -146,7 +140,7 @@ export function GithubOauthCard({
                 window.location.href = "/api/connectors/github/oauth/start";
               }}
             >
-              <GitPullRequest className="size-3.5" />
+              <ConnectorLogo connectorKey="github" className="size-3.5" />
               Connect with GitHub
             </Button>
           </div>

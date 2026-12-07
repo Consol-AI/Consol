@@ -1,66 +1,117 @@
-export type ConnectorKey = "github" | "cursor" | "models" | "linear" | "slack";
+export type ConnectorKey =
+  | "github"
+  | "gitlab"
+  | "cursor"
+  | "linear"
+  | "jira"
+  | "slack";
+
+export type ConnectorCategoryKey =
+  | "source-control"
+  | "coding-agents"
+  | "project-management"
+  | "communication";
+
+export type ConnectorCategory = {
+  key: ConnectorCategoryKey;
+  name: string;
+  description: string;
+};
 
 export type ConnectorDefinition = {
   key: ConnectorKey;
   name: string;
+  /** One sentence on what the connection lets flows do. */
   description: string;
-  category: string;
+  category: ConnectorCategoryKey;
   /** When false, shown as coming soon. */
   available: boolean;
   href: string;
-  actions: string[];
+  /** What flows can do once connected. */
+  capabilities: string[];
 };
+
+/** Display order of the catalog sections. */
+export const CONNECTOR_CATEGORIES: ConnectorCategory[] = [
+  {
+    key: "source-control",
+    name: "Source control",
+    description: "Repositories, branches and pull requests.",
+  },
+  {
+    key: "coding-agents",
+    name: "Coding agents",
+    description: "Agents that implement approved work in your repositories.",
+  },
+  {
+    key: "project-management",
+    name: "Project management",
+    description: "Keep issues and status in step with your flows.",
+  },
+  {
+    key: "communication",
+    name: "Communication",
+    description: "Let the team know when a flow needs them.",
+  },
+];
 
 export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [
   {
     key: "github",
     name: "GitHub",
     description:
-      "Use a local gh login or connect a GitHub account with OAuth, then open draft pull requests from software delivery.",
-    category: "Source control",
+      "Open, review and merge pull requests from your delivery flows.",
+    category: "source-control",
     available: true,
     href: "/app/connectors/github",
-    actions: ["Local CLI", "OAuth account connect", "Open draft PRs", "Merge PRs"],
+    capabilities: ["Draft pull requests", "Status checks", "Merges"],
+  },
+  {
+    key: "gitlab",
+    name: "GitLab",
+    description: "Open merge requests against GitLab projects.",
+    category: "source-control",
+    available: false,
+    href: "/app/connectors/gitlab",
+    capabilities: ["Merge requests", "Pipelines"],
   },
   {
     key: "cursor",
     name: "Cursor",
     description:
-      "Use a local Cursor CLI login or store an API key so Cloud Agents can implement approved specs against your GitHub repos.",
-    category: "Coding agents",
+      "Launch Cursor Cloud Agents to implement approved specs and open pull requests.",
+    category: "coding-agents",
     available: true,
     href: "/app/connectors/cursor",
-    actions: ["Local CLI", "API key", "Launch Cloud Agents", "Open PRs"],
-  },
-  {
-    key: "models",
-    name: "Models",
-    description:
-      "Choose the primary text model and see the failover chain used when Claude hits rate limits. Local claude CLI login is detected automatically.",
-    category: "AI providers",
-    available: true,
-    href: "/app/connectors/models",
-    actions: ["Claude CLI", "Switch provider", "Rate-limit failover"],
+    capabilities: ["Cloud Agents", "Pull requests"],
   },
   {
     key: "linear",
     name: "Linear",
-    description:
-      "Sync issues and status with Linear for product and engineering handoffs.",
-    category: "Issue tracking",
+    description: "Sync issues and status for product and engineering handoffs.",
+    category: "project-management",
     available: false,
     href: "/app/connectors/linear",
-    actions: ["Create issues", "Mirror status"],
+    capabilities: ["Create issues", "Mirror status"],
+  },
+  {
+    key: "jira",
+    name: "Jira",
+    description: "Create and update Jira issues as work moves through a flow.",
+    category: "project-management",
+    available: false,
+    href: "/app/connectors/jira",
+    capabilities: ["Create issues", "Mirror status"],
   },
   {
     key: "slack",
     name: "Slack",
     description:
-      "Notify channels when human gates need attention or a flow stage completes.",
-    category: "Messaging",
+      "Notify channels when an approval is waiting or a stage completes.",
+    category: "communication",
     available: false,
     href: "/app/connectors/slack",
-    actions: ["Stage notifications", "Approval reminders"],
+    capabilities: ["Stage notifications", "Approval reminders"],
   },
 ];
 
@@ -70,4 +121,14 @@ export function listConnectors(): ConnectorDefinition[] {
 
 export function getConnector(key: string): ConnectorDefinition | undefined {
   return CONNECTOR_DEFINITIONS.find((c) => c.key === key);
+}
+
+/** Connectors grouped by category, in display order; empty groups omitted. */
+export function listConnectorsByCategory(
+  connectors: ConnectorDefinition[] = CONNECTOR_DEFINITIONS,
+): { category: ConnectorCategory; connectors: ConnectorDefinition[] }[] {
+  return CONNECTOR_CATEGORIES.map((category) => ({
+    category,
+    connectors: connectors.filter((c) => c.category === category.key),
+  })).filter((group) => group.connectors.length > 0);
 }
