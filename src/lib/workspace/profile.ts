@@ -8,7 +8,9 @@ import type {
 } from "@/lib/workspace/types";
 
 type Row = {
+  id: string;
   organization_id: string;
+  name: string;
   description: string;
   objectives: unknown;
   template_key: string | null;
@@ -73,7 +75,9 @@ function toProfile(row: Row): WorkspaceProfile {
   const setupStatus: WorkspaceSetupStatus =
     status === "proposed" || status === "ready" ? status : "none";
   return {
+    id: row.id,
     organizationId: row.organization_id,
+    name: row.name?.trim() || "Workspace",
     description: row.description ?? "",
     objectives: parseObjectives(row.objectives),
     templateKey: row.template_key,
@@ -85,12 +89,24 @@ function toProfile(row: Row): WorkspaceProfile {
   };
 }
 
-/** Default empty profile when no row exists yet. */
+function defaultNameFromDescription(description: string): string {
+  const line = description
+    .split(/\n/)
+    .map((s) => s.trim())
+    .find(Boolean);
+  if (!line) return "Workspace";
+  return line.slice(0, 60);
+}
+
+/** Default empty profile when no row exists yet (tests / pre-create). */
 export function emptyWorkspaceProfile(
   organizationId: string,
+  id = "",
 ): WorkspaceProfile {
   return {
+    id,
     organizationId,
+    name: "Workspace",
     description: "",
     objectives: [],
     templateKey: null,
@@ -102,109 +118,187 @@ export function emptyWorkspaceProfile(
   };
 }
 
+export async function getWorkspaceProfileById(
+  workspaceId: string,
+): Promise<WorkspaceProfile | null> {
+  const [row] = await sql<Row>(
+    `select * from workspace_profiles where id = $1`,
+    [workspaceId],
+  );
+  return row ? toProfile(row) : null;
+}
+
+export async function listWorkspaceProfiles(
+  organizationId: string,
+): Promise<WorkspaceProfile[]> {
+  const rows = await sql<Row>(
+    `select * from workspace_profiles
+     where organization_id = $1
+     order by created_at asc, id asc`,
+    [organizationId],
+  );
+  return rows.map(toProfile);
+}
+
+export async function createWorkspaceProfile(input: {
+  organizationId: string;
+  actorSub: string;
+  name?: string;
+}): Promise<WorkspaceProfile> {
+  const id = createId("wsp");
+  const name = (input.name?.trim() || "Workspace").slice(0, 80);
+  const [row] = await sql<Row>(
+    `insert into workspace_profiles (
+       id, organization_id, name, description, objectives,
+       setup_status, updated_by
+     ) values ($1, $2, $3, '', '[]'::jsonb, 'none', $4)
+     returning *`,
+    [id, input.organizationId, name, input.actorSub],
+  );
+  return toProfile(row!);
+}
+
+export async function renameWorkspaceProfile(input: {
+  workspaceId: string;
+  actorSub: string;
+  name: string;
+}): Promise<WorkspaceProfile> {
+  const name = input.name.trim().slice(0, 80) || "Workspace";
+  const [row] = await sql<Row>(
+    `update workspace_profiles
+     set name = $1, updated_by = $2, updated_at = now()
+     where id = $3
+     returning *`,
+    [name, input.actorSub, input.workspaceId],
+  );
+  if (!row) throw new Error("Workspace not found");
+  return toProfile(row);
+}
+
+/**
+ * @deprecated Prefer getWorkspaceProfileById / resolveActiveWorkspace.
+ * Kept for call sites that still pass organizationId during migration —
+ * returns the earliest workspace for the org, or an empty virtual profile.
+ */
 export async function getWorkspaceProfile(
   organizationId: string,
 ): Promise<WorkspaceProfile> {
   const [row] = await sql<Row>(
-    `select * from workspace_profiles where organization_id = $1`,
+    `select * from workspace_profiles
+     where organization_id = $1
+     order by created_at asc, id asc
+     limit 1`,
     [organizationId],
   );
   return row ? toProfile(row) : emptyWorkspaceProfile(organizationId);
 }
 
 export async function saveWorkspaceProposal(input: {
+  workspaceId: string;
   organizationId: string;
   actorSub: string;
   proposal: WorkspaceSetupProposal;
 }): Promise<WorkspaceProfile> {
+  const name = defaultNameFromDescription(input.proposal.description);
   const [row] = await sql<Row>(
-    `insert into workspace_profiles (
-       organization_id, description, objectives, template_key,
-       setup_status, proposed_materials, updated_by
-     ) values ($1, $2, $3::jsonb, $4, 'proposed', $5::jsonb, $6)
-     on conflict (organization_id) do update set
-       description = excluded.description,
-       objectives = excluded.objectives,
-       template_key = excluded.template_key,
+    `update workspace_profiles set
+       name = case
+         when name = 'Workspace' or name = '' then $1
+         else name
+       end,
+       description = $2,
+       objectives = $3::jsonb,
+       template_key = $4,
        setup_status = 'proposed',
-       proposed_materials = excluded.proposed_materials,
-       updated_by = excluded.updated_by,
+       proposed_materials = $5::jsonb,
+       updated_by = $6,
        updated_at = now()
+     where id = $7 and organization_id = $8
      returning *`,
     [
-      input.organizationId,
+      name,
       input.proposal.description,
       JSON.stringify(input.proposal.objectives),
       input.proposal.templateKey,
       JSON.stringify(input.proposal),
       input.actorSub,
+      input.workspaceId,
+      input.organizationId,
     ],
   );
-  return toProfile(row!);
+  if (!row) throw new Error("Workspace not found");
+  return toProfile(row);
 }
 
 export async function markWorkspaceReady(input: {
+  workspaceId: string;
   organizationId: string;
   actorSub: string;
   description: string;
   objectives: WorkspaceObjective[];
   templateKey: string | null;
+  name?: string;
 }): Promise<WorkspaceProfile> {
+  const name =
+    input.name?.trim() ||
+    defaultNameFromDescription(input.description) ||
+    "Workspace";
   const [row] = await sql<Row>(
-    `insert into workspace_profiles (
-       organization_id, description, objectives, template_key,
-       setup_status, proposed_materials, updated_by
-     ) values ($1, $2, $3::jsonb, $4, 'ready', null, $5)
-     on conflict (organization_id) do update set
-       description = excluded.description,
-       objectives = excluded.objectives,
-       template_key = excluded.template_key,
+    `update workspace_profiles set
+       name = case
+         when name = 'Workspace' or name = '' then $1
+         else name
+       end,
+       description = $2,
+       objectives = $3::jsonb,
+       template_key = $4,
        setup_status = 'ready',
        proposed_materials = null,
-       updated_by = excluded.updated_by,
+       updated_by = $5,
        updated_at = now()
+     where id = $6 and organization_id = $7
      returning *`,
     [
-      input.organizationId,
+      name.slice(0, 80),
       input.description,
       JSON.stringify(input.objectives),
       input.templateKey,
       input.actorSub,
+      input.workspaceId,
+      input.organizationId,
     ],
   );
-  return toProfile(row!);
+  if (!row) throw new Error("Workspace not found");
+  return toProfile(row);
 }
 
 export async function updateWorkspaceObjectives(input: {
+  workspaceId: string;
   organizationId: string;
   actorSub: string;
   description?: string;
   objectives: WorkspaceObjective[];
 }): Promise<WorkspaceProfile> {
-  const current = await getWorkspaceProfile(input.organizationId);
+  const current = await getWorkspaceProfileById(input.workspaceId);
+  if (!current || current.organizationId !== input.organizationId) {
+    throw new Error("Workspace not found");
+  }
   const description =
     input.description !== undefined ? input.description : current.description;
   const [row] = await sql<Row>(
-    `insert into workspace_profiles (
-       organization_id, description, objectives, template_key,
-       setup_status, proposed_materials, updated_by
-     ) values ($1, $2, $3::jsonb, $4, $5, $6::jsonb, $7)
-     on conflict (organization_id) do update set
-       description = excluded.description,
-       objectives = excluded.objectives,
-       updated_by = excluded.updated_by,
+    `update workspace_profiles set
+       description = $1,
+       objectives = $2::jsonb,
+       updated_by = $3,
        updated_at = now()
+     where id = $4 and organization_id = $5
      returning *`,
     [
-      input.organizationId,
       description,
       JSON.stringify(input.objectives),
-      current.templateKey,
-      current.setupStatus === "none" ? "none" : current.setupStatus,
-      current.proposedMaterials
-        ? JSON.stringify(current.proposedMaterials)
-        : null,
       input.actorSub,
+      input.workspaceId,
+      input.organizationId,
     ],
   );
   return toProfile(row!);

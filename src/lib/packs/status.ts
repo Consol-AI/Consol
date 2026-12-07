@@ -39,12 +39,13 @@ function connectorStatus(
   };
 }
 
-/** Per-pack activation + connector blocker status for Home. */
+/** Per-pack activation + connector blocker status for Home / hub. */
 export async function listPackStatuses(
   organizationId: string,
+  workspaceId: string,
 ): Promise<PackStatus[]> {
   const [activated, connected] = await Promise.all([
-    listActivatedPacks(organizationId),
+    listActivatedPacks(workspaceId),
     connectedProviders(organizationId),
   ]);
   const activatedMap = new Map(

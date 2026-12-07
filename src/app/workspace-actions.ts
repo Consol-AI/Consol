@@ -6,9 +6,14 @@ import { ensureWorkspace } from "@/lib/factory";
 import { createId } from "@/lib/id";
 import { getPack, listPacks } from "@/lib/packs/registry";
 import {
+  createWorkspaceProfile,
+  getWorkspaceProfileById,
+  listWorkspaceProfiles,
   materializeWorkspaceSetup,
   proposeWorkspaceSetup,
+  resolveActiveWorkspace,
   saveWorkspaceProposal,
+  writeActiveWorkspaceId,
 } from "@/lib/workspace";
 import type {
   WorkspaceObjective,
@@ -92,7 +97,20 @@ export async function proposeWorkspaceAction(
       description: description || null,
     });
     const org = await ensureWorkspace(viewer);
+    let active = await resolveActiveWorkspace({
+      organizationId: org.id,
+      actorSub: viewer.sub,
+    });
+    if (!active.id) {
+      active = await createWorkspaceProfile({
+        organizationId: org.id,
+        actorSub: viewer.sub,
+        name: "Workspace",
+      });
+    }
+    await writeActiveWorkspaceId(active.id);
     await saveWorkspaceProposal({
+      workspaceId: active.id,
       organizationId: org.id,
       actorSub: viewer.sub,
       proposal,
@@ -138,9 +156,22 @@ export async function confirmWorkspaceSetupAction(
   };
 
   const org = await ensureWorkspace(viewer);
+  let active = await resolveActiveWorkspace({
+    organizationId: org.id,
+    actorSub: viewer.sub,
+  });
+  if (!active.id) {
+    active = await createWorkspaceProfile({
+      organizationId: org.id,
+      actorSub: viewer.sub,
+      name: "Workspace",
+    });
+  }
 
   try {
+    await writeActiveWorkspaceId(active.id);
     await materializeWorkspaceSetup({
+      workspaceId: active.id,
       organizationId: org.id,
       actorSub: viewer.sub,
       proposal,
@@ -170,10 +201,13 @@ export async function addWorkspacePackAction(
   if (!getPack(packId)) return { error: "Unknown capability pack." };
 
   const org = await ensureWorkspace(viewer);
+  const active = await resolveActiveWorkspace({
+    organizationId: org.id,
+    actorSub: viewer.sub,
+  });
+  if (!active.id) return { error: "Create a workspace first." };
   const { activatePack } = await import("@/lib/packs/activate");
-  const { getWorkspaceProfile } = await import("@/lib/workspace/profile");
-  const profile = await getWorkspaceProfile(org.id);
-  const templateKey = profile.templateKey;
+  const templateKey = active.templateKey;
   const { getWorkspaceTemplate } = await import("@/lib/workspace/templates");
   const includeListingSeeds = templateKey
     ? Boolean(getWorkspaceTemplate(templateKey)?.includeListingSeeds)
@@ -182,6 +216,7 @@ export async function addWorkspacePackAction(
   try {
     const result = await activatePack({
       organizationId: org.id,
+      workspaceId: active.id,
       packId,
       actorSub: viewer.sub,
       includeListingSeeds,
@@ -195,6 +230,71 @@ export async function addWorkspacePackAction(
   }
 }
 
+/** Create another workspace in the org and switch to it for setup. */
+export async function createWorkspaceAction(
+  _prev: WorkspaceActionState,
+  formData: FormData,
+): Promise<WorkspaceActionState> {
+  let viewer;
+  try {
+    viewer = await requireViewer();
+  } catch {
+    return { error: "Sign in required." };
+  }
+
+  const name = String(formData.get("name") ?? "").trim().slice(0, 80);
+  const org = await ensureWorkspace(viewer);
+
+  try {
+    const created = await createWorkspaceProfile({
+      organizationId: org.id,
+      actorSub: viewer.sub,
+      name: name || "New workspace",
+    });
+    await writeActiveWorkspaceId(created.id);
+    redirect("/app/workspace/setup");
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    const message =
+      error instanceof Error ? error.message : "Could not create workspace.";
+    return { error: message };
+  }
+}
+
+/** Switch the active workspace cookie and reload the hub. */
+export async function switchWorkspaceAction(
+  _prev: WorkspaceActionState,
+  formData: FormData,
+): Promise<WorkspaceActionState> {
+  let viewer;
+  try {
+    viewer = await requireViewer();
+  } catch {
+    return { error: "Sign in required." };
+  }
+
+  const workspaceId = String(formData.get("workspaceId") ?? "").trim();
+  if (!workspaceId) return { error: "Pick a workspace." };
+
+  const org = await ensureWorkspace(viewer);
+  const profile = await getWorkspaceProfileById(workspaceId);
+  if (!profile || profile.organizationId !== org.id) {
+    return { error: "Workspace not found." };
+  }
+
+  try {
+    await writeActiveWorkspaceId(profile.id);
+    redirect(
+      profile.setupStatus === "ready" ? "/app/workspace" : "/app/workspace/setup",
+    );
+  } catch (error) {
+    if (isRedirectError(error)) throw error;
+    const message =
+      error instanceof Error ? error.message : "Could not switch workspace.";
+    return { error: message };
+  }
+}
+
 /** Expose pack catalog to client forms without importing server modules. */
 export async function listPackOptionsAction(): Promise<
   { id: string; outcome: string; summary: string }[]
@@ -204,5 +304,19 @@ export async function listPackOptionsAction(): Promise<
     id: p.id,
     outcome: p.outcome,
     summary: p.summary,
+  }));
+}
+
+/** Lightweight list for the switcher UI. */
+export async function listWorkspaceOptionsAction(): Promise<
+  { id: string; name: string; setupStatus: string }[]
+> {
+  const viewer = await requireViewer();
+  const org = await ensureWorkspace(viewer);
+  const rows = await listWorkspaceProfiles(org.id);
+  return rows.map((w) => ({
+    id: w.id,
+    name: w.name,
+    setupStatus: w.setupStatus,
   }));
 }

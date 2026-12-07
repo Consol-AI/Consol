@@ -8,6 +8,10 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { getViewer, hasAppSession } from "@/lib/auth";
 import { ensureWorkspace } from "@/lib/factory";
 import { listChatSessions } from "@/lib/sessions";
+import {
+  listWorkspaceProfiles,
+  resolveActiveWorkspace,
+} from "@/lib/workspace";
 
 const SIDEBAR_SESSIONS = 10;
 
@@ -15,11 +19,18 @@ async function DesktopSidebar() {
   const viewer = await getViewer();
   if (!viewer) return null;
   const org = await ensureWorkspace(viewer);
-  const sessions = await listChatSessions({
-    organizationId: org.id,
-    viewerSub: viewer.sub,
-    limit: SIDEBAR_SESSIONS,
-  });
+  const [sessions, active, workspaces] = await Promise.all([
+    listChatSessions({
+      organizationId: org.id,
+      viewerSub: viewer.sub,
+      limit: SIDEBAR_SESSIONS,
+    }),
+    resolveActiveWorkspace({
+      organizationId: org.id,
+      actorSub: viewer.sub,
+    }),
+    listWorkspaceProfiles(org.id),
+  ]);
   return (
     <div className="hidden md:flex">
       <AppSidebar
@@ -31,6 +42,14 @@ async function DesktopSidebar() {
           title: s.title,
           last_message_at: s.last_message_at,
         }))}
+        activeWorkspace={
+          active.id ? { id: active.id, name: active.name } : null
+        }
+        workspaces={workspaces.map((w) => ({
+          id: w.id,
+          name: w.name,
+          setupStatus: w.setupStatus,
+        }))}
       />
     </div>
   );
@@ -40,11 +59,16 @@ async function MobileChrome() {
   const viewer = await getViewer();
   if (!viewer) return null;
   const org = await ensureWorkspace(viewer);
+  const active = await resolveActiveWorkspace({
+    organizationId: org.id,
+    actorSub: viewer.sub,
+  });
   return (
     <AppMobileBar
       orgName={org.name}
       viewerName={viewer.name}
       canSignOut={hasAppSession(viewer)}
+      workspaceName={active.name}
     />
   );
 }

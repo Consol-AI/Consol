@@ -55,12 +55,14 @@ export function HomeOverview({
   overview,
   packStatuses = [],
   workspaceSetupStatus = "none",
+  workspaceName,
 }: {
   organizationId: string;
   orgName: string;
   overview: Overview;
   packStatuses?: PackStatus[];
   workspaceSetupStatus?: WorkspaceSetupStatus;
+  workspaceName?: string;
 }) {
   const { counts } = overview;
   const workspaceReady = workspaceSetupStatus === "ready";
@@ -76,7 +78,9 @@ export function HomeOverview({
         <header className="animate-rise flex flex-col gap-4">
           <div className="flex flex-wrap items-end justify-between gap-4">
             <div className="min-w-0">
-              <p className="text-[12px] text-[var(--console-faint)]">{orgName}</p>
+              <p className="text-[12px] text-[var(--console-faint)]">
+                {workspaceName ? `${workspaceName} · ${orgName}` : orgName}
+              </p>
               <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
                 Home
               </h1>

@@ -27,10 +27,22 @@ export async function activatePackAction(
   }
 
   const org = await ensureWorkspace(viewer);
+  const { resolveActiveWorkspace, writeActiveWorkspaceId } = await import(
+    "@/lib/workspace"
+  );
+  const active = await resolveActiveWorkspace({
+    organizationId: org.id,
+    actorSub: viewer.sub,
+  });
+  if (!active.id) {
+    return { error: "Set up a workspace before activating packs." };
+  }
 
   try {
+    await writeActiveWorkspaceId(active.id);
     const result = await activatePack({
       organizationId: org.id,
+      workspaceId: active.id,
       packId,
       actorSub: viewer.sub,
     });

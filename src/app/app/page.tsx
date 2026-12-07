@@ -3,7 +3,7 @@ import { requirePageViewer } from "@/lib/auth";
 import { ensureWorkspace } from "@/lib/factory";
 import { getHomeOverview } from "@/lib/home/overview";
 import { listPackStatuses } from "@/lib/packs";
-import { getWorkspaceProfile } from "@/lib/workspace";
+import { resolveActiveWorkspace } from "@/lib/workspace";
 
 /**
  * Home: workspace overview + capability packs once setup is ready.
@@ -12,13 +12,16 @@ import { getWorkspaceProfile } from "@/lib/workspace";
 export default async function AppHomePage() {
   const viewer = await requirePageViewer();
   const org = await ensureWorkspace(viewer);
-  const [overview, packStatuses, profile] = await Promise.all([
+  const active = await resolveActiveWorkspace({
+    organizationId: org.id,
+    actorSub: viewer.sub,
+  });
+  const [overview, packStatuses] = await Promise.all([
     getHomeOverview({
       organizationId: org.id,
       viewerSub: viewer.sub,
     }),
-    listPackStatuses(org.id),
-    getWorkspaceProfile(org.id),
+    active.id ? listPackStatuses(org.id, active.id) : Promise.resolve([]),
   ]);
   return (
     <HomeOverview
@@ -26,7 +29,8 @@ export default async function AppHomePage() {
       orgName={org.name}
       overview={overview}
       packStatuses={packStatuses}
-      workspaceSetupStatus={profile.setupStatus}
+      workspaceSetupStatus={active.setupStatus}
+      workspaceName={active.name}
     />
   );
 }

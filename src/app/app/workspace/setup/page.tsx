@@ -3,18 +3,22 @@ import { requirePageViewer } from "@/lib/auth";
 import { ensureWorkspace } from "@/lib/factory";
 import { listPacks } from "@/lib/packs/registry";
 import {
-  getWorkspaceProfile,
   listWorkspaceTemplates,
+  resolveActiveWorkspace,
 } from "@/lib/workspace";
 
 export default async function WorkspaceSetupPage() {
   const viewer = await requirePageViewer();
   const org = await ensureWorkspace(viewer);
-  const profile = await getWorkspaceProfile(org.id);
+  const profile = await resolveActiveWorkspace({
+    organizationId: org.id,
+    actorSub: viewer.sub,
+  });
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto">
       <WorkspaceSetupWizard
+        workspaceName={profile.name}
         templates={listWorkspaceTemplates().map((t) => ({
           key: t.key,
           name: t.name,

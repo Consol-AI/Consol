@@ -1,7 +1,18 @@
 export {
+  ACTIVE_WORKSPACE_COOKIE,
+  activeWorkspaceCookieOptions,
+  readActiveWorkspaceId,
+  resolveActiveWorkspace,
+  writeActiveWorkspaceId,
+} from "@/lib/workspace/active";
+export {
+  createWorkspaceProfile,
   emptyWorkspaceProfile,
   getWorkspaceProfile,
+  getWorkspaceProfileById,
+  listWorkspaceProfiles,
   markWorkspaceReady,
+  renameWorkspaceProfile,
   saveWorkspaceProposal,
   updateWorkspaceObjectives,
 } from "@/lib/workspace/profile";

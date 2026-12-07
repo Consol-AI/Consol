@@ -20,7 +20,10 @@ export type WorkspaceSetupProposal = {
 };
 
 export type WorkspaceProfile = {
+  id: string;
   organizationId: string;
+  /** Display name in the switcher. */
+  name: string;
   description: string;
   objectives: WorkspaceObjective[];
   templateKey: string | null;

@@ -19,6 +19,7 @@ export type MaterializeResult = {
  * Idempotent pack activation; always writes the ready profile.
  */
 export async function materializeWorkspaceSetup(input: {
+  workspaceId: string;
   organizationId: string;
   actorSub: string;
   proposal: WorkspaceSetupProposal;
@@ -35,6 +36,7 @@ export async function materializeWorkspaceSetup(input: {
   for (const packId of packIds) {
     const result = await activatePack({
       organizationId: input.organizationId,
+      workspaceId: input.workspaceId,
       packId,
       actorSub: input.actorSub,
       includeListingSeeds,
@@ -51,6 +53,7 @@ export async function materializeWorkspaceSetup(input: {
   );
 
   const profile = await markWorkspaceReady({
+    workspaceId: input.workspaceId,
     organizationId: input.organizationId,
     actorSub: input.actorSub,
     description: input.proposal.description,
