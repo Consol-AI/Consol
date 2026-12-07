@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useMemo, useState } from "react";
+import { useActionState, useMemo, useState } from "react";
 import {
   confirmWorkspaceSetupAction,
   proposeWorkspaceAction,
@@ -32,9 +32,8 @@ export function WorkspaceSetupWizard({
   packs: PackOption[];
   initialProposal?: WorkspaceSetupProposal | null;
 }) {
-  const [proposal, setProposal] = useState<WorkspaceSetupProposal | null>(
-    initialProposal,
-  );
+  /** When true, stay on the pick step even if a proposal exists (Back). */
+  const [forcePick, setForcePick] = useState(false);
   const [templateKey, setTemplateKey] = useState(
     initialProposal?.templateKey ?? "",
   );
@@ -50,11 +49,11 @@ export function WorkspaceSetupWizard({
     initial,
   );
 
-  useEffect(() => {
-    if (proposeState.proposal) setProposal(proposeState.proposal);
-  }, [proposeState.proposal]);
-
-  const reviewProposal = confirmState.proposal ?? proposal;
+  const reviewProposal = forcePick
+    ? null
+    : (confirmState.proposal ??
+      proposeState.proposal ??
+      initialProposal);
 
   const objectivesJson = useMemo(
     () => JSON.stringify(reviewProposal?.objectives ?? []),
@@ -169,7 +168,7 @@ export function WorkspaceSetupWizard({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={() => setProposal(null)}
+              onClick={() => setForcePick(true)}
               className="inline-flex h-9 items-center rounded-md bg-white px-4 text-[13px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] hover:bg-[var(--console-hover)]"
             >
               Back
@@ -203,7 +202,11 @@ export function WorkspaceSetupWizard({
         </p>
       </header>
 
-      <form action={proposeAction} className="flex flex-col gap-5">
+      <form
+        action={proposeAction}
+        onSubmit={() => setForcePick(false)}
+        className="flex flex-col gap-5"
+      >
         <fieldset>
           <legend className="text-[12px] font-medium text-[var(--console-ink)]">
             Template
