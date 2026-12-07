@@ -78,6 +78,12 @@ export type ConnectorDefaults = {
   /** How many days each sync asks the provider for. */
   syncWindowDays: number;
   /**
+   * Window lengths a connection may choose instead (saved as
+   * `config.windowDays` through the settings form). Anything else falls back
+   * to `syncWindowDays`.
+   */
+  windowOptions?: number[];
+  /**
    * Provider reporting lag (e.g. Search Console ≈ 2–3 days). The sync range
    * ends this many days before today; the lag is reported, never "stale".
    */
@@ -122,6 +128,37 @@ export type ConnectorSyncResult = {
   facts: ConnectorFactWrite[];
   /** Last day the provider had complete data for; defaults to range.end. */
   dataThrough?: string;
+  /**
+   * Extra provenance added to every fact from this run (e.g. the property).
+   * Keys match `^[a-z_]{1,32}$`, values are capped at 200 characters and
+   * redacted, and they can't replace the framework's own provenance keys.
+   */
+  tags?: Record<string, string>;
+};
+
+/** One field in a connector's settings form (e.g. the selected property). */
+export type ConnectorSettingField = {
+  name: string;
+  label: string;
+  help?: string;
+  kind: "select";
+  options: { value: string; label: string }[];
+  /** Currently saved value ("" when unset). */
+  value: string;
+  required?: boolean;
+};
+
+/**
+ * Optional per-connection settings. `describe` builds the form (it may call
+ * the provider, e.g. to list properties); `validate` turns the submitted
+ * form into the config to save, or throws `ConnectorError("config")`.
+ */
+export type ConnectorSettingsSpec = {
+  describe(ctx: ConnectorContext): Promise<ConnectorSettingField[]>;
+  validate(
+    ctx: ConnectorContext,
+    input: Record<string, string>,
+  ): Promise<Record<string, unknown>>;
 };
 
 export type ConnectorTestResult =
@@ -144,6 +181,8 @@ export type ConnectorAdapter = {
     ctx: ConnectorContext,
     request: { range: SyncRange; signal: AbortSignal },
   ): Promise<ConnectorSyncResult>;
+  /** Per-connection settings form (property, window, …). */
+  settings?: ConnectorSettingsSpec;
   /** Provider-side cleanup on disconnect (best-effort; errors are ignored). */
   disconnect?(ctx: ConnectorContext): Promise<void>;
   /** Optional live probe merged into the stored-state health. */

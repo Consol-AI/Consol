@@ -3,10 +3,17 @@ import {
   disconnectConnectorAction,
   setConnectorAccessModeAction,
   syncConnectorAction,
+  updateConnectorConfigAction,
   updateConnectorScheduleAction,
 } from "@/app/connector-actions";
 import type { ConnectorSyncRun } from "@/lib/connectors/sync";
-import type { ConnectorHealth } from "@/lib/connectors/types";
+import type { ConnectorHealth, ConnectorSettingField } from "@/lib/connectors/types";
+
+/** Adapter settings form state: fields, a fixed-wording load error, or none. */
+export type ConnectorSettingsState =
+  | { ok: true; fields: ConnectorSettingField[] }
+  | { ok: false; error: string }
+  | null;
 
 const STATE_LABEL: Record<ConnectorHealth["state"], string> = {
   not_connected: "Not connected",
@@ -36,6 +43,8 @@ const ERROR_TEXT: Record<string, string> = {
   auth: "Reconnect required.",
   test_failed: "The connection test failed, so nothing was saved.",
   invalid_schedule: "That schedule isn't valid.",
+  invalid_settings:
+    "Those settings couldn't be saved. Choose a property this account can read and one of the listed date ranges.",
 };
 
 function time(iso: string | null): string {
@@ -67,6 +76,7 @@ export function ConnectorStatusCard({
   supportsWrite,
   runs,
   timezone,
+  settings = null,
   query,
 }: {
   health: ConnectorHealth;
@@ -78,8 +88,16 @@ export function ConnectorStatusCard({
   supportsWrite: boolean;
   runs: ConnectorSyncRun[];
   timezone: string;
+  /** Adapter settings (e.g. property and date range), when it has any. */
+  settings?: ConnectorSettingsState;
   /** Only fixed codes are rendered; free text from the URL never is. */
-  query: { error?: string; connected?: string; synced?: string; warning?: string };
+  query: {
+    error?: string;
+    connected?: string;
+    synced?: string;
+    saved?: string;
+    warning?: string;
+  };
 }) {
   const connected = health.state !== "not_connected";
   const error = query.error ? (ERROR_TEXT[query.error] ?? "Something went wrong.") : null;
@@ -107,6 +125,11 @@ export function ConnectorStatusCard({
       {query.synced ? (
         <p className="text-[12px] text-[var(--console-muted)]">Sync queued.</p>
       ) : null}
+      {query.saved === "settings" ? (
+        <p className="text-[12px] text-[var(--console-muted)]">
+          Settings saved. A sync is queued.
+        </p>
+      ) : null}
       {query.warning === "extra_scopes_ignored" ? (
         <p className="text-[12px] text-amber-700">
           The provider granted extra scopes; Consol stored only the ones it asked for.
@@ -125,10 +148,55 @@ export function ConnectorStatusCard({
                 : "Never"
             }
           />
+          <Row label="Last sync attempt" value={time(health.lastSyncAt)} />
           <Row label="Data through" value={health.dataThrough ?? "—"} />
           <Row label="Next sync" value={time(health.nextSyncAt)} />
           {health.error ? <Row label="Last error" value={health.error.message} /> : null}
         </div>
+      ) : null}
+
+      {connected && settings && !settings.ok ? (
+        <p className="text-[12px] text-red-700">Settings unavailable: {settings.error}</p>
+      ) : null}
+
+      {connected && settings?.ok ? (
+        <form
+          action={updateConnectorConfigAction}
+          className="space-y-2 border-t border-[var(--console-line)] pt-3"
+        >
+          <input type="hidden" name="connector" value={health.key} />
+          <h3 className="text-[12px] font-semibold text-[var(--console-ink)]">Settings</h3>
+          {settings.fields.map((field) => (
+            <label key={field.name} className="block text-[12px] text-[var(--console-muted)]">
+              {field.label}
+              <select
+                name={`setting:${field.name}`}
+                defaultValue={field.value}
+                required={field.required}
+                className="mt-1 block w-full rounded-md bg-[var(--console-panel)] px-2 py-1.5 text-[12px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)]"
+              >
+                {field.value === "" ? (
+                  <option value="" disabled>
+                    Choose…
+                  </option>
+                ) : null}
+                {field.options.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              {field.help ? (
+                <span className="mt-1 block text-[11px] text-[var(--console-faint)]">
+                  {field.help}
+                </span>
+              ) : null}
+            </label>
+          ))}
+          <button type="submit" className={button}>
+            Save settings
+          </button>
+        </form>
       ) : null}
 
       {!connected && apiKeyLabel ? (

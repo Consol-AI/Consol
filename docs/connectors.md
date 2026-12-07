@@ -50,13 +50,37 @@ defineConnector({
   name: "Acme Analytics",      // shown to people and cited by Forge
   factKeyPrefix: "acme_",      // every fact key must start with this
   auth: { kind: "oauth2", ... } | { kind: "api_key", label: "API key" },
-  defaults: { scheduleCron, staleAfterMs, syncWindowDays, expectedDataLagDays },
+  defaults: { scheduleCron, staleAfterMs, syncWindowDays, windowOptions?, expectedDataLagDays },
   test(ctx),
-  sync(ctx, { range, signal }),
+  sync(ctx, { range, signal }),   // → { facts, dataThrough?, tags? }
+  settings?: { describe(ctx), validate(ctx, input) },
   disconnect?(ctx),
   health?(ctx),
 });
 ```
+
+### Settings (per-connection config)
+
+Connectors that need a choice from the user (a property, an account, a date
+range) implement `settings`:
+
+- `describe(ctx)` returns select fields with their options and current value.
+  It may call the provider, e.g. to list properties.
+- `validate(ctx, input)` gets the submitted form and returns the config to save,
+  or throws `ConnectorError("config")`. Re-check values against the provider;
+  never trust the submitted value.
+
+The generic connector page renders the form in `ConnectorStatusCard` and saves
+it through `updateConnectorConfig()` (`updateConnectorConfigAction`). Saving
+merges the result into `organization_connections.config`, turns on the default
+schedule if the connection has none (e.g. rows from before the framework), and
+queues a sync.
+
+### Sync window
+
+Each sync covers `syncWindowDays`, ending `expectedDataLagDays` ago. If the
+adapter lists `windowOptions` (e.g. `[7, 28, 90]`), a connection can pick one
+of them as `config.windowDays`. Any other value falls back to `syncWindowDays`.
 
 `ctx` gives the adapter:
 
@@ -103,6 +127,10 @@ Don't store credentials anywhere else.
   it asked for. If a provider grants a write scope to a read-mode connection,
   the callback revokes the token and saves nothing. Other extra scopes are left
   out of the stored scope, and the user sees a warning.
+- Before each sync, the framework checks the stored scope. A connection holding
+  scopes the connector doesn't request (e.g. a grant made before the framework)
+  fails with `auth` ("Reconnect required"), so the user reconnects with exactly
+  the requested scopes.
 - `sync()` must be read-only. Any write operation must call `ctx.assertWrite()`
   first. It throws `write_not_enabled` in read mode.
 
@@ -127,6 +155,10 @@ Don't store credentials anywhere else.
   `connection_id`, `period_start`/`period_end`, and provenance
   `{ source, connector, synced_at, period_start, period_end, run_id }`. The
   fact's run history keeps a time series.
+- `sync()` can also return `tags` (e.g. `{ property, window_days }`), which are
+  added to every fact's provenance. Keys must match `^[a-z_]{1,32}$`, values
+  are capped at 200 characters and redacted, and tags can't replace the keys
+  above.
 - Connector Facts are read-only in the Facts UI. Clicking "Refresh" queues a
   sync of the connector.
 - The framework never overwrites a fact whose key belongs to a hand-made fact
@@ -214,30 +246,47 @@ Forge is told to state the data's age whenever it cites a stale or failing sourc
 - `src/lib/connectors/connectors.pglite.test.ts` exercises the framework end to
   end with a fake connector: connect, test, sync, health and disconnect;
   retries; overlapping runs; and a leak test that checks no table contains the
-  credential after a failing sync.
+  credential after a failing sync. It also runs Search Console end to end
+  (settings, on-demand and scheduled sync, tagged facts, health errors, leaks).
 - `npm test` runs all of these.
 
-## Walkthrough: building Google Search Console on the framework
+## Example: Google Search Console
 
-1. Create `src/lib/connectors/adapters/search-console/` from the template, with
-   `key: "search-console"`, so existing connections and the Google Cloud
-   redirect URI keep working, and `factKeyPrefix: "gsc_"`.
-2. Set `auth`:
-   - `kind: "oauth2"`
-   - Google authorize, token and revoke URLs
-   - `clientEnv: { id: "GOOGLE_CLIENT_ID", secret: "GOOGLE_CLIENT_SECRET" }`
-   - `scopes.read: ["openid", "email", "profile", "https://www.googleapis.com/auth/webmasters.readonly"]`
-   - `authorizeParams: { access_type: "offline", prompt: "consent" }`
-   - `describeAccount` reusing `fetchSearchConsoleUser`
-3. Store the selected property in the connection's `config` (`setConnectionConfig`).
-   If `sync()` runs before a property is chosen, it should throw
-   `new ConnectorError("config")`.
-4. Set `defaults`: `scheduleCron: "0 6 * * *"`, `staleAfterMs: 36h`,
-   `syncWindowDays: 28`, `expectedDataLagDays: 3`.
-5. In `sync()`, call `searchAnalytics.query` for the range and return a handful
-   of aggregates, such as `gsc_clicks_28d`, `gsc_impressions_28d`, `gsc_ctr_28d`
-   and `gsc_avg_position_28d`, each with the range as its period.
-6. Add the adapter to `BUILT_IN_CONNECTORS`. Delete the dedicated
-   `/api/connectors/search-console/oauth/*` routes and the
-   `/app/connectors/search-console` page. The generic route serves the same
-   callback URL, so nothing changes in Google Cloud.
+`src/lib/connectors/adapters/search-console/` is the reference adapter:
+
+- **Identity:** `key: "search-console"` (so existing rows, the
+  `/app/connectors/search-console` URL, `SEARCH_CONSOLE_OAUTH_REDIRECT_URI` and
+  the Google Cloud redirect URI keep working) and `factKeyPrefix: "gsc_"`.
+- **Auth:** Google OAuth with **only**
+  `https://www.googleapis.com/auth/webmasters.readonly`, with no sign-in scopes
+  and no write scopes. `authorizeParams` is `{ access_type: "offline", prompt: "consent" }`.
+  Without identity scopes there's no email address, so `describeAccount` labels
+  the account from `sites.list` ("Google account · 3 Search Console
+  properties"). Grants from before the framework included `openid email profile`,
+  so the stored-scope check asks those users to reconnect.
+- **Settings:** a property (verified entries from `sites.list`) and a window
+  of 7, 28 or 90 days (`windowOptions`). Saving re-checks the property against
+  the live list.
+- **Defaults:** daily at 06:00 UTC, stale after 36h, 28-day window, 3-day lag.
+- **Sync** (read-only):
+  1. Checks the property against `sites.list`.
+  2. Runs one dimensionless `searchAnalytics.query` for the totals.
+  3. Runs paged `query` and `page` dimension queries (`rowLimit`/`startRow`,
+     stopping on a short page or after `MAX_PAGES`).
+  4. Uses `dataState: "final"` for every query.
+- **Facts** (`{w}` = `7d`/`28d`/`90d`): `gsc_property`, `gsc_clicks_{w}`,
+  `gsc_impressions_{w}`, `gsc_ctr_{w}`, `gsc_avg_position_{w}`,
+  `gsc_queries_count_{w}`, `gsc_pages_count_{w}`, `gsc_top_queries_{w}` and
+  `gsc_top_pages_{w}` (top 10 by clicks). Tags are
+  `{ property, window_days }`.
+- **No invented values:**
+  - Totals come from the API, never summed rows.
+  - CTR and position are left out when impressions are 0.
+  - Counts are left out when paging hits the cap.
+  - A malformed row fails the sync.
+- **Errors:**
+  - 401, or a failed refresh: `auth` ("Reconnect required").
+  - No property chosen: `config` ("Choose a Search Console property").
+  - Property missing from `sites.list`, or a 403 on the query: `config` ("No
+    access to the selected property").
+  - 429 and 5xx: retried.

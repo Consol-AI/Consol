@@ -9,6 +9,7 @@ import type {
   ConnectorAdapter,
   ConnectorFactWrite,
 } from "@/lib/connectors/types";
+import { redact } from "@/lib/connectors/redact";
 import { createId } from "@/lib/id";
 import { persistHydration } from "@/lib/facts/store";
 
@@ -65,6 +66,35 @@ export function validateConnectorFacts(
   return problems;
 }
 
+const TAG_KEY_RE = /^[a-z_]{1,32}$/;
+const TAG_VALUE_MAX = 200;
+/** Provenance keys the framework owns; adapter tags can't replace them. */
+const RESERVED_PROVENANCE_KEYS = new Set([
+  "source",
+  "connector",
+  "synced_at",
+  "period_start",
+  "period_end",
+  "run_id",
+]);
+
+/**
+ * Clean adapter-supplied provenance tags: valid keys only, no reserved keys,
+ * string values capped and redacted.
+ */
+export function sanitizeProvenanceTags(
+  tags: Record<string, unknown> | undefined,
+  secrets: readonly string[] = [],
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [key, raw] of Object.entries(tags ?? {})) {
+    if (!TAG_KEY_RE.test(key) || RESERVED_PROVENANCE_KEYS.has(key)) continue;
+    if (typeof raw !== "string" && typeof raw !== "number" && typeof raw !== "boolean") continue;
+    out[key] = redact(String(raw), secrets).slice(0, TAG_VALUE_MAX);
+  }
+  return out;
+}
+
 type ExistingRow = {
   id: string;
   key: string;
@@ -78,9 +108,14 @@ export async function writeConnectorFacts(input: {
   connectionId: string;
   runId: string;
   facts: ConnectorFactWrite[];
+  /** Extra provenance for every fact (see `ConnectorSyncResult.tags`). */
+  tags?: Record<string, string>;
+  /** Credentials to redact from tag values. */
+  secrets?: readonly string[];
   syncedAt: Date;
 }): Promise<number> {
   const { adapter, facts } = input;
+  const tags = sanitizeProvenanceTags(input.tags, input.secrets);
   const problems = validateConnectorFacts(adapter, facts);
   if (problems.length) {
     // Adapter bug, not something the user can fix by reconnecting.
@@ -158,6 +193,7 @@ export async function writeConnectorFacts(input: {
       asOf: fact.asOf ? new Date(fact.asOf) : input.syncedAt,
       hydratedBy: `connector:${adapter.key}`,
       provenance: {
+        ...tags,
         source: adapter.name,
         connector: adapter.key,
         synced_at: syncedAt,

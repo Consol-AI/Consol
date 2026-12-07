@@ -9,6 +9,7 @@ import path from "node:path";
 import { before, describe, it } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { ConnectorError } from "@/lib/connectors/errors";
+import { fakeFetch } from "@/lib/connectors/testing";
 import type { ConnectorAdapter } from "@/lib/connectors/types";
 
 const skip = Boolean(process.env.DATABASE_URL?.trim());
@@ -309,5 +310,209 @@ describe("connector framework against Postgres (PGlite)", { skip }, () => {
       )
     ).rows[0]!;
     assert.match(lastRun.error, /Unexpected error \(ref csr_/);
+  });
+
+  it("Search Console: settings → on-demand + scheduled sync → tagged facts; health errors; no leaks", async () => {
+    const { saveConnectorCredentials } = await import("@/lib/connectors/credentials");
+    const { searchConsoleConnector, WEBMASTERS_READONLY_SCOPE } = await import(
+      "@/lib/connectors/adapters/search-console/adapter"
+    );
+    const { getConnectorSettings, updateConnectorConfig, disconnectConnector } = await import(
+      "@/lib/connectors/lifecycle"
+    );
+    const { runConnectorSync } = await import("@/lib/connectors/sync");
+    const { getConnectorConnection } = await import("@/lib/connectors/connections");
+    const { getOneConnectorHealth } = await import("@/lib/connectors/health");
+    const { handleConnectorSyncJob } = await import("@/lib/connectors/job");
+    type Job = import("@/lib/jobs/queue").Job;
+
+    const GSC_TOKEN = "ya29.gsc-SECRET-access-0987654321";
+    const GSC_REFRESH = "1//gsc-refresh-SECRET-abcdefgh";
+    const PROPERTY = "sc-domain:example.com";
+    let sitesStatus = 200;
+    let sites = [{ siteUrl: PROPERTY, permissionLevel: "siteFullUser" }];
+    const gscFetch = fakeFetch([
+      {
+        match: /\/webmasters\/v3\/sites$/,
+        get status() {
+          return sitesStatus;
+        },
+        json: () => ({ siteEntry: sites }),
+      },
+      {
+        match: "/searchAnalytics/query",
+        method: "POST",
+        json: (_url: string, init?: RequestInit) => {
+          const body = JSON.parse(String(init?.body)) as { dimensions?: string[] };
+          if (!body.dimensions) {
+            return { rows: [{ clicks: 321, impressions: 9876, ctr: 0.0325, position: 8.4 }] };
+          }
+          return {
+            rows: [
+              { keys: [body.dimensions[0] === "query" ? "padel courts" : "https://example.com/"], clicks: 40, impressions: 900, ctr: 0.0444, position: 5.2 },
+            ],
+          };
+        },
+      },
+    ]);
+
+    // An existing (pre-framework) row: no schedule and no config yet.
+    await saveConnectorCredentials({
+      adapter: searchConsoleConnector,
+      organizationId: ORG,
+      actorSub: ME,
+      account: { id: "search-console", label: "Google account · 1 Search Console property" },
+      secret: GSC_TOKEN,
+      refreshToken: GSC_REFRESH,
+      expiresAt: new Date(Date.now() + 3_600_000),
+      scope: WEBMASTERS_READONLY_SCOPE,
+      accessMode: "read",
+    });
+    let conn = (await getConnectorConnection(ORG, "search-console"))!;
+    assert.equal(conn.scheduleCron, null);
+
+    // No property chosen yet.
+    const unset = await runConnectorSync({ connectionId: conn.id, trigger: "manual", fetchImpl: gscFetch });
+    assert.equal(unset.status === "failed" && unset.code, "config");
+    let health = await getOneConnectorHealth(ORG, "search-console");
+    assert.equal(health?.state, "error");
+    assert.equal(health?.error?.message, "Choose a Search Console property");
+
+    // Settings: properties from sites.list; unknown property rejected.
+    const settings = await getConnectorSettings(ORG, "search-console", { fetchImpl: gscFetch });
+    assert.ok(settings?.ok);
+    if (settings?.ok) {
+      assert.deepEqual(settings.fields.find((f) => f.name === "property")?.options.map((o) => o.value), [PROPERTY]);
+    }
+    const rejected = await updateConnectorConfig({
+      organizationId: ORG,
+      key: "search-console",
+      input: { property: "sc-domain:not-mine.example", windowDays: "28" },
+      fetchImpl: gscFetch,
+    });
+    assert.equal(rejected.ok, false);
+    assert.equal(!rejected.ok && rejected.code, "config");
+
+    const saved = await updateConnectorConfig({
+      organizationId: ORG,
+      key: "search-console",
+      input: { property: PROPERTY, windowDays: "7" },
+      fetchImpl: gscFetch,
+    });
+    assert.deepEqual(saved, { ok: true });
+    conn = (await getConnectorConnection(ORG, "search-console"))!;
+    assert.equal(conn.config.property, PROPERTY);
+    assert.equal(conn.config.windowDays, 7);
+    assert.equal(conn.scheduleCron, "0 6 * * *", "saving settings turns on the daily schedule");
+    assert.equal(conn.scheduleTimezone, "UTC");
+    assert.ok(conn.nextSyncAt);
+    const queued = (
+      await db.query<{ dedupe_key: string }>(
+        `select dedupe_key from jobs where kind = 'connector.sync' and status = 'queued' and dedupe_key like '%' || $1`,
+        [conn.id],
+      )
+    ).rows.map((r) => r.dedupe_key);
+    assert.deepEqual(queued.sort(), [`connector-schedule:${conn.id}`, `connector-sync:${conn.id}`]);
+
+    // On-demand sync.
+    const manual = await runConnectorSync({ connectionId: conn.id, trigger: "manual", fetchImpl: gscFetch });
+    assert.equal(manual.status, "succeeded");
+    const facts = (
+      await db.query<{ key: string; value: unknown; provenance: Record<string, string>; period_start: unknown; period_end: unknown }>(
+        `select key, value, provenance, period_start, period_end from semantic_metrics
+         where connector_key = 'search-console' order by key`,
+      )
+    ).rows;
+    assert.ok(facts.some((f) => f.key === "gsc_clicks_7d"));
+    const clicks = facts.find((f) => f.key === "gsc_clicks_7d")!;
+    assert.equal(Number(clicks.value), 321);
+    const run = (
+      await db.query<{ range_start: unknown; range_end: unknown }>(
+        `select range_start, range_end from connector_sync_runs where id = $1`,
+        [manual.status === "succeeded" ? manual.runId : ""],
+      )
+    ).rows[0]!;
+    for (const fact of facts) {
+      assert.ok(fact.key.startsWith("gsc_"));
+      assert.equal(fact.provenance.source, "Google Search Console");
+      assert.equal(fact.provenance.connector, "search-console");
+      assert.equal(fact.provenance.property, PROPERTY);
+      assert.equal(fact.provenance.window_days, "7");
+      assert.ok(fact.provenance.synced_at);
+      assert.equal(fact.provenance.run_id, manual.status === "succeeded" ? manual.runId : "");
+      assert.equal(String(fact.period_start), String(run.range_start));
+      assert.equal(String(fact.period_end), String(run.range_end));
+    }
+    health = await getOneConnectorHealth(ORG, "search-console");
+    assert.equal(health?.state, "connected");
+    assert.ok(health?.lastSyncAt && health.lastSuccessAt && health.dataThrough);
+
+    // Scheduled sync through the real job handler (global fetch → fake).
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = gscFetch as typeof fetch;
+    try {
+      const job = {
+        payload: { connectionId: conn.id, trigger: "schedule", occurrence: conn.nextSyncAt },
+        attempts: 1,
+        max_attempts: 3,
+      } as unknown as Job;
+      const outcome = await handleConnectorSyncJob(job, { signal: new AbortController().signal } as never);
+      assert.equal(outcome.type, "reschedule", "schedule requeues itself");
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    assert.equal(
+      await count(
+        `select count(*)::int as n from connector_sync_runs where connection_id = $1 and trigger = 'schedule' and status = 'succeeded'`,
+        [conn.id],
+      ),
+      1,
+    );
+
+    // Lost property access.
+    sites = [];
+    const lost = await runConnectorSync({ connectionId: conn.id, trigger: "manual", fetchImpl: gscFetch });
+    assert.equal(lost.status === "failed" && lost.code, "config");
+    health = await getOneConnectorHealth(ORG, "search-console");
+    assert.equal(health?.state, "error");
+    assert.equal(health?.error?.message, "No access to the selected property");
+
+    // Expired / revoked auth.
+    sites = [{ siteUrl: PROPERTY, permissionLevel: "siteFullUser" }];
+    sitesStatus = 401;
+    const expired = await runConnectorSync({ connectionId: conn.id, trigger: "manual", fetchImpl: gscFetch });
+    assert.equal(expired.status === "failed" && expired.code, "auth");
+    health = await getOneConnectorHealth(ORG, "search-console");
+    assert.equal(health?.error?.message, "Reconnect required");
+
+    // A legacy grant with extra sign-in scopes must reconnect.
+    sitesStatus = 200;
+    await db.query(`update organization_connections set scope = $2 where id = $1`, [
+      conn.id,
+      `openid https://www.googleapis.com/auth/userinfo.email ${WEBMASTERS_READONLY_SCOPE}`,
+    ]);
+    const legacy = await runConnectorSync({ connectionId: conn.id, trigger: "manual", fetchImpl: gscFetch });
+    assert.equal(legacy.status === "failed" && legacy.code, "auth");
+
+    // No credential anywhere it shouldn't be.
+    for (const secret of [GSC_TOKEN, GSC_REFRESH]) {
+      for (const table of ["jobs", "messages", "connector_sync_runs", "semantic_metrics", "semantic_metric_runs"]) {
+        const hits = await count(
+          `select count(*)::int as n from ${table} t where t::text like '%' || $1 || '%'`,
+          [secret],
+        );
+        assert.equal(hits, 0, `${table} must not contain the GSC credential`);
+      }
+      const inConn = await count(
+        `select count(*)::int as n from organization_connections t
+         where (t.last_error || t.account_login || t.config::text || t.access_token_enc || t.refresh_token_enc) like '%' || $1 || '%'`,
+        [secret],
+      );
+      assert.equal(inConn, 0);
+    }
+
+    // Disconnect through the framework (revoke goes to the fake).
+    assert.equal(await disconnectConnector(ORG, "search-console", { fetchImpl: gscFetch }), true);
+    assert.equal((await getOneConnectorHealth(ORG, "search-console"))?.state, "not_connected");
   });
 });

@@ -14,7 +14,11 @@ export type FakeRoute = {
   match: string | RegExp;
   method?: string;
   status?: number;
-  json?: unknown;
+  /**
+   * Response body. A function is called per request, so one route can script
+   * page-by-page responses (it can read `init.body`).
+   */
+  json?: unknown | ((url: string, init?: RequestInit) => unknown);
   headers?: Record<string, string>;
   /** Throw instead of responding (e.g. a network failure). */
   throws?: Error;
@@ -37,7 +41,8 @@ export function fakeFetch(routes: FakeRoute[]): FakeFetch {
     );
     if (!route) return new Response("not found", { status: 404 });
     if (route.throws) throw route.throws;
-    return new Response(route.json === undefined ? "" : JSON.stringify(route.json), {
+    const body = typeof route.json === "function" ? route.json(url, init) : route.json;
+    return new Response(body === undefined ? "" : JSON.stringify(body), {
       status: route.status ?? 200,
       headers: { "Content-Type": "application/json", ...route.headers },
     });

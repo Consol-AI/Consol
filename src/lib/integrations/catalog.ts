@@ -141,11 +141,11 @@ export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [
     key: "search-console",
     name: "Google Search Console",
     description:
-      "Read search impressions, clicks, and queries for your verified properties.",
+      "Read-only clicks, impressions, CTR, position, top queries and pages for one property, saved as Facts.",
     category: "analytics",
     available: true,
     href: "/app/connectors/search-console",
-    capabilities: ["Search analytics", "Property list", "Query insights"],
+    capabilities: ["Search analytics → Facts", "Daily sync", "Read-only"],
   },
 ];
 

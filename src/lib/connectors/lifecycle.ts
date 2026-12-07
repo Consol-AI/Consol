@@ -6,6 +6,7 @@
 import {
   getConnectorConnection,
   setConnectionAccessMode,
+  setConnectionConfig,
   setConnectionSchedule,
   type ConnectorConnection,
 } from "@/lib/connectors/connections";
@@ -17,6 +18,7 @@ import {
   ConnectorError,
   safeMessageFor,
   toConnectorError,
+  type ConnectorErrorCode,
 } from "@/lib/connectors/errors";
 import { redact } from "@/lib/connectors/redact";
 import { getConnector } from "@/lib/connectors/registry";
@@ -31,6 +33,7 @@ import type {
   ConnectorAccessMode,
   ConnectorAccount,
   ConnectorAdapter,
+  ConnectorSettingField,
   ConnectorTestResult,
   FetchLike,
   OAuthTokenResponse,
@@ -244,6 +247,79 @@ export async function updateConnectorSchedule(input: {
     scheduleTimezone: schedule.schedule.timezone,
   });
   return { ok: true, nextSyncAt };
+}
+
+/**
+ * The adapter's settings form for a connected source. Provider failures come
+ * back as fixed wording, never provider text.
+ */
+export async function getConnectorSettings(
+  organizationId: string,
+  key: string,
+  options: { fetchImpl?: FetchLike } = {},
+): Promise<
+  | { ok: true; fields: ConnectorSettingField[] }
+  | { ok: false; code: ConnectorErrorCode; error: string }
+  | null
+> {
+  const adapter = requireAdapter(key);
+  if (!adapter.settings) return null;
+  const connection = await getConnectorConnection(organizationId, key);
+  if (!connection || connection.status !== "connected") return null;
+  try {
+    const ctx = buildConnectorContext({
+      connection,
+      adapter,
+      signal: AbortSignal.timeout(20_000),
+      fetchImpl: options.fetchImpl,
+    });
+    return { ok: true, fields: await adapter.settings.describe(ctx) };
+  } catch (raw) {
+    const error = toConnectorError(raw);
+    return { ok: false, code: error.code, error: error.safeMessage };
+  }
+}
+
+/**
+ * Save per-connection settings after the adapter validates them. Old
+ * connections without a schedule get the adapter's default one; a sync is
+ * then queued so the new settings take effect straight away.
+ */
+export async function updateConnectorConfig(input: {
+  organizationId: string;
+  key: string;
+  input: Record<string, string>;
+  fetchImpl?: FetchLike;
+}): Promise<{ ok: true } | { ok: false; code: ConnectorErrorCode; error: string }> {
+  const adapter = requireAdapter(input.key);
+  if (!adapter.settings) {
+    return { ok: false, code: "config", error: "This connector has no settings." };
+  }
+  const connection = await getConnectorConnection(input.organizationId, input.key);
+  if (!connection || connection.status !== "connected") {
+    return { ok: false, code: "auth", error: "Connect this source first." };
+  }
+  let config: Record<string, unknown>;
+  try {
+    const ctx = buildConnectorContext({
+      connection,
+      adapter,
+      signal: AbortSignal.timeout(20_000),
+      fetchImpl: input.fetchImpl,
+    });
+    config = await adapter.settings.validate(ctx, input.input);
+  } catch (raw) {
+    const error = toConnectorError(raw);
+    return { ok: false, code: error.code, error: error.safeMessage };
+  }
+  const next = { ...connection, config: { ...connection.config, ...config } };
+  await setConnectionConfig(connection.id, next.config);
+  if (!connection.scheduleCron) {
+    await activate(next, adapter);
+  } else {
+    await queueConnectorSync({ connectionId: connection.id, trigger: "manual" });
+  }
+  return { ok: true };
 }
 
 export function connectorSupportsWrite(adapter: ConnectorAdapter): boolean {
