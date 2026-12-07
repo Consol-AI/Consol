@@ -53,7 +53,7 @@ export function ModelSettingsCard({
       try {
         await clearModelPreferenceAction();
         writeStoredModelRef(null);
-        setNotice("Cleared — using CONSOL_MODEL / first configured key.");
+        setNotice("Preference cleared. Using the workspace default model.");
       } catch (err) {
         setError(err instanceof Error ? err.message : "Could not clear.");
       }
@@ -81,23 +81,9 @@ export function ModelSettingsCard({
       <div className="space-y-4 px-4 py-4">
         {options.length === 0 ? (
           <p className="text-[12px] text-[var(--console-muted)]">
-            No providers configured. Set{" "}
-            <code className="rounded bg-[var(--console-panel)] px-1 py-0.5 text-[11px]">
-              ANTHROPIC_API_KEY
-            </code>
-            , log in to the{" "}
-            <code className="rounded bg-[var(--console-panel)] px-1 py-0.5 text-[11px]">
-              claude
-            </code>{" "}
-            CLI, or add{" "}
-            <code className="rounded bg-[var(--console-panel)] px-1 py-0.5 text-[11px]">
-              OPENAI_API_KEY
-            </code>{" "}
-            /{" "}
-            <code className="rounded bg-[var(--console-panel)] px-1 py-0.5 text-[11px]">
-              AI_GATEWAY_API_KEY
-            </code>
-            .
+            No model providers are configured yet. Sign in to Claude Code on
+            this machine, or ask an administrator to add an Anthropic, OpenAI
+            or AI Gateway key to this deployment.
           </p>
         ) : (
           <>
@@ -166,11 +152,8 @@ export function ModelSettingsCard({
               </p>
             ) : (
               <p className="mt-1.5">
-                Add another provider key (or{" "}
-                <code className="rounded bg-[var(--console-surface)] px-1 py-0.5 text-[11px]">
-                  CONSOL_MODEL_FALLBACKS
-                </code>
-                ) so rate limits can hand off automatically.
+                Only one provider is configured. Add another to hand off
+                automatically when this one is rate limited.
               </p>
             )}
           </div>

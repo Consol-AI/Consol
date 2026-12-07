@@ -1,137 +1,195 @@
 import Link from "next/link";
-import {
-  Bot,
-  Cable,
-  Cpu,
-  GitPullRequest,
-  MessageSquare,
-  SquareKanban,
-} from "lucide-react";
-import { LocalCliStatus } from "@/components/local-cli-status";
-import type { ConnectorDefinition } from "@/lib/integrations/catalog";
-import type { LocalCliProbe } from "@/lib/integrations/local-clis";
+import { ArrowUpRight } from "lucide-react";
+import { ConnectorLogoTile } from "@/components/connector-logo";
+import type {
+  ConnectorCategory,
+  ConnectorDefinition,
+} from "@/lib/integrations/catalog";
 import { cn } from "@/lib/utils";
 
-function connectorIcon(key: string) {
-  if (key === "github") return GitPullRequest;
-  if (key === "cursor") return Bot;
-  if (key === "models") return Cpu;
-  if (key === "linear") return SquareKanban;
-  if (key === "slack") return MessageSquare;
-  return Cable;
-}
-
-type Props = {
-  connectors: ConnectorDefinition[];
-  connectedCounts: Record<string, number>;
-  /** Connectors unlocked by an authenticated local CLI. */
-  localCliConnectors?: Partial<Record<string, LocalCliProbe>>;
-  localCliProbes?: LocalCliProbe[];
+export type ConnectorStatus = {
+  connected: boolean;
+  /** How the connection is made, e.g. "GitHub account" or "Cursor CLI". */
+  via: string;
+  account: string | null;
 };
 
-export function ConnectorsCatalog({
-  connectors,
-  connectedCounts,
-  localCliConnectors = {},
-  localCliProbes = [],
-}: Props) {
+type Props = {
+  groups: { category: ConnectorCategory; connectors: ConnectorDefinition[] }[];
+  statuses: Partial<Record<string, ConnectorStatus>>;
+};
+
+export function ConnectorsCatalog({ groups, statuses }: Props) {
+  const all = groups.flatMap((g) => g.connectors);
+  const connectedCount = all.filter((c) => statuses[c.key]?.connected).length;
+  const availableCount = all.filter((c) => c.available).length;
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="px-5 py-5 md:px-8 md:py-6">
-        <div className="animate-rise min-w-0">
-          <p className="text-[12px] text-[var(--console-faint)]">Integrations</p>
-          <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
-            Connectors
-          </h1>
-          <p className="mt-1 max-w-xl text-[13px] text-[var(--console-muted)]">
-            Wire external systems into your factory so flows can open PRs,
-            sync issues, and notify the team.
+        <div className="animate-rise mx-auto flex max-w-[880px] flex-wrap items-end justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[12px] text-[var(--console-faint)]">
+              Integrations
+            </p>
+            <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
+              Connectors
+            </h1>
+            <p className="mt-1 max-w-xl text-[13px] text-[var(--console-muted)]">
+              Connect the tools your team already uses so flows can open pull
+              requests, hand work to coding agents and keep everyone informed.
+            </p>
+          </div>
+          <p className="text-[12px] text-[var(--console-faint)]">
+            <span className="font-medium text-[var(--console-ink)]">
+              {connectedCount}
+            </span>{" "}
+            of {availableCount} connected
           </p>
         </div>
       </header>
 
-      <div className="flex-1 overflow-auto px-5 pb-8 md:px-8">
-        <div className="animate-rise-delay mx-auto flex max-w-[720px] flex-col gap-5">
-          {localCliProbes.length > 0 ? (
-            <LocalCliStatus probes={localCliProbes} />
-          ) : null}
-
-          <div className="overflow-hidden rounded-xl bg-[var(--console-surface)] shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]">
-            <ul className="divide-y divide-[var(--console-line)]">
-              {connectors.map((connector) => {
-                const Icon = connectorIcon(connector.key);
-                const count = connectedCounts[connector.key] ?? 0;
-                const local = localCliConnectors[connector.key];
-                const inner = (
-                  <div className="flex items-start gap-3 px-4 py-4">
-                    <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--console-panel)] text-[var(--console-ink)] ring-1 ring-[var(--console-line)]">
-                      <Icon className="size-4" aria-hidden />
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h2 className="text-[14px] font-semibold tracking-tight text-[var(--console-ink)]">
-                          {connector.name}
-                        </h2>
-                        <span className="text-[11px] uppercase tracking-[0.06em] text-[var(--console-faint)]">
-                          {connector.category}
-                        </span>
-                        {connector.available ? (
-                          count > 0 ? (
-                            <span className="rounded-md bg-[var(--console-accent-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--console-accent)]">
-                              Connected
-                            </span>
-                          ) : (
-                            <span className="rounded-md bg-[var(--console-panel)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--console-muted)]">
-                              Available
-                            </span>
-                          )
-                        ) : (
-                          <span className="rounded-md bg-[var(--console-panel)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--console-muted)]">
-                            Coming soon
-                          </span>
-                        )}
-                        {local ? (
-                          <span className="rounded-md bg-[var(--console-panel)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--console-ink)]">
-                            Local CLI
-                          </span>
-                        ) : null}
-                      </div>
-                      <p className="mt-1 max-w-xl text-[12px] text-[var(--console-muted)]">
-                        {connector.description}
-                      </p>
-                      {local ? (
-                        <p className="mt-1.5 text-[11px] text-[var(--console-accent)]">
-                          {local.detail}
-                        </p>
-                      ) : null}
-                      <p className="mt-2 text-[11px] text-[var(--console-faint)]">
-                        {connector.actions.join(" · ")}
-                      </p>
-                    </div>
-                  </div>
-                );
-
-                return (
-                  <li key={connector.key}>
-                    {connector.available ? (
-                      <Link
-                        href={connector.href}
-                        className={cn(
-                          "block transition hover:bg-[var(--console-hover)]",
-                        )}
-                      >
-                        {inner}
-                      </Link>
-                    ) : (
-                      <div className="opacity-70">{inner}</div>
-                    )}
+      <div className="flex-1 overflow-auto px-5 pb-10 md:px-8">
+        <div className="animate-rise-delay mx-auto flex max-w-[880px] flex-col gap-8">
+          {groups.map(({ category, connectors }) => (
+            <section key={category.key} aria-labelledby={`cat-${category.key}`}>
+              <div className="mb-3">
+                <h2
+                  id={`cat-${category.key}`}
+                  className="text-[13px] font-semibold text-[var(--console-ink)]"
+                >
+                  {category.name}
+                </h2>
+                <p className="mt-0.5 text-[12px] text-[var(--console-muted)]">
+                  {category.description}
+                </p>
+              </div>
+              <ul className="grid gap-3 sm:grid-cols-2">
+                {connectors.map((connector) => (
+                  <li key={connector.key} className="flex">
+                    <ConnectorCard
+                      connector={connector}
+                      status={statuses[connector.key]}
+                    />
                   </li>
-                );
-              })}
-            </ul>
-          </div>
+                ))}
+              </ul>
+            </section>
+          ))}
         </div>
       </div>
     </div>
   );
+}
+
+function ConnectorCard({
+  connector,
+  status,
+}: {
+  connector: ConnectorDefinition;
+  status?: ConnectorStatus;
+}) {
+  const connected = Boolean(status?.connected);
+
+  const body = (
+    <>
+      <div className="flex items-start gap-3">
+        <ConnectorLogoTile connectorKey={connector.key} />
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="truncate text-[14px] font-semibold tracking-tight text-[var(--console-ink)]">
+              {connector.name}
+            </h3>
+            <StatusPill available={connector.available} connected={connected} />
+          </div>
+          <p className="mt-1 text-[12px] leading-relaxed text-[var(--console-muted)]">
+            {connector.description}
+          </p>
+        </div>
+      </div>
+
+      <ul className="mb-4 mt-3 flex flex-wrap gap-1.5">
+        {connector.capabilities.map((capability) => (
+          <li
+            key={capability}
+            className="rounded-md bg-[var(--console-panel)] px-1.5 py-0.5 text-[11px] text-[var(--console-muted)]"
+          >
+            {capability}
+          </li>
+        ))}
+      </ul>
+
+      <div className="mt-auto flex items-center justify-between gap-2 border-t border-[var(--console-line)] pt-3 text-[12px]">
+        {!connector.available ? (
+          <span className="text-[var(--console-faint)]">Not yet available</span>
+        ) : connected && status ? (
+          <span className="min-w-0 truncate text-[var(--console-muted)]">
+            Via {status.via}
+            {status.account ? (
+              <span className="text-[var(--console-ink)]">
+                {" "}
+                · {status.account}
+              </span>
+            ) : null}
+          </span>
+        ) : (
+          <span className="text-[var(--console-faint)]">Not connected</span>
+        )}
+        {connector.available ? (
+          <span className="inline-flex shrink-0 items-center gap-1 font-medium text-[var(--console-ink)] transition group-hover:text-[var(--console-accent)]">
+            {connected ? "Manage" : "Connect"}
+            <ArrowUpRight className="size-3.5" aria-hidden />
+          </span>
+        ) : null}
+      </div>
+    </>
+  );
+
+  const cardClass =
+    "flex w-full flex-col gap-0 rounded-xl bg-[var(--console-surface)] p-4 shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]";
+
+  if (!connector.available) {
+    return (
+      <div className={cn(cardClass, "opacity-75")} aria-disabled>
+        {body}
+      </div>
+    );
+  }
+
+  return (
+    <Link
+      href={connector.href}
+      className={cn(
+        cardClass,
+        "group transition hover:ring-[var(--console-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--console-accent)]",
+      )}
+    >
+      {body}
+    </Link>
+  );
+}
+
+function StatusPill({
+  available,
+  connected,
+}: {
+  available: boolean;
+  connected: boolean;
+}) {
+  if (!available) {
+    return (
+      <span className="shrink-0 rounded-md bg-[var(--console-panel)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--console-muted)]">
+        Coming soon
+      </span>
+    );
+  }
+  if (connected) {
+    return (
+      <span className="inline-flex shrink-0 items-center gap-1 rounded-md bg-[var(--console-accent-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--console-accent)]">
+        <span className="size-1.5 rounded-full bg-current" aria-hidden />
+        Connected
+      </span>
+    );
+  }
+  return null;
 }

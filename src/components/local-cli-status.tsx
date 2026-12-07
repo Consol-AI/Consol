@@ -16,11 +16,11 @@ export function LocalCliStatus({ probes }: Props) {
         </span>
         <div className="min-w-0 flex-1">
           <h2 className="text-[14px] font-semibold tracking-tight text-[var(--console-ink)]">
-            Local CLIs
+            On this machine
           </h2>
           <p className="mt-0.5 text-[12px] text-[var(--console-muted)]">
-            Detected on this machine. Authenticated CLIs mark the matching
-            connector as ready without pasting keys.
+            Command-line tools detected locally. When signed in, Consol can
+            use them without a separate key.
           </p>
         </div>
       </header>
@@ -53,11 +53,11 @@ export function LocalCliStatus({ probes }: Props) {
                   </span>
                 ) : probe.installed ? (
                   <span className="rounded-md bg-amber-50 px-1.5 py-0.5 text-[10px] font-medium text-amber-800">
-                    Installed
+                    Sign-in needed
                   </span>
                 ) : (
                   <span className="rounded-md bg-[var(--console-panel)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--console-muted)]">
-                    Missing
+                    Not installed
                   </span>
                 )}
               </div>

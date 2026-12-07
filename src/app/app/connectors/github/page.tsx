@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
+import { ConnectorLogoTile } from "@/components/connector-logo";
 import { GithubOauthCard } from "@/components/github-oauth-card";
 import { LocalCliStatus } from "@/components/local-cli-status";
 import { requirePageViewer } from "@/lib/auth";
@@ -29,17 +30,17 @@ export default async function GithubConnectorPage({
   ]);
   const ghCli = localClis.find((p) => p.key === "gh") ?? null;
   const tokenLabel = !token
-    ? "None — PRs, checks and merges run as dry-runs. Run gh auth login or set GITHUB_TOKEN."
+    ? "Not connected. Pull requests, checks and merges run as dry runs until you connect an account."
     : token.source === "oauth"
-      ? "Workspace OAuth connection"
+      ? "Workspace GitHub account"
       : token.source === "env"
-        ? "GITHUB_TOKEN / GH_TOKEN from the environment"
-        : "Your local gh CLI login (gh auth token)";
+        ? "Token provided by this deployment"
+        : "GitHub CLI signed in on this machine";
   const repoLabel = repo
-    ? `${repo.owner}/${repo.repo} (base ${repo.baseBranch}) — from ${
-        repo.source === "env" ? "CONSOL_GITHUB_REPO" : "this checkout's git origin"
+    ? `${repo.owner}/${repo.repo} (base ${repo.baseBranch}) · ${
+        repo.source === "env" ? "set by this deployment" : "detected from this checkout"
       }`
-    : "None found — set CONSOL_GITHUB_REPO=owner/repo in .env.local";
+    : "None detected. Work items can still name a repository directly.";
 
   const oauthConnected =
     oauthConnection?.status === "connected" &&
@@ -55,13 +56,16 @@ export default async function GithubConnectorPage({
           <ArrowLeft className="size-3" />
           Connectors
         </Link>
-        <h1 className="mt-2 text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
-          GitHub
-        </h1>
+        <div className="mt-3 flex items-center gap-3">
+          <ConnectorLogoTile connectorKey="github" size="lg" />
+          <h1 className="text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
+            GitHub
+          </h1>
+        </div>
         <p className="mt-1 max-w-xl text-[13px] text-[var(--console-muted)]">
-          Consol uses your local git remote and gh login by default. A work
-          item can target another repo via its Repository input; OAuth is
-          optional.
+          Open, review and merge pull requests from your delivery flows.
+          Connect a GitHub account for the workspace, or use the GitHub CLI
+          already signed in on this machine.
         </p>
       </div>
 

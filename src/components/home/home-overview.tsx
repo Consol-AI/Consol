@@ -552,8 +552,8 @@ function Onboarding() {
     {
       href: "/app/connectors",
       icon: Plug,
-      title: "Connect GitHub and models",
-      body: "Let agents open pull requests and use the models you choose.",
+      title: "Connect your tools",
+      body: "Link GitHub and coding agents so flows can open pull requests.",
     },
   ];
   return (

@@ -6,6 +6,7 @@ import {
   BookOpen,
   Briefcase,
   Cable,
+  Cpu,
   Database,
   GitBranch,
   Home,
@@ -31,6 +32,7 @@ const NAV: {
   { href: "/app/flows", label: "Flows", icon: GitBranch },
   { href: "/app/knowledge", label: "Knowledge", icon: BookOpen },
   { href: "/app/facts", label: "Facts", icon: Database },
+  { href: "/app/models", label: "Models", icon: Cpu },
   { href: "/app/connectors", label: "Connectors", icon: Cable },
   { href: "/app/teammates", label: "Teammates", icon: Users },
 ];
