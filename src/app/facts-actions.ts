@@ -3,13 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
+import { syncConnectorNow } from "@/lib/connectors/lifecycle";
 import {
   createMetric,
   deleteMetric,
   FactError,
   getMetric,
   hydrateMetric,
-  isFactSourceKind,
+  isEditableFactSourceKind,
   updateMetric,
   type FactSourceConfig,
   type FactSourceKind,
@@ -76,7 +77,7 @@ export async function saveFactAction(
   const { viewer, org } = await viewerOrg();
   const metricId = String(formData.get("metricId") ?? "").trim() || undefined;
   const sourceKindRaw = String(formData.get("sourceKind") ?? "manual");
-  if (!isFactSourceKind(sourceKindRaw)) {
+  if (!isEditableFactSourceKind(sourceKindRaw)) {
     return { error: "Unknown source kind." };
   }
   const sourceKind = sourceKindRaw;
@@ -138,6 +139,15 @@ export async function hydrateFactAction(
   if (!metricId) return { error: "Missing fact id.", ok: false };
   const metric = await getMetric(org.id, metricId);
   if (!metric) return { error: "Fact not found.", ok: false };
+  if (metric.sourceKind === "connector") {
+    // Connector facts refresh by syncing their connector (queued job).
+    if (!metric.connectorKey) return { error: "Connector not found.", ok: false };
+    const queued = await syncConnectorNow(org.id, metric.connectorKey).catch(() => ({
+      ok: false as const,
+      error: "Connector not available.",
+    }));
+    return queued.ok ? { error: null, ok: true } : { error: queued.error, ok: false };
+  }
   const result = await hydrateMetric(metric.id, { actorSub: viewer.sub });
   revalidatePath("/app/facts");
   revalidatePath(`/app/facts/${metric.id}`);
@@ -154,7 +164,7 @@ export async function hydrateAllFactsAction(): Promise<HydrateFactState> {
   const errors: string[] = [];
   for (const metric of metrics) {
     if (!metric.enabled) continue;
-    if (metric.sourceKind === "manual") continue;
+    if (metric.sourceKind === "manual" || metric.sourceKind === "connector") continue;
     const result = await hydrateMetric(metric.id, { actorSub: viewer.sub });
     if (result.run.status === "error") {
       errors.push(`${metric.key}: ${result.run.error}`);

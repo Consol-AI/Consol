@@ -9,12 +9,31 @@ import type {
   StaticSourceConfig,
 } from "@/lib/facts/types";
 
-export const FACT_SOURCE_KINDS: FactSourceKind[] = ["manual", "static", "http"];
+export const FACT_SOURCE_KINDS: FactSourceKind[] = [
+  "manual",
+  "static",
+  "http",
+  "connector",
+];
+
+/** Kinds a person can pick in the facts editor (connector facts are synced). */
+export const EDITABLE_FACT_SOURCE_KINDS: FactSourceKind[] = [
+  "manual",
+  "static",
+  "http",
+];
 
 export function isFactSourceKind(value: unknown): value is FactSourceKind {
   return (
     typeof value === "string" &&
     (FACT_SOURCE_KINDS as string[]).includes(value)
+  );
+}
+
+export function isEditableFactSourceKind(value: unknown): value is FactSourceKind {
+  return (
+    typeof value === "string" &&
+    (EDITABLE_FACT_SOURCE_KINDS as string[]).includes(value)
   );
 }
 
@@ -154,6 +173,11 @@ export function normalizeSourceConfig(
       return normalizeStaticConfig(raw);
     case "http":
       return normalizeHttpConfig(raw);
+    case "connector":
+      return {
+        ok: false,
+        error: "Connector facts are written by their connector's sync.",
+      };
   }
 }
 

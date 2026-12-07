@@ -57,6 +57,10 @@ type MetricRow = {
   provenance: unknown;
   last_error: string;
   next_run_at: string | Date | null;
+  connector_key?: string | null;
+  connection_id?: string | null;
+  period_start?: string | Date | null;
+  period_end?: string | Date | null;
   created_by: string;
   updated_by: string | null;
   created_at: string | Date;
@@ -81,6 +85,24 @@ const KEY_RE = /^[a-z][a-z0-9_]{0,63}$/;
 function iso(value: string | Date | null | undefined): string | null {
   if (value === null || value === undefined) return null;
   return new Date(value).toISOString();
+}
+
+/** `date` columns → `YYYY-MM-DD` (drivers return Date or string). */
+export function isoDate(value: string | Date | null | undefined): string | null {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return value;
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
+  // pg returns `date` as local-midnight Date objects; read local parts.
+  if (value instanceof Date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, "0");
+    const d = String(date.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  }
+  return date.toISOString().slice(0, 10);
 }
 
 function parseJson(raw: unknown): unknown {
@@ -135,6 +157,10 @@ function toMetric(row: MetricRow): SemanticMetric {
     provenance: stringRecord(row.provenance),
     lastError: row.last_error ?? "",
     nextRunAt: iso(row.next_run_at),
+    connectorKey: row.connector_key ?? null,
+    connectionId: row.connection_id ?? null,
+    periodStart: isoDate(row.period_start),
+    periodEnd: isoDate(row.period_end),
     createdBy: row.created_by,
     updatedBy: row.updated_by,
     createdAt: iso(row.created_at)!,
@@ -370,6 +396,12 @@ export async function updateMetric(
 ): Promise<SemanticMetric> {
   const existing = await getMetric(organizationId, id);
   if (!existing) throw new FactError("Fact not found.", "not_found");
+  if (existing.sourceKind === "connector") {
+    throw new FactError(
+      "This fact is synced by a connector and can't be edited here.",
+      "conflict",
+    );
+  }
   const v = validateWrite(input);
 
   let value = existing.value;
@@ -483,6 +515,13 @@ export type PersistHydrationInput = {
   hydratedBy: string;
   /** When ok and scheduled, advance next_run_at from this schedule. */
   reschedule?: { cron: string; timezone: string } | null;
+  /** Connector-sourced values: who wrote it and the period it covers. */
+  connector?: {
+    key: string;
+    connectionId: string;
+    periodStart: string;
+    periodEnd: string;
+  };
 };
 
 /** Write a hydrate result + run row; trim history to the latest 50 runs. */
@@ -513,6 +552,10 @@ export async function persistHydration(
        provenance = case when $2 = 'ok' then $7::jsonb else provenance end,
        last_error = $8,
        next_run_at = case when $9::boolean then $10::timestamptz else next_run_at end,
+       connector_key = case when $2 = 'ok' and $11::text is not null then $11 else connector_key end,
+       connection_id = case when $2 = 'ok' and $11::text is not null then $12 else connection_id end,
+       period_start = case when $2 = 'ok' and $11::text is not null then $13::date else period_start end,
+       period_end = case when $2 = 'ok' and $11::text is not null then $14::date else period_end end,
        updated_at = now()
      where id = $1
      returning *`,
@@ -527,14 +570,20 @@ export async function persistHydration(
       input.status === "ok" ? "" : error,
       updateNextRun,
       nextRunAt,
+      input.connector?.key ?? null,
+      input.connector?.connectionId ?? null,
+      input.connector?.periodStart ?? null,
+      input.connector?.periodEnd ?? null,
     ],
   );
   if (!row) throw new FactError("Fact not found.", "not_found");
 
   const [runRow] = await sql<RunRow>(
     `insert into semantic_metric_runs (
-       id, metric_id, status, value, value_text, as_of, error, provenance, hydrated_by
-     ) values ($1, $2, $3, $4::jsonb, $5, $6::timestamptz, $7, $8::jsonb, $9)
+       id, metric_id, status, value, value_text, as_of, error, provenance, hydrated_by,
+       connector_key, connection_id, period_start, period_end
+     ) values ($1, $2, $3, $4::jsonb, $5, $6::timestamptz, $7, $8::jsonb, $9,
+               $10, $11, $12::date, $13::date)
      returning *`,
     [
       runId,
@@ -546,6 +595,10 @@ export async function persistHydration(
       error,
       JSON.stringify(provenance),
       input.hydratedBy,
+      input.connector?.key ?? null,
+      input.connector?.connectionId ?? null,
+      input.connector?.periodStart ?? null,
+      input.connector?.periodEnd ?? null,
     ],
   );
 

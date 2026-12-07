@@ -13,6 +13,7 @@ import {
   type ScheduleConfig,
 } from "@/lib/flows/trigger-kinds";
 import { fireTrigger, getTriggerById, setTriggerNextRun } from "@/lib/flows/triggers";
+import { handleConnectorSyncJob } from "@/lib/connectors/job";
 import { hydrateMetric } from "@/lib/facts/hydrate";
 import { getMetricById } from "@/lib/facts/store";
 import {
@@ -210,7 +211,8 @@ async function hydrateScheduledFact(job: Job): Promise<JobOutcome> {
     !metric ||
     !metric.enabled ||
     !metric.scheduleCron ||
-    metric.sourceKind === "manual"
+    metric.sourceKind === "manual" ||
+    metric.sourceKind === "connector"
   ) {
     return DONE;
   }
@@ -244,4 +246,5 @@ export const JOB_HANDLERS: Record<JobKind, JobHandler> = {
   "agent_run.poll": pollRun,
   "trigger.schedule": fireScheduledTrigger,
   "fact.hydrate": hydrateScheduledFact,
+  "connector.sync": handleConnectorSyncJob,
 };

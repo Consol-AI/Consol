@@ -91,6 +91,10 @@ describe("formatFactValue / formatFactsContext", () => {
       provenance: { source: "manual" },
       lastError: "",
       nextRunAt: null,
+      connectorKey: null,
+      connectionId: null,
+      periodStart: null,
+      periodEnd: null,
       createdBy: "u",
       updatedBy: null,
       createdAt: "2026-03-26T00:00:00.000Z",
@@ -102,6 +106,51 @@ describe("formatFactValue / formatFactsContext", () => {
     assert.match(text, /Do not invent/);
     assert.match(text, /12,450 users/);
     assert.match(text, /monthly_active_users/);
+    assert.doesNotMatch(text, /Period:/);
     assert.equal(formatFactsContext([]), "");
+  });
+
+  it("prints period and connector source for connector facts", () => {
+    const metric = {
+      id: "smt_2",
+      organizationId: "org",
+      key: "gsc_clicks_last_28d",
+      name: "Search clicks (28 days)",
+      description: "",
+      unit: "clicks",
+      tags: [],
+      sourceKind: "connector",
+      sourceConfig: {},
+      scheduleCron: null,
+      scheduleTimezone: "UTC",
+      enabled: true,
+      value: 1234,
+      valueText: "1,234 clicks",
+      asOf: "2026-12-05T06:02:00.000Z",
+      hydratedAt: "2026-12-05T06:02:00.000Z",
+      hydratedBy: "connector:search-console",
+      provenance: {
+        source: "Google Search Console",
+        connector: "search-console",
+        synced_at: "2026-12-05T06:02:11.000Z",
+      },
+      lastError: "",
+      nextRunAt: null,
+      connectorKey: "search-console",
+      connectionId: "con_1",
+      periodStart: "2026-11-06",
+      periodEnd: "2026-12-03",
+      createdBy: "u",
+      updatedBy: null,
+      createdAt: "2026-12-05T06:02:00.000Z",
+      updatedAt: "2026-12-05T06:02:00.000Z",
+    } satisfies SemanticMetric;
+
+    const text = formatFactsContext([metric]);
+    assert.match(text, /Period:\*\* 2026-11-06 – 2026-12-03/);
+    assert.match(
+      text,
+      /Source:\*\* Google Search Console \(synced 2026-12-05 06:02 UTC\)/,
+    );
   });
 });

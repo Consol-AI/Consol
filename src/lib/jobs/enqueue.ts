@@ -32,6 +32,66 @@ export type FactHydratePayload = {
   occurrence: string;
 };
 
+export type ConnectorSyncPayload = {
+  connectionId: string;
+  trigger: "manual" | "schedule" | "connect";
+  /** Scheduled jobs: ISO time of the occurrence this job fires for. */
+  occurrence?: string;
+  /** How many rate-limit waits this job has already taken. */
+  rateLimitWaits?: number;
+};
+
+/**
+ * Connector syncs use two dedupe keys: a scheduled job sits in the queue
+ * until its occurrence and must not block "Sync now".
+ */
+export function connectorSyncDedupeKey(connectionId: string): string {
+  return `connector-sync:${connectionId}`;
+}
+
+export function connectorScheduleDedupeKey(connectionId: string): string {
+  return `connector-schedule:${connectionId}`;
+}
+
+/** Transient failures retry with the queue's exponential backoff. */
+export const CONNECTOR_SYNC_MAX_ATTEMPTS = 3;
+
+export async function enqueueConnectorSync(input: {
+  connectionId: string;
+  trigger: "manual" | "connect";
+  delayMs?: number;
+}) {
+  const payload: ConnectorSyncPayload = {
+    connectionId: input.connectionId,
+    trigger: input.trigger,
+  };
+  return enqueueJob({
+    kind: "connector.sync",
+    payload,
+    dedupeKey: connectorSyncDedupeKey(input.connectionId),
+    delayMs: input.delayMs,
+    maxAttempts: CONNECTOR_SYNC_MAX_ATTEMPTS,
+  });
+}
+
+export async function enqueueConnectorSchedule(input: {
+  connectionId: string;
+  occurrence: Date;
+}) {
+  const payload: ConnectorSyncPayload = {
+    connectionId: input.connectionId,
+    trigger: "schedule",
+    occurrence: input.occurrence.toISOString(),
+  };
+  return enqueueJob({
+    kind: "connector.sync",
+    payload,
+    dedupeKey: connectorScheduleDedupeKey(input.connectionId),
+    delayMs: Math.max(0, input.occurrence.getTime() - Date.now()),
+    maxAttempts: CONNECTOR_SYNC_MAX_ATTEMPTS,
+  });
+}
+
 /** One queued job per schedule trigger, due at its next occurrence. */
 export function triggerScheduleDedupeKey(triggerId: string): string {
   return `trigger:${triggerId}`;
