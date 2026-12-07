@@ -16,6 +16,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { Elapsed } from "@/components/elapsed";
+import { CapabilityPacksSection } from "@/components/home/capability-packs";
 import { HomeQuickStart } from "@/components/home/home-quick-start";
 import { LiveDot } from "@/components/live-dot";
 import { LiveRefresh } from "@/components/live-refresh";
@@ -31,6 +32,7 @@ import type {
 } from "@/lib/home/overview";
 import { describeActivity, statusLine } from "@/lib/home/status";
 import { formatRelativeTime } from "@/lib/issues/stage-meta";
+import type { PackStatus } from "@/lib/packs/types";
 import { workItemHref } from "@/lib/work-links";
 import { cn } from "@/lib/utils";
 
@@ -49,10 +51,12 @@ export function HomeOverview({
   organizationId,
   orgName,
   overview,
+  packStatuses = [],
 }: {
   organizationId: string;
   orgName: string;
   overview: Overview;
+  packStatuses?: PackStatus[];
 }) {
   const { counts } = overview;
   return (
@@ -97,6 +101,10 @@ export function HomeOverview({
           </div>
           <HomeQuickStart />
         </header>
+
+        {packStatuses.length > 0 ? (
+          <CapabilityPacksSection statuses={packStatuses} />
+        ) : null}
 
         {overview.isEmpty ? (
           <Onboarding />
@@ -538,22 +546,22 @@ function RecentActivity({ entries }: { entries: HomeActivity[] }) {
 function Onboarding() {
   const steps = [
     {
-      href: "/app/work/new",
+      href: "/app#capability-packs",
       icon: Workflow,
-      title: "Start a flow",
-      body: "Pick a flow, fill in what it needs, and agents take the first stages.",
+      title: "Pick a business outcome",
+      body: "Grow traffic, win partners, ship changes, or read the numbers — Consol pairs the expertise.",
     },
     {
       href: "/app/sessions/new",
       icon: MessageSquareText,
       title: "Start a session with Forge",
-      body: "Describe a change in plain words; Forge proposes the work for you to confirm.",
+      body: "Describe a goal in plain words; Forge proposes the work for you to confirm.",
     },
     {
       href: "/app/connectors",
       icon: Plug,
       title: "Connect your tools",
-      body: "Link GitHub and coding agents so flows can open pull requests.",
+      body: "Link GitHub, coding agents, and email so packs can do real work.",
     },
   ];
   return (
@@ -565,8 +573,8 @@ function Onboarding() {
         Welcome to your factory
       </h2>
       <p className="mt-1 text-[12px] text-[var(--console-muted)]">
-        Home shows what needs you, what agents are doing and what just
-        happened. Get started with one of these:
+        You do not need to know SEO, engineering, or analytics up front.
+        Start from an outcome above, or use one of these:
       </p>
       <ul className="mt-4 grid gap-3 md:grid-cols-3">
         {steps.map((step) => (

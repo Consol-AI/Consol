@@ -1,9 +1,9 @@
 /** Starter prompts for Forge (Home quick start and the empty session screen). */
 export const FORGE_SUGGESTIONS = [
   "What needs my decision today?",
-  "Implement a subtle footer changelog link",
-  "Summarize open work across flows",
-  "Help me prioritize what to ship next",
+  "Help me grow search traffic for my listing site",
+  "Draft partner outreach I can approve before send",
+  "What do the numbers say this week, and what next?",
 ] as const;
 
 /** Longest first message Home hands to a new session via `?q=`. */

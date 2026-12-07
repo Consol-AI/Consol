@@ -217,56 +217,60 @@ const HISTORY: {
 const FEATURES = [
   {
     icon: Boxes,
-    title: "One shared workspace",
-    copy: "One place for every brief, decision, and work item — visible to the whole company.",
+    title: "Outcomes, not jargon",
+    copy: "Pick Grow search traffic, Win partners, Ship changes, or Know if it's working — Consol pairs the expertise.",
   },
   {
     icon: Workflow,
-    title: "Linked lifecycles",
-    copy: "Product, engineering, design, and data flows side by side in one workspace, each with its own stages.",
+    title: "Capability packs",
+    copy: "Each outcome installs the right teammate, guided flow, playbooks, and metrics so non-experts can run the work.",
   },
   {
     icon: Bot,
     title: "AI teammates",
-    copy: "Specialist agents — engineer, designer, analyst — that pick up stages and hand off to people.",
+    copy: "Specialists for growth/SEO, outreach, engineering, design, and analysis — with people in the loop.",
   },
   {
     icon: UserCheck,
     title: "Human approval gates",
-    copy: "Every stage is typed as agent, human, or script. AI moves fast; people sign off where it matters.",
+    copy: "Drafts, outreach, and merges wait for your say. AI moves fast; you keep control where it matters.",
   },
   {
     icon: GitPullRequest,
-    title: "From spec to pull request",
-    copy: "Connect GitHub and let the delivery flow open draft PRs straight from an approved spec.",
+    title: "From idea to pull request",
+    copy: "Connect GitHub and let software delivery open draft PRs from an approved spec.",
   },
   {
     icon: MessagesSquare,
     title: "Forge, in context",
-    copy: "Ask for next steps, briefs, or critiques scoped to the workspace, flow, or item in front of you.",
+    copy: "Describe a business goal in plain words; Forge proposes confirmable work on the right pack flow.",
   },
 ];
 
 const FAQ = [
   {
     q: "What is Consol?",
-    a: "Consol is an AI product factory: a shared workspace where product management, software delivery, design, and data analysis run as linked workflows, with AI teammates working alongside the people on your team.",
+    a: "Consol is an AI product factory and business-ops shop: capability packs pair plain-language outcomes with specialist teammates, guided flows, and human gates — so you can grow, partner, ship, and measure without being an expert in every craft.",
   },
   {
     q: "How is Consol different from a project management tool?",
-    a: "Traditional tools track tasks. Consol models the lifecycle itself — typed stages for agents, humans, and scripts — so AI can do real work inside your process while people keep control of approvals. Every step is recorded, so you always see what is in progress and how it got there.",
+    a: "Traditional tools track tasks. Consol models the lifecycle itself — typed stages for agents, humans, and scripts — and bridges expertise gaps with packs that install the right process when you only know the outcome you want.",
+  },
+  {
+    q: "What are capability packs?",
+    a: "Packs are outcome bundles: Grow search traffic, Win partners, Ship product changes, and Know if it's working. Activating one creates the matching teammate, seeds playbooks and Facts, and opens Forge with a starter prompt you confirm before work runs.",
   },
   {
     q: "What are AI teammates?",
-    a: "Teammates are specialist agents with their own persona, model, brief, and tools. Start from a preset like Engineer, Designer, or Data analyst, or build one from scratch. Each one is also a deployable Agent SDK project.",
+    a: "Teammates are specialist agents with their own persona, model, brief, and tools — including Growth/SEO and Outreach presets alongside Engineer, Designer, and Data analyst. Each one is also a deployable Agent SDK project.",
   },
   {
     q: "Which integrations are supported?",
-    a: "GitHub is available today for opening draft pull requests from the software delivery flow. More connectors are on the way.",
+    a: "GitHub and Cursor are available for delivery. Gmail approve-and-send for outreach is on the way; packs still let you draft and gate work today.",
   },
   {
     q: "Can I try Consol without setting anything up?",
-    a: "Yes. Sign in with Google or GitHub and you get your own workspace to explore flows, work, and teammates.",
+    a: "Yes. Sign in with Google or GitHub and pick a Get help with… outcome on Home to activate a pack.",
   },
 ];
 
@@ -610,23 +614,23 @@ export default function HomePage() {
             <div>
               <p className="animate-rise inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs text-zinc-300">
                 <span className="size-1.5 rounded-full bg-indigo-400" />
-                Now with GitHub draft pull requests
+                Capability packs for growth, partners, ship, and insights
               </p>
               <h1
                 id="hero-title"
                 className="animate-rise mt-6 text-5xl font-semibold leading-[1.02] tracking-[-0.045em] text-balance md:text-6xl lg:text-7xl"
               >
-                The AI product factory for{" "}
+                Run the business —{" "}
                 <span className="bg-gradient-to-r from-indigo-300 via-violet-300 to-fuchsia-300 bg-clip-text text-transparent">
-                  cross-functional
+                  even the skills
                 </span>{" "}
-                teams
+                you do not have
               </h1>
               <p className="animate-rise-delay mt-6 max-w-lg text-lg leading-relaxed text-zinc-400 text-pretty">
-                See every piece of work in flight — and exactly how it got
-                there. Consol runs product, engineering, design, and data
-                lifecycles in one workspace, with AI teammates working
-                alongside your people.
+                Pick an outcome like grow search traffic or win partners.
+                Consol pairs specialist teammates, guided flows, and human
+                gates so you confirm the work — without needing to be the
+                expert.
               </p>
               <div className="animate-rise-delay mt-9 flex flex-wrap items-center gap-3">
                 <FactoryEnterLink className="inline-flex items-center rounded-full bg-white px-6 py-3 text-sm font-medium text-zinc-950 transition hover:bg-zinc-200">
@@ -800,11 +804,11 @@ export default function HomePage() {
               id="cta-title"
               className="mx-auto max-w-2xl text-3xl font-semibold tracking-[-0.03em] text-balance md:text-5xl"
             >
-              See what your team is building — right now
+              Pick an outcome. Confirm the work.
             </h2>
             <p className="mx-auto mt-4 max-w-xl text-zinc-400">
-              Open the workspace and explore flows, work, and AI teammates
-              in minutes.
+              Open Home, choose Get help with…, and let Consol pair the
+              specialist, flow, and playbooks.
             </p>
             <FactoryEnterLink className="mt-8 inline-flex items-center rounded-full bg-white px-6 py-3 text-sm font-medium text-zinc-950 transition hover:bg-zinc-200">
               Enter your factory
@@ -816,8 +820,8 @@ export default function HomePage() {
       <footer className="border-t border-zinc-200 px-6 py-10 md:px-10">
         <div className="mx-auto flex w-full max-w-6xl flex-col items-start justify-between gap-4 text-sm text-zinc-500 sm:flex-row sm:items-center">
           <p>
-            <span className="font-semibold text-zinc-950">Consol</span> · The
-            AI product factory
+            <span className="font-semibold text-zinc-950">Consol</span> · Run
+            the business with AI specialists
           </p>
           <p>© {new Date().getFullYear()} Consol</p>
         </div>
