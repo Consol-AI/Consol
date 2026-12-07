@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import path from "node:path";
 import { promisify } from "node:util";
 import { claudeCliPath } from "@/lib/models/claude-cli";
+import { execTarget, findOnPath as resolveOnPath } from "@/lib/which";
 
 /**
  * Local-dev probes for CLIs Consol can reuse without OAuth/API keys:
@@ -55,14 +55,7 @@ function findOnPath(
   names: string[],
   envPath: string | undefined = process.env.PATH,
 ): string | null {
-  for (const dir of (envPath ?? "").split(path.delimiter)) {
-    if (!dir) continue;
-    for (const name of names) {
-      const candidate = path.join(dir, name);
-      if (existsSync(candidate)) return candidate;
-    }
-  }
-  return null;
+  return resolveOnPath(names, { envPath });
 }
 
 export function cursorCliPath(env: LocalCliEnv = process.env): string | null {
@@ -88,10 +81,12 @@ async function run(
   timeoutMs = 5_000,
 ): Promise<RunResult> {
   try {
-    const { stdout, stderr } = await exec(bin, args, {
+    const target = execTarget(bin, args);
+    const { stdout, stderr } = await exec(target.file, target.args, {
       timeout: timeoutMs,
       env: process.env,
       maxBuffer: 256 * 1024,
+      windowsVerbatimArguments: target.windowsVerbatimArguments,
     });
     return {
       ok: true,
