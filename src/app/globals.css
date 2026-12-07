@@ -98,6 +98,14 @@
   --sidebar-accent-foreground: #09090b;
   --sidebar-border: #e4e4e7;
   --sidebar-ring: #6366f1;
+
+  /* Chat surfaces (src/components/chat). Append-only; only chat reads these. */
+  --chat-shadow-bubble: 0 1px 2px rgb(9 9 11 / 0.04),
+    0 2px 8px -2px rgb(9 9 11 / 0.06);
+  --chat-shadow-composer: 0 1px 2px rgb(9 9 11 / 0.04),
+    0 8px 24px -8px rgb(9 9 11 / 0.12);
+  --chat-shadow-float: 0 4px 16px -4px rgb(9 9 11 / 0.16);
+  --chat-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 @layer base {
