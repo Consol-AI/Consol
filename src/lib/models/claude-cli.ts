@@ -1,8 +1,7 @@
-import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
-import path from "node:path";
 import { createInterface } from "node:readline";
+import { findOnPath, spawnExecutable } from "@/lib/which.mjs";
 import type {
   ChatTurn,
   ModelEffort,
@@ -30,12 +29,7 @@ function workspaceSystemNote(workspace: ModelWorkspace): string {
 export function claudeCliPath(): string | null {
   const explicit = process.env.CONSOL_CLAUDE_BIN?.trim();
   if (explicit) return existsSync(explicit) ? explicit : null;
-  for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
-    if (!dir) continue;
-    const candidate = path.join(dir, "claude");
-    if (existsSync(candidate)) return candidate;
-  }
-  return null;
+  return findOnPath(["claude"]);
 }
 
 export function claudeCliConfigured(): boolean {
@@ -90,7 +84,7 @@ async function* runClaude(input: {
   ];
   if (input.model) args.push("--model", input.model);
 
-  const child = spawn(bin, args, {
+  const child = spawnExecutable(bin, args, {
     cwd: input.workspace?.dir ?? tmpdir(),
     stdio: ["pipe", "pipe", "pipe"],
     env: process.env,

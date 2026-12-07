@@ -1,8 +1,8 @@
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import path from "node:path";
 import { promisify } from "node:util";
 import { claudeCliPath } from "@/lib/models/claude-cli";
+import { execTarget, findOnPath as resolveOnPath } from "@/lib/which.mjs";
 
 /**
  * Local-dev probes for CLIs Consol can reuse without OAuth/API keys:
@@ -55,14 +55,7 @@ function findOnPath(
   names: string[],
   envPath: string | undefined = process.env.PATH,
 ): string | null {
-  for (const dir of (envPath ?? "").split(path.delimiter)) {
-    if (!dir) continue;
-    for (const name of names) {
-      const candidate = path.join(dir, name);
-      if (existsSync(candidate)) return candidate;
-    }
-  }
-  return null;
+  return resolveOnPath(names, { envPath });
 }
 
 export function cursorCliPath(env: LocalCliEnv = process.env): string | null {
@@ -88,10 +81,12 @@ async function run(
   timeoutMs = 5_000,
 ): Promise<RunResult> {
   try {
-    const { stdout, stderr } = await exec(bin, args, {
+    const target = execTarget(bin, args);
+    const { stdout, stderr } = await exec(target.file, target.args, {
       timeout: timeoutMs,
       env: process.env,
       maxBuffer: 256 * 1024,
+      windowsVerbatimArguments: target.windowsVerbatimArguments,
     });
     return {
       ok: true,
@@ -224,7 +219,7 @@ async function probeClaude(): Promise<LocalCliProbe> {
       installed: false,
       authenticated: false,
       accountLabel: null,
-      detail: "claude CLI not found on PATH. Install Claude Code, then run claude auth login.",
+      detail: "Install Claude Code and sign in with claude auth login.",
     };
   }
   const result = await run(bin, ["auth", "status"]);
@@ -240,7 +235,7 @@ async function probeClaude(): Promise<LocalCliProbe> {
       installed: true,
       authenticated: false,
       accountLabel: null,
-      detail: "Installed — run claude auth login to use it for models and local builds.",
+      detail: "Run claude auth login to use it.",
     };
   }
   return {
@@ -251,8 +246,8 @@ async function probeClaude(): Promise<LocalCliProbe> {
     authenticated: true,
     accountLabel: parsed.accountLabel,
     detail: parsed.accountLabel
-      ? `Authenticated as ${parsed.accountLabel}`
-      : "Authenticated via local claude CLI login",
+      ? `Signed in as ${parsed.accountLabel}`
+      : "Signed in",
   };
 }
 
@@ -267,7 +262,7 @@ async function probeCursor(): Promise<LocalCliProbe> {
       authenticated: false,
       accountLabel: null,
       detail:
-        "agent / cursor-agent not found on PATH. Install the Cursor CLI, then run agent login.",
+        "Install the Cursor CLI and sign in with agent login.",
     };
   }
   // Prefer JSON; fall back to plain status if the flag is unsupported.
@@ -287,7 +282,7 @@ async function probeCursor(): Promise<LocalCliProbe> {
       installed: true,
       authenticated: false,
       accountLabel: null,
-      detail: "Installed — run agent login (or set CURSOR_API_KEY) to use Cursor locally.",
+      detail: "Run agent login to use it.",
     };
   }
   return {
@@ -298,8 +293,8 @@ async function probeCursor(): Promise<LocalCliProbe> {
     authenticated: true,
     accountLabel: parsed.accountLabel,
     detail: parsed.accountLabel
-      ? `Authenticated as ${parsed.accountLabel}`
-      : "Authenticated via local Cursor CLI login",
+      ? `Signed in as ${parsed.accountLabel}`
+      : "Signed in",
   };
 }
 
@@ -313,7 +308,7 @@ async function probeGh(): Promise<LocalCliProbe> {
       installed: false,
       authenticated: false,
       accountLabel: null,
-      detail: "gh not found on PATH. Install GitHub CLI, then run gh auth login.",
+      detail: "Install the GitHub CLI and sign in with gh auth login.",
     };
   }
   const token = await run(bin, ["auth", "token"]);
@@ -325,7 +320,7 @@ async function probeGh(): Promise<LocalCliProbe> {
       installed: true,
       authenticated: false,
       accountLabel: null,
-      detail: "Installed — run gh auth login to open PRs with your local login.",
+      detail: "Run gh auth login to use it.",
     };
   }
   // Prefer auth status text — `gh api user` can 403 for some integration tokens.
@@ -344,8 +339,8 @@ async function probeGh(): Promise<LocalCliProbe> {
     authenticated: true,
     accountLabel: clean ? `@${clean}` : null,
     detail: clean
-      ? `Authenticated as @${clean}`
-      : "Authenticated via local gh CLI login",
+      ? `Signed in as @${clean}`
+      : "Signed in",
   };
 }
 
