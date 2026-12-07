@@ -1,4 +1,8 @@
-import { spawn, type SpawnOptions } from "node:child_process";
+import {
+  spawn,
+  type ChildProcessWithoutNullStreams,
+  type SpawnOptions,
+} from "node:child_process";
 import { existsSync } from "node:fs";
 import path from "node:path";
 
@@ -71,20 +75,24 @@ export function commandLine(args: readonly string[]): string {
   return args.map(quoteCmdArg).join(" ");
 }
 
-/** Spawn `bin`. `.exe` is direct. `.cmd` / `.bat` go through `cmd.exe`. */
+/**
+ * Spawn `bin` with piped stdio. `.exe` is direct. `.cmd` / `.bat` go through
+ * `cmd.exe`. Callers pass `stdio: ["pipe", "pipe", "pipe"]`.
+ */
 export function spawnExecutable(
   bin: string,
   args: readonly string[],
   options: SpawnOptions,
-): ReturnType<typeof spawn> {
-  if (process.platform === "win32" && BATCH.test(bin)) {
-    return spawn(
-      process.env.ComSpec || "cmd.exe",
-      ["/d", "/s", "/c", commandLine([bin, ...args])],
-      { ...options, windowsVerbatimArguments: true },
-    );
-  }
-  return spawn(bin, args, options);
+): ChildProcessWithoutNullStreams {
+  const child =
+    process.platform === "win32" && BATCH.test(bin)
+      ? spawn(
+          process.env.ComSpec || "cmd.exe",
+          ["/d", "/s", "/c", commandLine([bin, ...args])],
+          { ...options, windowsVerbatimArguments: true },
+        )
+      : spawn(bin, args, options);
+  return child as ChildProcessWithoutNullStreams;
 }
 
 /** `execFile` target. Batch files are run via `cmd.exe`. */
