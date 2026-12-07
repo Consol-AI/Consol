@@ -266,7 +266,7 @@ const FAQ = [
   },
   {
     q: "Which integrations are supported?",
-    a: "GitHub and Cursor are available for delivery. Gmail approve-and-send for outreach is on the way; packs still let you draft and gate work today.",
+    a: "GitHub and Cursor are available for delivery, and Google Search Console connects for search measurement. Gmail approve-and-send for outreach is on the way; packs still let you draft and gate work today.",
   },
   {
     q: "Can I try Consol without setting anything up?",

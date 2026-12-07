@@ -5,14 +5,16 @@ export type ConnectorKey =
   | "linear"
   | "jira"
   | "slack"
-  | "gmail";
+  | "gmail"
+  | "search-console";
 
 export type ConnectorCategoryKey =
   | "source-control"
   | "coding-agents"
   | "project-management"
   | "communication"
-  | "email";
+  | "email"
+  | "analytics";
 
 export type ConnectorCategory = {
   key: ConnectorCategoryKey;
@@ -59,6 +61,11 @@ export const CONNECTOR_CATEGORIES: ConnectorCategory[] = [
     key: "email",
     name: "Email",
     description: "Draft and send outreach after a human approves.",
+  },
+  {
+    key: "analytics",
+    name: "Analytics",
+    description: "Search performance and measurement for growth packs.",
   },
 ];
 
@@ -129,6 +136,16 @@ export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [
     available: false,
     href: "/app/connectors/gmail",
     capabilities: ["Approve-and-send outreach", "Reply logging"],
+  },
+  {
+    key: "search-console",
+    name: "Google Search Console",
+    description:
+      "Read search impressions, clicks, and queries for your verified properties.",
+    category: "analytics",
+    available: true,
+    href: "/app/connectors/search-console",
+    capabilities: ["Search analytics", "Property list", "Query insights"],
   },
 ];
 

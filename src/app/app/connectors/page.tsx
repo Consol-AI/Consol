@@ -53,6 +53,15 @@ export default async function ConnectorsPage() {
     };
   }
 
+  const searchConsole = connected.get("search-console");
+  if (searchConsole) {
+    statuses["search-console"] = {
+      connected: true,
+      via: "Google account",
+      account: searchConsole.account_login || null,
+    };
+  }
+
   return (
     <ConnectorsCatalog
       groups={listConnectorsByCategory()}

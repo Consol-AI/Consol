@@ -14,6 +14,7 @@
     "db:migrate": "node scripts/migrate.mjs",
     "db:railway-env": "node scripts/railway-db-env.mjs",
     "smoke:github": "tsx scripts/smoke-github-integration.ts",
+    "smoke:search-console": "tsx scripts/smoke-search-console.ts",
     "smoke:github-flow": "tsx scripts/smoke-github-flow.ts",
     "smoke:sdlc": "tsx scripts/smoke-sdlc-flow.ts",
     "smoke:work-flow": "tsx scripts/smoke-work-flow.ts",
