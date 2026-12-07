@@ -20,7 +20,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { nodeDisplayName, nodeRegistry, WORK_PORT } from "@/lib/flows/graph/registry";
-import { AUTO_END_OUTCOMES, type ValidationIssue } from "@/lib/flows/graph/types";
+import type { ValidationIssue } from "@/lib/flows/graph/types";
 import { cn } from "@/lib/utils";
 import type { EditorNode } from "@/components/flow-editor/rf-mapping";
 
@@ -166,10 +166,7 @@ function GenericFlowNode(props: NodeProps<EditorNode>) {
         <div className="space-y-1 border-t border-[var(--console-line)] px-3 py-1.5">
           {outputs.map((port) => {
             const ends =
-              !connectedPorts.has(`${id}:${port.id}`) &&
-              port.dataType === WORK_PORT &&
-              (AUTO_END_OUTCOMES.includes(port.outcome) ||
-                (data.endPorts ?? []).includes(port.id));
+              !connectedPorts.has(`${id}:${port.id}`) && port.dataType === WORK_PORT;
             return (
             <div key={port.id} className="relative flex justify-end">
               {ends ? (

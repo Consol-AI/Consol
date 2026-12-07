@@ -7,8 +7,9 @@ import type { FlowStage } from "@/lib/flows/types";
  */
 /**
  * v1: an explicit `flow.start` trigger node and `flow.done` terminal nodes.
- * v2: no Start/Done — the flow has a first step (`entry`), flow-level start
- *     form settings (`inputs`), and unconnected outputs end the flow.
+ * v2: no Start/Done — the first step is inferred from the canvas (the
+ *     leftmost step nothing connects into), start form settings live in
+ *     `inputs`, and every unconnected output ends the flow.
  * v1 graphs are upgraded on read (`upgradeGraphSchema`); nothing is migrated
  * in the database, so pinned v1 versions keep compiling.
  */
@@ -24,12 +25,6 @@ export type GraphNode = {
   typeVersion: number;
   position: GraphPosition;
   config: Record<string, unknown>;
-  /**
-   * Output ports that finish the flow when left unconnected. Only needed for
-   * failure/reject ports; success/approve/default ports always end the flow
-   * when nothing is connected.
-   */
-  endPorts?: string[];
 };
 
 /** Start-form settings, collected when someone starts the flow. */
@@ -51,7 +46,11 @@ export type FlowGraph = {
   schemaVersion: number;
   nodes: GraphNode[];
   edges: GraphEdge[];
-  /** First step's node id. When unset, the only step with no incoming edges. */
+  /**
+   * Legacy pinned first step. The editor no longer sets it (the first step is
+   * inferred from edges and positions), but stored versions that have one
+   * keep starting there.
+   */
   entry?: string;
   /** Start-form settings; defaults apply when unset. */
   inputs?: FlowInputsConfig;
@@ -140,9 +139,6 @@ export type NodeTypeSpec = {
   /** Step nodes: the runtime stage this node executes as. */
   toStage?: (ctx: CompileContext) => FlowStage;
 };
-
-/** Outcomes that finish the flow when their port is left unconnected. */
-export const AUTO_END_OUTCOMES: readonly string[] = ["default", "success", "approve"];
 
 export type ValidationSeverity = "error" | "warning";
 
