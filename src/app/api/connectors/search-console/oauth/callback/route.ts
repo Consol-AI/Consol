@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import { requireViewer } from "@/lib/auth";
+import { publicRequestOrigin } from "@/lib/google-auth/http";
 import { assertOrgAccess } from "@/lib/factory";
 import { upsertOrganizationConnection } from "@/lib/integrations/connections";
 import { parseOauthState } from "@/lib/integrations/oauth-state";
@@ -13,6 +14,7 @@ import {
 } from "@/lib/integrations/search-console/oauth";
 
 export async function GET(request: Request) {
+  const origin = publicRequestOrigin(request);
   const url = new URL(request.url);
   const errorParam = url.searchParams.get("error");
   if (errorParam) {
@@ -21,7 +23,7 @@ export async function GET(request: Request) {
     return NextResponse.redirect(
       new URL(
         `/app/connectors/search-console?error=${encodeURIComponent(desc)}`,
-        url.origin,
+        origin,
       ),
     );
   }
@@ -43,7 +45,7 @@ export async function GET(request: Request) {
     }
 
     const { clientId, clientSecret } = getSearchConsoleOAuthConfig();
-    const redirectUri = defaultSearchConsoleRedirectUri(url.origin);
+    const redirectUri = defaultSearchConsoleRedirectUri(origin);
     const token = await exchangeSearchConsoleCode({
       clientId,
       clientSecret,
@@ -69,7 +71,7 @@ export async function GET(request: Request) {
     const returnTo = payload.returnTo?.startsWith("/app/")
       ? payload.returnTo
       : "/app/connectors/search-console";
-    const dest = new URL(returnTo, url.origin);
+    const dest = new URL(returnTo, origin);
     dest.searchParams.set("connected", "1");
     return NextResponse.redirect(dest);
   } catch (error) {
@@ -78,7 +80,7 @@ export async function GET(request: Request) {
     return NextResponse.redirect(
       new URL(
         `/app/connectors/search-console?error=${encodeURIComponent(message)}`,
-        url.origin,
+        origin,
       ),
     );
   }
