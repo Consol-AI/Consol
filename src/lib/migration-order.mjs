@@ -12,12 +12,17 @@
  * between 009_remove_products.sql and 010_work_proposals.sql only because
  * the rest of the filename broke the tie. The SQL adds columns and an index
  * with IF NOT EXISTS, and migrations 010–018 do not read those columns, so
- * a fresh database applies it last, as 019.
+ * a fresh database applies it as 019.
+ *
+ * 020_semantic_facts.sql was 019_semantic_facts.sql. It was written as 019
+ * before the stop/delete rename landed, so both files ended up at 019. A
+ * database migrated from that branch has the old name in its ledger.
  */
 
 /** @type {Record<string, readonly string[]>} */
 export const MIGRATION_ALIASES = {
   "019_work_item_stop_delete.sql": ["009_work_item_stop_delete.sql"],
+  "020_semantic_facts.sql": ["019_semantic_facts.sql"],
 };
 
 /**
