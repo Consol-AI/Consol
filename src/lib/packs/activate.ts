@@ -142,6 +142,8 @@ async function ensureFactSeed(
  */
 export async function activatePack(input: {
   organizationId: string;
+  /** Workspace that owns this activation (no cross-workspace bleed). */
+  workspaceId: string;
   packId: string;
   actorSub: string;
   /** When true, also seed listing-site (League Sports–shaped) playbooks. */
@@ -157,7 +159,7 @@ export async function activatePack(input: {
   }
 
   const alreadyActivated = await isPackActivated(
-    input.organizationId,
+    input.workspaceId,
     pack.id,
   );
 
@@ -196,6 +198,7 @@ export async function activatePack(input: {
 
   await recordPackActivation({
     organizationId: input.organizationId,
+    workspaceId: input.workspaceId,
     packId: pack.id,
     actorSub: input.actorSub,
   });

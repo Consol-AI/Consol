@@ -20,6 +20,10 @@ import {
   type SessionNavItem,
 } from "@/components/session-nav";
 import { SignOutButton } from "@/components/sign-out-button";
+import {
+  WorkspaceSwitcher,
+  type WorkspaceOption,
+} from "@/components/workspace/workspace-switcher";
 import { cn } from "@/lib/utils";
 
 const NAV: {
@@ -44,11 +48,15 @@ export function AppSidebar({
   viewerName,
   canSignOut = false,
   sessions = [],
+  activeWorkspace,
+  workspaces = [],
 }: {
   orgName: string;
   viewerName: string;
   canSignOut?: boolean;
   sessions?: SessionNavItem[];
+  activeWorkspace?: { id: string; name: string } | null;
+  workspaces?: WorkspaceOption[];
 }) {
   const pathname = usePathname();
   const initials = viewerName
@@ -76,6 +84,26 @@ export function AppSidebar({
             </span>
           </span>
         </Link>
+        {activeWorkspace ? (
+          <div className="mt-3">
+            <WorkspaceSwitcher
+              compact
+              activeId={activeWorkspace.id}
+              activeName={activeWorkspace.name}
+              workspaces={
+                workspaces.length > 0
+                  ? workspaces
+                  : [
+                      {
+                        id: activeWorkspace.id,
+                        name: activeWorkspace.name,
+                        setupStatus: "ready",
+                      },
+                    ]
+              }
+            />
+          </div>
+        ) : null}
       </div>
 
       <nav className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto px-2.5 pt-1">

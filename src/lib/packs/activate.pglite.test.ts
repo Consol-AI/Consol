@@ -12,6 +12,7 @@ const skip = Boolean(process.env.DATABASE_URL?.trim());
 
 const ORG = "org_packs";
 const ME = "u_packs";
+const WS = "wsp_packs_main";
 const SLUG = "growth-seo";
 
 let db: PGlite;
@@ -28,6 +29,8 @@ describe("activate capability pack (PGlite)", { skip }, () => {
     await db.exec(`
       insert into organizations (id, name, slug, created_by) values
         ('${ORG}', 'Packs', 'packs', '${ME}');
+      insert into workspace_profiles (id, organization_id, name, setup_status)
+        values ('wsp_packs_main', '${ORG}', 'Main', 'none');
     `);
     (globalThis as { __consolPglite?: Promise<PGlite> }).__consolPglite =
       Promise.resolve(db);
@@ -75,6 +78,7 @@ describe("activate capability pack (PGlite)", { skip }, () => {
 
     const first = await activatePack({
       organizationId: ORG,
+      workspaceId: WS,
       packId: "grow-search-traffic",
       actorSub: ME,
     });
@@ -100,11 +104,12 @@ describe("activate capability pack (PGlite)", { skip }, () => {
     const metrics = await listMetrics(ORG);
     assert.ok(metrics.some((m) => m.key === "organic_sessions_7d"));
 
-    const activated = await listActivatedPacks(ORG);
+    const activated = await listActivatedPacks(WS);
     assert.ok(activated.some((row) => row.packId === "grow-search-traffic"));
 
     const second = await activatePack({
       organizationId: ORG,
+      workspaceId: WS,
       packId: "grow-search-traffic",
       actorSub: ME,
     });
@@ -115,7 +120,7 @@ describe("activate capability pack (PGlite)", { skip }, () => {
 
   it("marks win-partners blocked without gmail in status", async () => {
     const { listPackStatuses } = await import("@/lib/packs/status");
-    const statuses = await listPackStatuses(ORG);
+    const statuses = await listPackStatuses(ORG, WS);
     const partners = statuses.find((s) => s.pack.id === "win-partners");
     assert.ok(partners);
     assert.equal(partners!.blocked, true);

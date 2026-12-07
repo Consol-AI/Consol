@@ -11,6 +11,7 @@ const skip = Boolean(process.env.DATABASE_URL?.trim());
 
 const ORG = "org_ws";
 const ME = "u_ws";
+const WS = "wsp_ws_main";
 
 let db: PGlite;
 
@@ -49,6 +50,8 @@ describe("workspace materialize (PGlite)", { skip }, () => {
     await db.exec(`
       insert into organizations (id, name, slug, created_by) values
         ('${ORG}', 'WS', 'ws', '${ME}');
+      insert into workspace_profiles (id, organization_id, name, setup_status)
+        values ('${WS}', '${ORG}', 'Main', 'none');
     `);
     (globalThis as { __consolPglite?: Promise<PGlite> }).__consolPglite =
       Promise.resolve(db);
@@ -66,7 +69,9 @@ describe("workspace materialize (PGlite)", { skip }, () => {
     const { materializeWorkspaceSetup } = await import(
       "@/lib/workspace/materialize"
     );
-    const { getWorkspaceProfile } = await import("@/lib/workspace/profile");
+    const { getWorkspaceProfileById } = await import(
+      "@/lib/workspace/profile"
+    );
     const { listActivatedPacks } = await import("@/lib/packs/store");
     const { knowledgeBaseForOrg } = await import("@/lib/knowledge");
 
@@ -77,6 +82,7 @@ describe("workspace materialize (PGlite)", { skip }, () => {
     ]);
 
     const result = await materializeWorkspaceSetup({
+      workspaceId: WS,
       organizationId: ORG,
       actorSub: ME,
       proposal,
@@ -84,12 +90,12 @@ describe("workspace materialize (PGlite)", { skip }, () => {
     assert.equal(result.profile.setupStatus, "ready");
     assert.equal(result.activatedPackIds.length, 2);
 
-    const profile = await getWorkspaceProfile(ORG);
-    assert.equal(profile.setupStatus, "ready");
-    assert.equal(profile.templateKey, "software-product");
-    assert.ok(profile.objectives.length >= 1);
+    const profile = await getWorkspaceProfileById(WS);
+    assert.equal(profile?.setupStatus, "ready");
+    assert.equal(profile?.templateKey, "software-product");
+    assert.ok((profile?.objectives.length ?? 0) >= 1);
 
-    const activated = await listActivatedPacks(ORG);
+    const activated = await listActivatedPacks(WS);
     assert.ok(activated.some((r) => r.packId === "ship-product-changes"));
     assert.ok(activated.some((r) => r.packId === "know-if-working"));
 
@@ -110,6 +116,7 @@ describe("workspace materialize (PGlite)", { skip }, () => {
 
     await clearTeammate("growth-seo");
     await materializeWorkspaceSetup({
+      workspaceId: WS,
       organizationId: ORG,
       actorSub: ME,
       proposal,

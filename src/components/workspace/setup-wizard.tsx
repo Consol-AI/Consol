@@ -27,10 +27,12 @@ export function WorkspaceSetupWizard({
   templates,
   packs,
   initialProposal = null,
+  workspaceName = "Workspace",
 }: {
   templates: TemplateOption[];
   packs: PackOption[];
   initialProposal?: WorkspaceSetupProposal | null;
+  workspaceName?: string;
 }) {
   /** When true, stay on the pick step even if a proposal exists (Back). */
   const [forcePick, setForcePick] = useState(false);
@@ -65,7 +67,7 @@ export function WorkspaceSetupWizard({
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-5 py-8 md:px-8">
         <header>
           <p className="text-[12px] text-[var(--console-faint)]">
-            Workspace setup
+            {workspaceName} · setup
           </p>
           <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
             Confirm what we will create
@@ -192,7 +194,9 @@ export function WorkspaceSetupWizard({
   return (
     <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-5 py-8 md:px-8">
       <header>
-        <p className="text-[12px] text-[var(--console-faint)]">Workspace setup</p>
+        <p className="text-[12px] text-[var(--console-faint)]">
+          {workspaceName} · setup
+        </p>
         <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
           Set up your workspace
         </h1>
