@@ -21,14 +21,22 @@ type Props = {
 
 function errorMessage(error: string, redirectUri: string): string {
   const decoded = decodeURIComponent(error);
+  const lower = decoded.toLowerCase();
   if (error === "oauth_not_configured") {
     return "Google OAuth isn't set up for this deployment yet. Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET, enable the Search Console API, and add the callback URI below to the OAuth client.";
   }
   if (
     error === "redirect_uri_mismatch" ||
-    decoded.includes("redirect_uri_mismatch")
+    lower.includes("redirect_uri_mismatch")
   ) {
     return `Google rejected the callback URL (redirect_uri_mismatch). In Google Cloud → Credentials → your OAuth client → Authorized redirect URIs, add exactly: ${redirectUri}`;
+  }
+  if (
+    error === "access_denied" ||
+    lower.includes("access_denied") ||
+    lower.includes("access blocked")
+  ) {
+    return "Google blocked consent (403 access_denied). While the OAuth app is in Testing, add the Google account you select on the consent screen under Audience → Test users. Also add the webmasters.readonly scope under Data Access, and enable the Search Console API.";
   }
   return decoded;
 }
@@ -97,38 +105,74 @@ export function SearchConsoleOauthCard({
           <div className="rounded-lg bg-[var(--console-panel)] px-3 py-3 text-[12px] text-[var(--console-muted)]">
             <p className="font-medium text-[var(--console-ink)]">
               {oauthAppConfigured
-                ? "Authorized redirect URI"
+                ? "Google Cloud setup checklist"
                 : "Google OAuth isn't set up for this deployment"}
             </p>
             <p className="mt-1">
               {oauthAppConfigured ? (
                 <>
-                  This connector reuses your Google sign-in client, but needs
-                  its <em>own</em> callback registered (separate from{" "}
+                  This connector reuses your Google sign-in client (
                   <code className="rounded bg-white px-1 py-0.5 text-[11px]">
-                    /api/auth/google/callback
+                    GOOGLE_CLIENT_ID
                   </code>
-                  ). In Google Cloud → APIs &amp; Services → Credentials → your
-                  Web client, enable the{" "}
-                  <strong>Google Search Console API</strong> and add this exact
-                  Authorized redirect URI:
+                  ), but Search Console needs extra Cloud setup beyond sign-in:
                 </>
               ) : (
                 <>
-                  Set <code className="rounded bg-white px-1 py-0.5 text-[11px]">GOOGLE_CLIENT_ID</code>{" "}
+                  Set{" "}
+                  <code className="rounded bg-white px-1 py-0.5 text-[11px]">
+                    GOOGLE_CLIENT_ID
+                  </code>{" "}
                   and{" "}
-                  <code className="rounded bg-white px-1 py-0.5 text-[11px]">GOOGLE_CLIENT_SECRET</code>
-                  , enable the <strong>Google Search Console API</strong>, and
-                  add this Authorized redirect URI on the OAuth client:
+                  <code className="rounded bg-white px-1 py-0.5 text-[11px]">
+                    GOOGLE_CLIENT_SECRET
+                  </code>
+                  , then complete this checklist on that OAuth client:
                 </>
               )}
             </p>
-            <code className="mt-2 block break-all rounded bg-white px-2 py-1.5 text-[11px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)]">
-              {redirectUri}
-            </code>
+            <ol className="mt-2 list-decimal space-y-1.5 pl-4 text-[12px] text-[var(--console-muted)]">
+              <li>
+                Add this exact Authorized redirect URI (separate from{" "}
+                <code className="rounded bg-white px-1 py-0.5 text-[11px]">
+                  /api/auth/google/callback
+                </code>
+                ):
+                <code className="mt-1 block break-all rounded bg-white px-2 py-1.5 text-[11px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)]">
+                  {redirectUri}
+                </code>
+              </li>
+              <li>
+                Enable the{" "}
+                <strong className="font-medium text-[var(--console-ink)]">
+                  Google Search Console API
+                </strong>{" "}
+                in the API Library.
+              </li>
+              <li>
+                Under Auth Platform → Data Access, add scope{" "}
+                <code className="rounded bg-white px-1 py-0.5 text-[11px]">
+                  https://www.googleapis.com/auth/webmasters.readonly
+                </code>
+                .
+              </li>
+              <li>
+                If the app is External and still in{" "}
+                <strong className="font-medium text-[var(--console-ink)]">
+                  Testing
+                </strong>
+                , add the Google account you use on the consent screen under
+                Audience → Test users (otherwise Google returns{" "}
+                <code className="rounded bg-white px-1 py-0.5 text-[11px]">
+                  403 access_denied
+                </code>
+                ).
+              </li>
+            </ol>
             <p className="mt-2 text-[11px] text-[var(--console-faint)]">
-              Scheme, host, port, and path must match character-for-character
-              (e.g. <code>127.0.0.1</code> ≠ <code>localhost</code>).
+              Scheme, host, port, and path on the redirect URI must match
+              character-for-character (e.g. <code>127.0.0.1</code> ≠{" "}
+              <code>localhost</code>).
             </p>
           </div>
         ) : null}

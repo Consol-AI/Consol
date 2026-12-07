@@ -143,7 +143,7 @@ Users are matched by Google `sub`. On first login, a Google account whose **veri
 
 1. In **APIs & Services → OAuth consent screen**, configure the app with scopes `openid`, `email`, `profile`. Add test users while the app is unverified (Google caps unverified apps at 100 users). Publish or verify it before production.
 2. In **APIs & Services → Credentials → Create credentials → OAuth client ID**, choose type **Web application**.
-3. Under **Authorized redirect URIs**, add `<origin>/api/auth/google/callback`. Locally that is `http://127.0.0.1:43123/api/auth/google/callback`. It must match exactly: scheme, host, port, and path. For **Connectors → Google Search Console**, also add `<origin>/api/connectors/search-console/oauth/callback` on the same client and enable the **Google Search Console API**.
+3. Under **Authorized redirect URIs**, add `<origin>/api/auth/google/callback`. Locally that is `http://127.0.0.1:43123/api/auth/google/callback`. It must match exactly: scheme, host, port, and path. For **Connectors → Google Search Console**, also add `<origin>/api/connectors/search-console/oauth/callback` on the same client, enable the **Google Search Console API**, add the `webmasters.readonly` scope under Data Access, and — while the OAuth app is in Testing — add every Google account that will connect under Audience → Test users (missing test users show up as Google `403 access_denied`).
 4. Set the env vars below from your secret manager. Never commit them.
 
 | Variable | Purpose |
