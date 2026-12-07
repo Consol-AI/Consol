@@ -37,7 +37,12 @@ describe("migration prefixes", () => {
     assert.equal(files.includes("009_remove_products.sql"), true);
 
     const ordered = sortMigrationFiles(files);
-    assert.equal(ordered.at(-1), RENAMED);
+    assert.equal(
+      ordered[ordered.indexOf("018_flow_triggers.sql") + 1],
+      RENAMED,
+    );
+    assert.equal(files.includes("019_semantic_facts.sql"), false);
+    assert.equal(ordered[ordered.indexOf(RENAMED) + 1], "020_semantic_facts.sql");
     assert.ok(
       ordered.indexOf("009_remove_products.sql") <
         ordered.indexOf("010_work_proposals.sql"),
@@ -86,6 +91,16 @@ describe("migration prefixes", () => {
     });
     assert.deepEqual(planMigration(RENAMED, new Set()), { action: "apply" });
     assert.deepEqual(planMigration("010_work_proposals.sql", legacy), {
+      action: "apply",
+    });
+  });
+
+  it("treats the old 019 semantic facts filename as already applied", () => {
+    assert.deepEqual(
+      planMigration("020_semantic_facts.sql", new Set(["019_semantic_facts.sql"])),
+      { action: "record-alias", legacyName: "019_semantic_facts.sql" },
+    );
+    assert.deepEqual(planMigration("020_semantic_facts.sql", new Set()), {
       action: "apply",
     });
   });
