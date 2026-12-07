@@ -451,7 +451,7 @@ export function SessionChat({
                 placeholder="Ask Forge to coordinate a task or decision…"
                 className="min-h-20 resize-none rounded-md border-[var(--console-line)] bg-white text-[13px]"
                 onKeyDown={(e) => {
-                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+                  if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
                     send();
                   }
@@ -467,7 +467,7 @@ export function SessionChat({
                     compact
                   />
                   <p className="text-[11px] text-[var(--console-faint)]">
-                    ⌘/Ctrl + Enter
+                    Shift + Enter for new line
                   </p>
                 </div>
                 <Button

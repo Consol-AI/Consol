@@ -178,7 +178,7 @@ export function TeammateChat({
             placeholder={`Message ${teammate.name}…`}
             className="min-h-20 resize-none rounded-md border-[var(--console-line)] bg-white text-[13px]"
             onKeyDown={(e) => {
-              if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) {
+              if (e.key === "Enter" && !e.shiftKey) {
                 e.preventDefault();
                 send();
               }
@@ -186,7 +186,7 @@ export function TeammateChat({
           />
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] text-[var(--console-faint)]">
-              ⌘/Ctrl + Enter to send
+              Shift + Enter for new line
             </p>
             <Button
               type="button"
