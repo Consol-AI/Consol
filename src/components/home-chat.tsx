@@ -1,7 +1,10 @@
 "use client";
 
-import { Markdown } from "@/components/markdown";
 import Link from "next/link";
+import { ChatComposer } from "@/components/chat/chat-composer";
+import { ChatMessage, useInitialIds } from "@/components/chat/chat-message";
+import { ChatThread } from "@/components/chat/chat-thread";
+import { TypingIndicator } from "@/components/chat/typing-indicator";
 import {
   ModelPicker,
   usePreferredModelRef,
@@ -17,16 +20,7 @@ import {
   useState,
   useTransition,
 } from "react";
-import {
-  ArrowUpRight,
-  Loader2,
-  MessageSquareText,
-  Send,
-  Sparkles,
-} from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { ArrowUpRight, MessageSquareText, Sparkles } from "lucide-react";
 import type { Message } from "@/lib/factory";
 import { statusLine, type StatusCounts } from "@/lib/home/status";
 import type { KnowledgeProposalView } from "@/lib/knowledge-proposals/types";
@@ -36,7 +30,6 @@ import type {
   WorkProposalView,
 } from "@/lib/proposals/types";
 import { FORGE_SUGGESTIONS, scheduleOnce } from "@/lib/sessions/suggestions";
-import { cn } from "@/lib/utils";
 
 let tempMessageSeq = 0;
 /** Client-only id for optimistic messages until the server echoes them. */
@@ -122,6 +115,11 @@ export function SessionChat({
     defaultModelRef,
   );
   const abortRef = useRef<AbortController | null>(null);
+  /** Set when the reader pressed Stop/Esc (vs. leaving the session). */
+  const stoppedRef = useRef<AbortController | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [pinKey, setPinKey] = useState(0);
+  const initialIds = useInitialIds(initialMessages.map((m) => m.id));
 
   // Restore this session's unsent draft after hydration.
   useEffect(() => {
@@ -209,7 +207,9 @@ export function SessionChat({
     const content = (contentOverride ?? draft).trim();
     if (!content || pending) return;
     setError(null);
+    setNotice(null);
     setDraft("");
+    setPinKey((k) => k + 1);
     const localMessage = (
       role: "user" | "assistant",
       text: string,
@@ -284,16 +284,30 @@ export function SessionChat({
           }
         }
       } catch (err) {
-        if (isAbortError(err) || controller.signal.aborted) return;
-        const message =
-          err instanceof Error && err.message
-            ? err.message
-            : "Could not reach Forge. Try again.";
-        setError(message.slice(0, 240));
+        if (isAbortError(err) || controller.signal.aborted) {
+          // Leaving the session: nothing to update on this (unmounted) view.
+          if (stoppedRef.current !== controller) return;
+        } else {
+          const message =
+            err instanceof Error && err.message
+              ? err.message
+              : "Could not reach Forge. Try again.";
+          setError(message.slice(0, 240));
+        }
       } finally {
         if (abortRef.current === controller) abortRef.current = null;
       }
-      if (controller.signal.aborted) return;
+      if (stoppedRef.current === controller) {
+        stoppedRef.current = null;
+        // Abort only stops reading; the server finishes and saves the reply.
+        // Fall through: if a new session was already created server-side,
+        // move to it so follow-ups don't start another one.
+        setNotice(
+          "Stopped. Forge may still finish this reply — the full reply appears when you reload.",
+        );
+      } else if (controller.signal.aborted) {
+        return;
+      }
       if (!sessionId && savedSessionId) {
         // First message of a new session: move to its own URL. The page
         // remounts from the server copy (the reply is saved before the
@@ -304,6 +318,18 @@ export function SessionChat({
       // Re-sort the sidebar by last activity.
       router.refresh();
     });
+  }
+
+  const last = messages[messages.length - 1];
+  /** Sent, but no reply text yet. */
+  const awaitingReply =
+    pending && !(last?.role === "assistant" && last.content);
+
+  function stop() {
+    const controller = abortRef.current;
+    if (!controller) return;
+    stoppedRef.current = controller;
+    controller.abort();
   }
 
   // Home's quick start lands here with `?q=`: send it once as the first
@@ -359,12 +385,15 @@ export function SessionChat({
 
       <div className="flex min-h-0 flex-1 flex-col">
         <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-          <ScrollArea className="flex-1 px-5 py-4 md:px-8">
-            <div className="mx-auto flex max-w-[720px] flex-col gap-3">
+          <ChatThread
+            pinKey={pinKey}
+            className="px-5 md:px-8"
+            contentClassName="mx-auto flex max-w-[720px] flex-col gap-4 py-6"
+          >
               {messages.length === 0 && !initialPrompt ? (
-                <div className="animate-rise rounded-xl bg-[var(--console-surface)] px-4 py-5 ring-1 ring-[var(--console-line)]">
+                <div className="rounded-2xl bg-[var(--console-surface)] px-5 py-5 shadow-[var(--chat-shadow-bubble)] ring-1 ring-[var(--console-line)]">
                   <div className="flex items-start gap-3">
-                    <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--console-panel)] text-[var(--console-muted)]">
+                    <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-[var(--console-agent)] text-[var(--console-accent)]">
                       <MessageSquareText className="size-3.5" aria-hidden />
                     </span>
                     <div className="min-w-0">
@@ -385,7 +414,7 @@ export function SessionChat({
                         type="button"
                         disabled={pending}
                         onClick={() => send(prompt)}
-                        className="rounded-md bg-[var(--console-panel)] px-2.5 py-1.5 text-left text-[12px] text-[var(--console-ink)] transition hover:bg-[var(--console-line)] disabled:opacity-50"
+                        className="rounded-full bg-[var(--console-surface)] px-3 py-1.5 text-left text-[12px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] transition-colors hover:bg-[var(--console-hover)] hover:ring-[var(--console-faint)]/50 disabled:opacity-50"
                       >
                         {prompt}
                       </button>
@@ -397,25 +426,17 @@ export function SessionChat({
               {messages.map((m) => {
                 const proposal = proposalsByMessage.get(m.id);
                 const knowledgeProposal = knowledgeByMessage.get(m.id);
+                // The streaming bubble appears with its first text; until
+                // then the typing indicator stands in for it.
+                if (!m.content && !proposal && !knowledgeProposal) return null;
                 return (
                   <div key={m.id} className="flex flex-col gap-2">
-                    <div
-                      className={cn(
-                        "rounded-xl px-3.5 py-2.5 text-[13px] leading-relaxed",
-                        m.role === "user"
-                          ? "ml-8 bg-[var(--console-ink)] text-white"
-                          : "mr-8 bg-[var(--console-surface)] text-[var(--console-ink)] ring-1 ring-[var(--console-line)]",
-                      )}
-                    >
-                      <p className="mb-1 text-[10px] font-medium uppercase tracking-[0.06em] opacity-60">
-                        {m.role === "user" ? "You" : "Forge"}
-                      </p>
-                      {m.role === "user" ? (
-                        <div className="whitespace-pre-wrap">{m.content}</div>
-                      ) : (
-                        <Markdown>{m.content}</Markdown>
-                      )}
-                    </div>
+                    <ChatMessage
+                      role={m.role === "user" ? "user" : "assistant"}
+                      label={m.role === "user" ? "You" : "Forge"}
+                      content={m.content}
+                      isNew={!initialIds.has(m.id)}
+                    />
                     {proposal ? (
                       <WorkProposalBlock
                         proposal={proposal}
@@ -435,30 +456,23 @@ export function SessionChat({
                   </div>
                 );
               })}
-            </div>
-          </ScrollArea>
 
-          <div className="border-t border-[var(--console-line)] bg-[var(--console-surface)] px-5 py-3 md:px-8">
-            <div className="mx-auto flex max-w-[720px] flex-col gap-2">
-              {error ? (
-                <p className="rounded-md bg-red-50 px-2.5 py-1.5 text-[12px] text-red-700">
-                  {error}
-                </p>
-              ) : null}
-              <Textarea
+              {awaitingReply ? <TypingIndicator name="Forge" /> : null}
+          </ChatThread>
+
+          <div className="px-5 pt-2 pb-4 md:px-8">
+            <div className="mx-auto max-w-[720px]">
+              <ChatComposer
                 value={draft}
-                onChange={(e) => setDraft(e.target.value)}
+                onChange={setDraft}
+                onSend={() => send()}
+                onStop={stop}
+                pending={pending}
                 placeholder="Ask Forge to coordinate a task or decision…"
-                className="min-h-20 resize-none rounded-md border-[var(--console-line)] bg-white text-[13px]"
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    send();
-                  }
-                }}
-              />
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                autoFocus
+                error={error}
+                notice={notice}
+                toolbar={
                   <ModelPicker
                     options={modelOptions}
                     defaultRef={defaultModelRef}
@@ -466,25 +480,8 @@ export function SessionChat({
                     onChange={setModelRef}
                     compact
                   />
-                  <p className="text-[11px] text-[var(--console-faint)]">
-                    Shift + Enter for new line
-                  </p>
-                </div>
-                <Button
-                  type="button"
-                  size="sm"
-                  onClick={() => send()}
-                  disabled={pending || !draft.trim()}
-                  className="h-8 gap-1.5 rounded-md bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
-                >
-                  {pending ? (
-                    <Loader2 className="size-3.5 animate-spin" />
-                  ) : (
-                    <Send className="size-3.5" />
-                  )}
-                  {pending ? "Thinking…" : "Send"}
-                </Button>
-              </div>
+                }
+              />
             </div>
           </div>
         </div>

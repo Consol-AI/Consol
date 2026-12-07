@@ -1,12 +1,13 @@
 "use client";
 
-import { Markdown } from "@/components/markdown";
 import { useState, useTransition } from "react";
 import Link from "next/link";
 import { Bot } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Textarea } from "@/components/ui/textarea";
-import { ScrollArea } from "@/components/ui/scroll-area";
+import { ChatComposer } from "@/components/chat/chat-composer";
+import { ChatMessage } from "@/components/chat/chat-message";
+import { ChatThread } from "@/components/chat/chat-thread";
+import { TypingIndicator } from "@/components/chat/typing-indicator";
 import type { TeammateRecord } from "@/lib/teammates/types";
 
 type ChatMessage = {
@@ -31,12 +32,14 @@ export function TeammateChat({
     null,
   );
   const [pending, startTransition] = useTransition();
+  const [pinKey, setPinKey] = useState(0);
 
   function send(contentOverride?: string) {
     const content = (contentOverride ?? draft).trim();
     if (!content || pending) return;
     setError(null);
     setDraft("");
+    setPinKey((k) => k + 1);
     const optimistic: ChatMessage = {
       id: `u_${Date.now()}`,
       role: "user",
@@ -118,10 +121,13 @@ export function TeammateChat({
         </p>
       </header>
 
-      <ScrollArea className="flex-1 px-5 py-4 md:px-8">
-        <div className="mx-auto flex max-w-[720px] flex-col gap-3">
+      <ChatThread
+        pinKey={pinKey}
+        className="px-5 md:px-8"
+        contentClassName="mx-auto flex max-w-[720px] flex-col gap-4 py-6"
+      >
           {messages.length === 0 ? (
-            <div className="rounded-xl bg-[var(--console-surface)] px-4 py-5 ring-1 ring-[var(--console-line)]">
+            <div className="rounded-2xl bg-[var(--console-surface)] px-5 py-5 shadow-[var(--chat-shadow-bubble)] ring-1 ring-[var(--console-line)]">
               <p className="text-[13px] font-medium text-[var(--console-ink)]">
                 First message
               </p>
@@ -144,60 +150,34 @@ export function TeammateChat({
           ) : null}
 
           {messages.map((m) => (
-            <div
+            <ChatMessage
               key={m.id}
-              className={
+              role={m.role}
+              label={
                 m.role === "user"
-                  ? "ml-8 rounded-xl bg-[var(--console-ink)] px-3.5 py-2.5 text-[13px] text-white"
-                  : "mr-8 rounded-xl bg-[var(--console-surface)] px-3.5 py-2.5 text-[13px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)]"
-              }
-            >
-              <p className="mb-1 text-[10px] font-medium uppercase tracking-[0.06em] opacity-60">
-                {m.role === "user"
                   ? "You"
-                  : `${teammate.name}${m.source === "mock" ? " · mock" : ""}`}
-              </p>
-              {m.role === "user" ? (
-                <div className="whitespace-pre-wrap leading-relaxed">
-                  {m.content}
-                </div>
-              ) : (
-                <Markdown>{m.content}</Markdown>
-              )}
-            </div>
-          ))}
-        </div>
-      </ScrollArea>
-
-      <div className="border-t border-[var(--console-line)] bg-[var(--console-surface)] px-5 py-3 md:px-8">
-        <div className="mx-auto flex max-w-[720px] flex-col gap-2">
-          {error ? <p className="text-[12px] text-red-600">{error}</p> : null}
-          <Textarea
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            placeholder={`Message ${teammate.name}…`}
-            className="min-h-20 resize-none rounded-md border-[var(--console-line)] bg-white text-[13px]"
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                send();
+                  : `${teammate.name}${m.source === "mock" ? " · mock" : ""}`
               }
-            }}
+              content={m.content}
+              // Teammate threads start empty, so every message is new.
+              isNew
+            />
+          ))}
+
+          {pending ? <TypingIndicator name={teammate.name} /> : null}
+      </ChatThread>
+
+      <div className="px-5 pt-2 pb-4 md:px-8">
+        <div className="mx-auto max-w-[720px]">
+          <ChatComposer
+            value={draft}
+            onChange={setDraft}
+            onSend={() => send()}
+            pending={pending}
+            placeholder={`Message ${teammate.name}…`}
+            autoFocus
+            error={error}
           />
-          <div className="flex items-center justify-between gap-2">
-            <p className="text-[11px] text-[var(--console-faint)]">
-              Shift + Enter for new line
-            </p>
-            <Button
-              type="button"
-              size="sm"
-              className="h-8 rounded-md bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
-              disabled={pending || !draft.trim()}
-              onClick={() => send()}
-            >
-              {pending ? "Sending…" : "Send"}
-            </Button>
-          </div>
         </div>
       </div>
     </div>
