@@ -57,6 +57,13 @@ export function scriptVerbs(stage: Stage): {
   if (stage.stage_key === "merge" || path === "merge-pr") {
     return { action: "Merge pull request", working: "Merging the pull request", icon: GitPullRequest };
   }
+  if (stage.stage_key === "pull-and-run" || path === "pull-and-run") {
+    return {
+      action: "Pull & run",
+      working: "Pulling the latest Consol checkout and starting it",
+      icon: Terminal,
+    };
+  }
   if (stage.stage_key === "open-pr" || path === "open-pr") {
     return { action: "Open pull request", working: "Opening a pull request", icon: GitPullRequest };
   }

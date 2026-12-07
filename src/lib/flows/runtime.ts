@@ -11,6 +11,7 @@ import {
   normalizeHttpMethod,
 } from "@/lib/flows/http";
 import { runFlowScript } from "@/lib/flows/scripts";
+import { runsWhenEntered } from "@/lib/flows/stage-config";
 import { cancelAgentRunsForWorkItem } from "@/lib/flows/stop";
 import { resolveRepo } from "@/lib/integrations/local";
 import { enqueueStageExecution } from "@/lib/jobs/enqueue";
@@ -42,7 +43,8 @@ export type AdvanceOutcome =
   | "success"
   | "failure"
   | "pending"
-  | "done";
+  | "done"
+  | "skip";
 
 export type AdvanceResult = {
   item: WorkItem;
@@ -333,26 +335,18 @@ export async function runHttpStage(input: {
   return { outcome: result.outcome, summary: result.summary };
 }
 
-/** Agent, script, and HTTP stages run on the worker; human/legacy stages wait. */
-export function isAutomatedStage(stage: Pick<Stage, "stage_type">): boolean {
-  return (
-    stage.stage_type === "agent" ||
-    stage.stage_type === "script" ||
-    stage.stage_type === "http"
-  );
-}
-
 /**
  * Queue an agent/script stage the moment an item lands on it, so flows run
- * end to end without anyone pressing "run". No-op for human stages; deduped
- * while a job for the same item + stage is queued or running.
+ * end to end without anyone pressing "run". No-op for human stages and for
+ * optional stages (those wait for Run or Skip). Deduped while a job for the
+ * same item + stage is queued or running.
  */
 export async function queueStageIfAutomated(input: {
   itemId: string;
   stage: Stage;
   actorSub: string;
 }): Promise<boolean> {
-  if (!isAutomatedStage(input.stage)) return false;
+  if (!runsWhenEntered(input.stage)) return false;
   await enqueueStageExecution({
     itemId: input.itemId,
     stageId: input.stage.id,
@@ -509,6 +503,20 @@ export async function advanceWorkItem(input: {
       workItemId: item.id,
       content: note,
       authorName: "Human gate",
+    });
+  } else if (outcome === "skip") {
+    if (!resolveTransition(transitions, stageKey, "skip")) {
+      throw new Error(`No transition from ${stageKey} for outcome "skip"`);
+    }
+    summary = `Skipped ${stage.name}.`;
+    await addStageRunEvent({
+      workItemId: item.id,
+      processId: process.id,
+      stageKey,
+      stageType: stage.stage_type,
+      outcome: "skip",
+      summary,
+      createdBy: input.actorSub,
     });
   }
 

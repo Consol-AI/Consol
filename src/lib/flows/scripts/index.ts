@@ -1,5 +1,6 @@
 import { runMergePullRequest } from "@/lib/flows/scripts/merge-pr";
 import { runOpenPullRequest } from "@/lib/flows/scripts/open-pr";
+import { runPullAndRun } from "@/lib/flows/scripts/pull-and-run";
 import { runCodingAgentBuild } from "@/lib/flows/scripts/run-coding-agent";
 import { runValidateEvidence } from "@/lib/flows/scripts/validate-evidence";
 import { runValidatePrChecks } from "@/lib/flows/scripts/validate-pr-checks";
@@ -18,6 +19,7 @@ const SCRIPT_RUNNERS: Record<
   "cursor-build": runCodingAgentBuild,
   "validate-pr-checks": runValidatePrChecks,
   "merge-pr": runMergePullRequest,
+  "pull-and-run": runPullAndRun,
 };
 
 function runInline(input: ScriptRunInput): ScriptRunResult {

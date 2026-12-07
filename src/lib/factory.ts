@@ -3,6 +3,7 @@ import { sql } from "@/lib/db";
 import { getFlow, listFlows } from "@/lib/flows";
 import { FlowStoppedError } from "@/lib/flows/errors";
 import { parseStageConfig } from "@/lib/flows/stage-config";
+import { planTemplateSync } from "@/lib/flows/template-sync";
 import type { FlowDefinition, FlowStage, StageType } from "@/lib/flows/types";
 import { normalizeTransitions } from "@/lib/flows/types";
 import { createId } from "@/lib/id";
@@ -95,6 +96,7 @@ function stageRowConfig(stage: FlowStage): Record<string, unknown> {
     path: stage.path ?? null,
     inline: stage.inline ?? null,
     agent: stage.agent ?? null,
+    ...(stage.optional ? { optional: true } : {}),
   };
 }
 
@@ -147,6 +149,8 @@ export type WorkspaceAttentionItem = {
   updated_at: string;
   /** Latest job for the current stage failed and nothing is queued since. */
   failed: boolean;
+  /** Optional stage waiting for someone to run or skip it. */
+  optional?: boolean;
 };
 
 /**
@@ -368,6 +372,85 @@ export async function addProcessFromFlow(input: {
   }
 
   return (await getProcess(processId))!;
+}
+
+/**
+ * Append stages the template gained after this process was created, and
+ * point a trailing `done` edge at a newly inserted stage. In-flight items
+ * stay on their current stage.
+ */
+export async function syncProcessTemplate(
+  processId: string,
+  flow: FlowDefinition,
+): Promise<void> {
+  const [stages, transitions] = await Promise.all([
+    listStages(processId),
+    listStageTransitions(processId),
+  ]);
+  const plan = planTemplateSync({ stages, transitions, flow });
+  if (
+    plan.addStages.length === 0 &&
+    plan.addTransitions.length === 0 &&
+    plan.retarget.length === 0
+  ) {
+    return;
+  }
+
+  const present = new Set(stages.map((stage) => stage.stage_key));
+  for (const add of plan.addStages) {
+    if (present.has(add.stage.id)) continue;
+    await sql(
+      `insert into stages (
+         id, process_id, name, position, description,
+         stage_key, stage_type, config
+       ) values ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [
+        createId("stg"),
+        processId,
+        add.stage.name,
+        add.position,
+        add.stage.description ?? "",
+        add.stage.id,
+        add.stage.type,
+        JSON.stringify(stageRowConfig(add.stage)),
+      ],
+    );
+    present.add(add.stage.id);
+  }
+
+  for (const edge of plan.retarget) {
+    await sql(
+      `update stage_transitions
+       set to_stage_key = $1
+       where process_id = $2
+         and from_stage_key = $3
+         and when_label = $4
+         and to_stage_key = 'done'`,
+      [edge.to_stage_key, processId, edge.from_stage_key, edge.when_label],
+    );
+  }
+
+  const freshEdges = await listStageTransitions(processId);
+  const haveEdge = new Set(
+    freshEdges.map((edge) => `${edge.from_stage_key}\0${edge.when_label}`),
+  );
+  for (const edge of plan.addTransitions) {
+    const key = `${edge.from_stage_key}\0${edge.when_label}`;
+    if (haveEdge.has(key)) continue;
+    await sql(
+      `insert into stage_transitions (
+         id, process_id, from_stage_key, to_stage_key, when_label
+       ) values ($1, $2, $3, $4, $5)`,
+      [
+        createId("trn"),
+        processId,
+        edge.from_stage_key,
+        edge.to_stage_key,
+        edge.when_label,
+      ],
+    );
+    haveEdge.add(key);
+  }
 }
 
 export async function listStages(processId: string): Promise<Stage[]> {
@@ -628,8 +711,9 @@ export type WorkspaceAttention = {
 /**
  * Open work bucketed by the shared attention rule, in one query.
  *
- * SQL ranks items inside each raw (stage_type, stage_key, failed) group and
- * counts every group; `classifyAttention` then folds groups into buckets. The
+ * SQL ranks items inside each raw (stage_type, stage_key, failed, optional)
+ * group and counts every group; `classifyAttention` then folds groups into
+ * buckets. The
  * bucketing rule lives only in `lib/issues/attention.ts`, yet totals are exact
  * however many items are open and only a few rows per group are read.
  */
@@ -652,6 +736,8 @@ export async function listWorkspaceAttention(
          s.name as stage_name,
          coalesce(nullif(s.stage_type, ''), 'legacy') as stage_type,
          coalesce(s.stage_key, '') as stage_key,
+         (coalesce(s.config->>'optional', '') = 'true'
+           or coalesce(s.stage_key, '') = 'pull-and-run') as optional,
          p.id as process_id,
          p.name as process_name,
          coalesce(p.template_key, '') as template_key,
@@ -667,10 +753,10 @@ export async function listWorkspaceAttention(
      ranked as (
        select o.*,
          row_number() over (
-           partition by stage_type, stage_key, failed
+           partition by stage_type, stage_key, failed, optional
            order by updated_at asc, id
          ) as rn,
-         count(*) over (partition by stage_type, stage_key, failed) as group_total
+         count(*) over (partition by stage_type, stage_key, failed, optional) as group_total
        from open_items o
      )
      select * from ranked where rn <= $2`,
@@ -689,6 +775,7 @@ export async function listWorkspaceAttention(
     const item: WorkspaceAttentionItem = {
       ...raw,
       failed: Boolean(raw.failed),
+      optional: Boolean(raw.optional),
       updated_at: isoString(raw.updated_at),
     };
     const bucket = classifyAttention(item);
@@ -719,6 +806,8 @@ export async function listOrganizationWorkItems(
        s.name as stage_name,
        coalesce(nullif(s.stage_type, ''), 'legacy') as stage_type,
        coalesce(s.stage_key, '') as stage_key,
+       (coalesce(s.config->>'optional', '') = 'true'
+         or coalesce(s.stage_key, '') = 'pull-and-run') as optional,
        p.id as process_id,
        p.name as process_name,
        coalesce(p.template_key, '') as template_key,
@@ -733,7 +822,9 @@ export async function listOrganizationWorkItems(
      order by
        case
          when wi.status = 'stopped' then 3
-         when coalesce(s.stage_type, 'legacy') in ('human', 'legacy') then 0
+         when coalesce(s.stage_type, 'legacy') in ('human', 'legacy')
+         or coalesce(s.config->>'optional', '') = 'true'
+         or coalesce(s.stage_key, '') = 'pull-and-run' then 0
          when s.stage_type = 'agent' then 1
          else 2
        end,
@@ -744,6 +835,7 @@ export async function listOrganizationWorkItems(
   return rows.map((row) => ({
     ...row,
     failed: Boolean(row.failed),
+    optional: Boolean(row.optional),
     updated_at: isoString(row.updated_at),
     inputs: parseWorkItemInputs(row.inputs),
   }));
@@ -772,7 +864,10 @@ export async function ensureOrgProcess(input: {
       [input.organizationId, input.templateKey],
     )
   )[0];
-  if (existing) return existing;
+  if (existing) {
+    await syncProcessTemplate(existing.id, flow);
+    return (await getProcess(existing.id)) ?? existing;
+  }
 
   return addProcessFromFlow({
     organizationId: input.organizationId,

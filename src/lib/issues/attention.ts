@@ -1,4 +1,5 @@
 import type { Stage, WorkItem } from "@/lib/factory";
+import { parseStageConfig } from "@/lib/flows/stage-config";
 
 /**
  * The one rule for "where does this work item stand?". Home, the Work page
@@ -45,6 +46,8 @@ export type AttentionInput = {
    * and nothing has been queued since (a stall someone must retry or stop).
    */
   failed?: boolean | null;
+  /** Optional script stage: someone chooses to run it or skip it. */
+  optional?: boolean | null;
 };
 
 export function classifyAttention(input: AttentionInput): AttentionBucket {
@@ -58,6 +61,7 @@ export function classifyAttention(input: AttentionInput): AttentionBucket {
   if (type === "agent") return "agents_working";
   if (type === "http") return "agents_working";
   if (type === "script") {
+    if (input.optional || input.stage_key === "pull-and-run") return "needs_you";
     return AGENT_SCRIPT_STAGE_KEYS.includes(input.stage_key || "")
       ? "agents_working"
       : "waiting";
@@ -73,10 +77,12 @@ export function attentionBucketForItem(
   if (!stage && item.status !== "done" && item.status !== "stopped") {
     return "waiting";
   }
+  const config = stage ? parseStageConfig(stage.config) : {};
   return classifyAttention({
     status: item.status,
     stage_type: stage?.stage_type,
     stage_key: stage?.stage_key,
+    optional: config.optional === true || stage?.stage_key === "pull-and-run",
   });
 }
 

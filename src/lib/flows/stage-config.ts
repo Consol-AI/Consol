@@ -11,3 +11,19 @@ export function parseStageConfig(
   }
   return raw;
 }
+
+/**
+ * Agent, script, and HTTP stages normally start as soon as a work item
+ * arrives. An optional stage waits until someone runs it or skips it.
+ */
+export function runsWhenEntered(stage: {
+  stage_type: string;
+  config?: Record<string, unknown> | string | null;
+}): boolean {
+  if (parseStageConfig(stage.config).optional === true) return false;
+  return (
+    stage.stage_type === "agent" ||
+    stage.stage_type === "script" ||
+    stage.stage_type === "http"
+  );
+}

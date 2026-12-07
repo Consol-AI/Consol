@@ -5,7 +5,7 @@ export const softwareDeliveryFlow: FlowDefinition = {
   name: "Software delivery",
   domain: "engineering",
   description:
-    "Spec, approve, coding agent build, validate checks, approve, and merge — with reject loops back to build.",
+    "Spec, approve, coding agent build, validate checks, approve, and merge — with reject loops back to build. After merge, optionally pull and run the local Consol checkout.",
   entry: "spec",
   inputs: [
     {
@@ -87,6 +87,15 @@ export const softwareDeliveryFlow: FlowDefinition = {
       description: "Merge the linked GitHub pull request.",
       path: "merge-pr",
     },
+    {
+      id: "pull-and-run",
+      type: "script",
+      name: "Pull & run",
+      description:
+        "Optional. Fast-forward the local Consol checkout, install dependencies if a lockfile changed, restart or start Consol, and smoke-check that Home loads and Forge responds. Skip to finish the work item without running it.",
+      path: "pull-and-run",
+      optional: true,
+    },
   ],
   transitions: {
     spec: "spec-approve",
@@ -107,8 +116,13 @@ export const softwareDeliveryFlow: FlowDefinition = {
       { next: "build", when: "reject" },
     ],
     merge: [
-      { next: "done", when: "success" },
+      { next: "pull-and-run", when: "success" },
       { next: "ship-approve", when: "failure" },
+    ],
+    "pull-and-run": [
+      { next: "done", when: "success" },
+      { next: "done", when: "skip" },
+      { next: "pull-and-run", when: "failure" },
     ],
   },
 };
