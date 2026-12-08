@@ -8,9 +8,10 @@
  */
 import {
   type AnalyticsClient,
+  INVALID_PROPERTY,
   isPropertyName,
   listProperties,
-  NO_PROPERTY_ACCESS,
+  PROPERTY_NOT_VISIBLE,
   runReport,
   type AnalyticsProperty,
 } from "@/lib/connectors/adapters/google-analytics/api";
@@ -64,12 +65,16 @@ function propertyLabel(p: AnalyticsProperty): string {
 
 /** Make sure the property is still readable by the connected account. */
 async function requireProperty(ctx: AnalyticsClient, property: string): Promise<AnalyticsProperty> {
-  const found = isPropertyName(property)
-    ? (await listProperties(ctx)).find((p) => p.property === property)
-    : undefined;
+  if (!isPropertyName(property)) {
+    throw new ConnectorError("config", {
+      safeMessage: INVALID_PROPERTY,
+      detail: "Malformed property name",
+    });
+  }
+  const found = (await listProperties(ctx)).find((p) => p.property === property);
   if (!found) {
     throw new ConnectorError("config", {
-      safeMessage: NO_PROPERTY_ACCESS,
+      safeMessage: PROPERTY_NOT_VISIBLE,
       detail: "Selected property is not in accountSummaries",
     });
   }
@@ -110,16 +115,19 @@ export function createGoogleAnalyticsConnector(): ConnectorAdapter {
       async describe(ctx) {
         const properties = await listProperties(ctx);
         const property = selectedProperty(ctx.config);
+        const visible = properties.some((p) => p.property === property);
         return [
           {
             name: "property",
             label: "Property",
-            help: properties.length
-              ? "The GA4 property to read."
-              : "No GA4 properties found for this Google account.",
+            help: !properties.length
+              ? "No GA4 properties found for this Google account."
+              : property && !visible
+                ? `The saved property (${property}) isn't visible to the connected Google account. Grant it Viewer in GA4, or choose another property.`
+                : "The GA4 property to read.",
             kind: "select",
             required: true,
-            value: properties.some((p) => p.property === property) ? property : "",
+            value: visible ? property : "",
             options: properties.map((p) => ({ value: p.property, label: propertyLabel(p) })),
           },
           {
@@ -147,6 +155,22 @@ export function createGoogleAnalyticsConnector(): ConnectorAdapter {
         // Re-check against the live list: never trust the submitted value.
         const found = await requireProperty(ctx, property);
         return { property, propertyName: found.displayName, windowDays };
+      },
+
+      // After a reconnect (possibly as a different Google account), drop a
+      // saved property the new account can't see so the connector asks for a
+      // property instead of failing every sync.
+      async reconcile(ctx) {
+        const property = selectedProperty(ctx.config);
+        if (!property) return null;
+        const visible =
+          isPropertyName(property) &&
+          (await listProperties(ctx)).some((p) => p.property === property);
+        if (visible) return null;
+        const next = { ...ctx.config };
+        delete next.property;
+        delete next.propertyName;
+        return next;
       },
     },
 

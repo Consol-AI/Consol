@@ -53,7 +53,7 @@ defineConnector({
   defaults: { scheduleCron, staleAfterMs, syncWindowDays, windowOptions?, expectedDataLagDays },
   test(ctx),
   sync(ctx, { range, signal }),   // → { facts, dataThrough?, tags? }
-  settings?: { describe(ctx), validate(ctx, input) },
+  settings?: { describe(ctx), validate(ctx, input), reconcile?(ctx) },
   disconnect?(ctx),
   health?(ctx),
 });
@@ -69,6 +69,10 @@ range) implement `settings`:
 - `validate(ctx, input)` gets the submitted form and returns the config to save,
   or throws `ConnectorError("config")`. Re-check values against the provider;
   never trust the submitted value.
+- `reconcile(ctx)` (optional) runs after an OAuth (re)connect with the new token.
+  Reconnecting keeps the saved config, so return a replacement config without
+  values the new account can't use (e.g. a property it can't see), or `null`
+  to keep it. Errors are ignored.
 
 The generic connector page renders the form in `ConnectorStatusCard` and saves
 it through `updateConnectorConfig()` (`updateConnectorConfigAction`). Saving
@@ -347,6 +351,20 @@ Forge is told to state the data's age whenever it cites a stale or failing sourc
   de-duplicated by GA, so they're never summed); rates and duration are left
   out when there were no sessions; organic sessions are left out if the
   channel breakdown was truncated; a non-numeric metric fails the sync.
-- **Errors:** 401 → `auth`; no property → `config`; property missing from
-  `accountSummaries` or a 403/404 on `runReport` → `config` ("No access to the
-  selected Google Analytics property"); 429 and 5xx are retried.
+- **Errors:** each cause has its own message, and `detail` holds the HTTP status
+  plus an allowlisted Google reason code (never provider text):
+  - 403 `SERVICE_DISABLED` on either API → `config` ("The Google Analytics
+    Data/Admin API isn't enabled in your Google Cloud project…"). Fix: enable it
+    in the Cloud project that owns `GOOGLE_CLIENT_ID`.
+  - 403 `ACCESS_TOKEN_SCOPE_INSUFFICIENT` → `auth` (reconnect).
+  - Property missing from `accountSummaries` → `config` ("The connected Google
+    account can't see this property…"). Fix: give the Google user who clicked
+    Connect Viewer in GA4 Property Access Management. There is no service
+    account; the connecting user is the identity GA4 sees.
+  - Other 403 on `runReport` → `config` ("Google refused the report…"); 404 →
+    `config` ("This Google Analytics property no longer exists…"); a malformed
+    saved ID → `config` ("The saved property ID is invalid…").
+  - Other 401/403 on `accountSummaries` → `auth`; no property → `config`;
+    429 and 5xx are retried.
+- **Reconnect:** after OAuth, `settings.reconcile` drops a saved property the
+  newly connected account can't see, so the connector asks for a property again.

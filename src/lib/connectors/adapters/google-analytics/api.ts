@@ -3,7 +3,8 @@
  * listing properties and the Data API for reports. Every request goes through
  * `ctx.fetch` with a token from `ctx.getAccessToken()`. Failures become
  * `ConnectorError`s with fixed wording; raw provider text never leaves this
- * module (only the HTTP status goes into `detail`).
+ * module (only the HTTP status and an allowlisted Google reason code go
+ * into `detail`).
  */
 import {
   ConnectorError,
@@ -14,8 +15,62 @@ import type { ConnectorContext } from "@/lib/connectors/types";
 export const GA_ADMIN_API = "https://analyticsadmin.googleapis.com/v1beta";
 export const GA_DATA_API = "https://analyticsdata.googleapis.com/v1beta";
 
-/** Shown when the selected property is missing or no longer readable. */
-export const NO_PROPERTY_ACCESS = "No access to the selected Google Analytics property";
+/** The saved property isn't in the connected account's accountSummaries. */
+export const PROPERTY_NOT_VISIBLE =
+  "The connected Google account can't see this property. Grant it Viewer in GA4 Property Access Management, or choose another property.";
+/** The saved property ID isn't `properties/<digits>`. */
+export const INVALID_PROPERTY = "The saved property ID is invalid. Choose the property again.";
+/** runReport was refused (403) without a more specific reason. */
+export const REPORT_REFUSED =
+  "Google refused the report for this property. Check the connected account has Viewer or higher in GA4.";
+/** runReport returned 404. */
+export const PROPERTY_NOT_FOUND =
+  "This Google Analytics property no longer exists. Choose another property.";
+/** The OAuth grant is missing the Analytics scope. */
+export const SCOPE_NOT_GRANTED = "Reconnect required: Google Analytics permission wasn't granted.";
+
+/** The Admin or Data API is switched off in the OAuth client's Cloud project. */
+export function apiDisabledMessage(api: "Admin" | "Data"): string {
+  return `The Google Analytics ${api} API isn't enabled in your Google Cloud project. Enable it, wait a few minutes, then sync again.`;
+}
+
+/**
+ * Google error codes we recognise. Only these ever leave `request()` (in
+ * `detail`); everything else in the error body is ignored.
+ */
+const KNOWN_REASONS = [
+  "SERVICE_DISABLED",
+  "ACCESS_TOKEN_SCOPE_INSUFFICIENT",
+  "PERMISSION_DENIED",
+  "NOT_FOUND",
+] as const;
+type KnownReason = (typeof KNOWN_REASONS)[number];
+
+function isKnownReason(value: unknown): value is KnownReason {
+  return typeof value === "string" && (KNOWN_REASONS as readonly string[]).includes(value);
+}
+
+/**
+ * Most specific allowlisted reason in a Google error body: an
+ * `ErrorInfo.reason` (e.g. SERVICE_DISABLED) wins over `error.status`
+ * (e.g. PERMISSION_DENIED). Unrecognised values are dropped.
+ */
+async function googleErrorReason(response: Response): Promise<KnownReason | null> {
+  let body: unknown;
+  try {
+    body = await response.json();
+  } catch {
+    return null;
+  }
+  const error = (body as { error?: { status?: unknown; details?: unknown } } | null)?.error;
+  if (!error || typeof error !== "object") return null;
+  const details = Array.isArray(error.details) ? error.details : [];
+  for (const d of details) {
+    const reason = (d as { reason?: unknown } | null)?.reason;
+    if (isKnownReason(reason)) return reason;
+  }
+  return isKnownReason(error.status) ? error.status : null;
+}
 
 /** Pages of accountSummaries before stopping (quota guard). */
 const MAX_SUMMARY_PAGES = 10;
@@ -68,7 +123,9 @@ async function request(
   url: string,
   init: RequestInit,
   label: string,
-  /** What a 403 means for this call. */
+  /** Which API this is (named in the "not enabled" message). */
+  api: "Admin" | "Data",
+  /** What an unexplained 403/404 means for this call. */
   forbidden: "auth" | "property",
 ): Promise<unknown> {
   const token = await ctx.getAccessToken();
@@ -81,13 +138,27 @@ async function request(
     },
   });
   if (response.ok) return response.json();
-  if ((response.status === 403 || response.status === 404) && forbidden === "property") {
-    // The token works (accountSummaries passed) but this property is
-    // off-limits: reconnecting won't help, choosing another property might.
-    throw new ConnectorError("config", {
-      safeMessage: NO_PROPERTY_ACCESS,
-      detail: `${label} failed (${response.status})`,
-    });
+  if (response.status === 403 || response.status === 404) {
+    const reason = await googleErrorReason(response);
+    const detail = `${label} failed (${response.status}${reason ? ` ${reason}` : ""})`;
+    if (reason === "SERVICE_DISABLED") {
+      // A Cloud project setting: neither reconnecting nor another property helps.
+      throw new ConnectorError("config", { safeMessage: apiDisabledMessage(api), detail });
+    }
+    if (reason === "ACCESS_TOKEN_SCOPE_INSUFFICIENT") {
+      throw new ConnectorError("auth", { safeMessage: SCOPE_NOT_GRANTED, detail });
+    }
+    if (forbidden === "property") {
+      // The token works (accountSummaries passed) but this property is
+      // off-limits: reconnecting won't help, choosing another property might.
+      const notFound = response.status === 404 || reason === "NOT_FOUND";
+      throw new ConnectorError("config", {
+        safeMessage: notFound ? PROPERTY_NOT_FOUND : REPORT_REFUSED,
+        detail,
+      });
+    }
+    // Admin API: 403 → auth, 404 → permanent (standard mapping), with the reason kept.
+    throw new ConnectorError(connectorErrorFromResponse(response, label).code, { detail });
   }
   // 401/403 → auth, 429 → rate_limited, 5xx/408 → transient, else permanent.
   throw connectorErrorFromResponse(response, label);
@@ -105,6 +176,7 @@ export async function listProperties(ctx: AnalyticsClient): Promise<AnalyticsPro
       `${GA_ADMIN_API}/accountSummaries?${qs}`,
       { method: "GET" },
       "GET accountSummaries",
+      "Admin",
       "auth",
     )) as {
       accountSummaries?: Array<{
@@ -153,7 +225,7 @@ export async function runReport(
   input: ReportRequest,
 ): Promise<ReportResult> {
   if (!isPropertyName(property)) {
-    throw new ConnectorError("config", { safeMessage: NO_PROPERTY_ACCESS, detail: "Malformed property name" });
+    throw new ConnectorError("config", { safeMessage: INVALID_PROPERTY, detail: "Malformed property name" });
   }
   const body: Record<string, unknown> = {
     dateRanges: [{ startDate: input.startDate, endDate: input.endDate }],
@@ -175,6 +247,7 @@ export async function runReport(
       body: JSON.stringify(body),
     },
     "POST runReport",
+    "Data",
     "property",
   )) as {
     metricHeaders?: Array<{ name?: unknown }>;

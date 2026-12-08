@@ -8,7 +8,14 @@ import {
   CHOOSE_PROPERTY,
   googleAnalyticsConnector,
 } from "@/lib/connectors/adapters/google-analytics/adapter";
-import { NO_PROPERTY_ACCESS } from "@/lib/connectors/adapters/google-analytics/api";
+import {
+  apiDisabledMessage,
+  INVALID_PROPERTY,
+  PROPERTY_NOT_FOUND,
+  PROPERTY_NOT_VISIBLE,
+  REPORT_REFUSED,
+  SCOPE_NOT_GRANTED,
+} from "@/lib/connectors/adapters/google-analytics/api";
 import { ConnectorError } from "@/lib/connectors/errors";
 import { validateConnectorFacts } from "@/lib/connectors/facts";
 import { defineConnector } from "@/lib/connectors/registry";
@@ -242,17 +249,176 @@ describe("google analytics adapter", () => {
 
   it("rejects a property the account can't see", async () => {
     await assert.rejects(sync([SUMMARIES], { property: "properties/999" }), (e: unknown) =>
-      e instanceof ConnectorError && e.code === "config" && e.safeMessage === NO_PROPERTY_ACCESS,
+      e instanceof ConnectorError &&
+      e.code === "config" &&
+      e.safeMessage === PROPERTY_NOT_VISIBLE &&
+      e.detail === "Selected property is not in accountSummaries",
     );
+  });
+
+  it("rejects a malformed saved property without calling Google", async () => {
+    const fetch = fakeFetch([SUMMARIES]);
+    const ctx = fakeContext({ fetch, config: { property: "G-ABC123" }, connectorKey: "google-analytics" });
+    await assert.rejects(googleAnalyticsConnector.sync(ctx, { range: RANGE, signal }), (e: unknown) =>
+      e instanceof ConnectorError && e.code === "config" && e.safeMessage === INVALID_PROPERTY,
+    );
+    assert.equal(fetch.calls.length, 0);
   });
 
   it("maps a 403 on runReport to config and 401 to auth", async () => {
     await assert.rejects(sync([SUMMARIES, reports({ status: 403 })]), (e: unknown) =>
-      e instanceof ConnectorError && e.code === "config" && !e.detail.includes("leaky"),
+      e instanceof ConnectorError &&
+      e.code === "config" &&
+      e.safeMessage === REPORT_REFUSED &&
+      e.detail === "POST runReport failed (403)",
     );
     await assert.rejects(sync([{ ...SUMMARIES, status: 401 }]), (e: unknown) =>
       e instanceof ConnectorError && e.code === "auth",
     );
+  });
+
+  /** A Google-style error body with provider text that must never leak. */
+  function googleError(status: number, code: string, reason?: string): FakeRoute["json"] {
+    return {
+      error: {
+        code: status,
+        message: "leaky provider text: Google Analytics Data API has not been used in project 1234",
+        status: code,
+        details: reason
+          ? [
+              { "@type": "type.googleapis.com/google.rpc.ErrorInfo", reason, domain: "googleapis.com" },
+              { "@type": "type.googleapis.com/google.rpc.Help", links: [{ url: "https://leaky.example" }] },
+            ]
+          : [],
+      },
+    };
+  }
+
+  function noLeak(e: ConnectorError) {
+    return !`${e.safeMessage} ${e.detail}`.includes("leaky");
+  }
+
+  it("names the Data API when runReport is SERVICE_DISABLED", async () => {
+    const disabled: FakeRoute = {
+      match: ":runReport",
+      method: "POST",
+      status: 403,
+      json: googleError(403, "PERMISSION_DENIED", "SERVICE_DISABLED"),
+    };
+    await assert.rejects(sync([SUMMARIES, disabled]), (e: unknown) =>
+      e instanceof ConnectorError &&
+      e.code === "config" &&
+      e.safeMessage === apiDisabledMessage("Data") &&
+      e.detail === "POST runReport failed (403 SERVICE_DISABLED)" &&
+      noLeak(e),
+    );
+  });
+
+  it("names the Admin API when accountSummaries is SERVICE_DISABLED (not 'Reconnect required')", async () => {
+    const disabled: FakeRoute = {
+      ...SUMMARIES,
+      status: 403,
+      json: googleError(403, "PERMISSION_DENIED", "SERVICE_DISABLED"),
+    };
+    await assert.rejects(sync([disabled]), (e: unknown) =>
+      e instanceof ConnectorError &&
+      e.code === "config" &&
+      e.safeMessage === apiDisabledMessage("Admin") &&
+      e.detail === "GET accountSummaries failed (403 SERVICE_DISABLED)" &&
+      noLeak(e),
+    );
+    // The connection test and settings form show the same message.
+    const ctx = fakeContext({ fetch: fakeFetch([disabled]) });
+    assert.deepEqual(await googleAnalyticsConnector.test(ctx), {
+      ok: false,
+      error: { code: "config", message: apiDisabledMessage("Admin") },
+    });
+  });
+
+  it("maps an insufficient scope to auth", async () => {
+    const scope: FakeRoute = {
+      match: ":runReport",
+      method: "POST",
+      status: 403,
+      json: googleError(403, "PERMISSION_DENIED", "ACCESS_TOKEN_SCOPE_INSUFFICIENT"),
+    };
+    await assert.rejects(sync([SUMMARIES, scope]), (e: unknown) =>
+      e instanceof ConnectorError &&
+      e.code === "auth" &&
+      e.safeMessage === SCOPE_NOT_GRANTED &&
+      e.detail === "POST runReport failed (403 ACCESS_TOKEN_SCOPE_INSUFFICIENT)",
+    );
+  });
+
+  it("maps PERMISSION_DENIED and 404 on runReport to distinct messages", async () => {
+    const denied: FakeRoute = {
+      match: ":runReport",
+      method: "POST",
+      status: 403,
+      json: googleError(403, "PERMISSION_DENIED"),
+    };
+    await assert.rejects(sync([SUMMARIES, denied]), (e: unknown) =>
+      e instanceof ConnectorError &&
+      e.code === "config" &&
+      e.safeMessage === REPORT_REFUSED &&
+      e.detail === "POST runReport failed (403 PERMISSION_DENIED)" &&
+      noLeak(e),
+    );
+    const missing: FakeRoute = {
+      match: ":runReport",
+      method: "POST",
+      status: 404,
+      json: googleError(404, "NOT_FOUND"),
+    };
+    await assert.rejects(sync([SUMMARIES, missing]), (e: unknown) =>
+      e instanceof ConnectorError &&
+      e.code === "config" &&
+      e.safeMessage === PROPERTY_NOT_FOUND &&
+      e.detail === "POST runReport failed (404 NOT_FOUND)",
+    );
+    // An unknown reason or status is dropped, not echoed.
+    const odd: FakeRoute = {
+      match: ":runReport",
+      method: "POST",
+      status: 403,
+      json: googleError(403, "leaky_STATUS", "leaky_REASON"),
+    };
+    await assert.rejects(sync([SUMMARIES, odd]), (e: unknown) =>
+      e instanceof ConnectorError && e.detail === "POST runReport failed (403)" && noLeak(e),
+    );
+  });
+
+  it("reconcile drops a saved property the reconnected account can't see", async () => {
+    const reconcile = googleAnalyticsConnector.settings!.reconcile!;
+    const fetch = fakeFetch([SUMMARIES]);
+    // Still visible → keep the config.
+    assert.equal(
+      await reconcile(fakeContext({ fetch, config: { property: PROPERTY, windowDays: 7 } })),
+      null,
+    );
+    // No property saved → nothing to do, no API call.
+    const idle = fakeFetch([SUMMARIES]);
+    assert.equal(await reconcile(fakeContext({ fetch: idle, config: { windowDays: 7 } })), null);
+    assert.equal(idle.calls.length, 0);
+    // Not visible to the new account → property dropped, window kept.
+    const next = await reconcile(
+      fakeContext({
+        fetch,
+        config: { property: "properties/999", propertyName: "old.example", windowDays: 7 },
+      }),
+    );
+    assert.deepEqual(next, { windowDays: 7 });
+    // …so the next sync asks for a property instead of failing with no access.
+    await assert.rejects(sync([SUMMARIES], next!), (e: unknown) =>
+      e instanceof ConnectorError && e.code === "config" && e.safeMessage === CHOOSE_PROPERTY,
+    );
+  });
+
+  it("settings flag a saved property the account can't see", async () => {
+    const ctx = fakeContext({ fetch: fakeFetch([SUMMARIES]), config: { property: "properties/999" } });
+    const [field] = await googleAnalyticsConnector.settings!.describe(ctx);
+    assert.equal(field.value, "");
+    assert.match(String(field.help), /isn't visible to the connected Google account/);
   });
 
   it("retries on 429 and 5xx", async () => {
