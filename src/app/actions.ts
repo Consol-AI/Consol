@@ -13,6 +13,17 @@ import {
 import { normalizeFeedback } from "@/lib/flows/feedback";
 import { startFlowWorkItem } from "@/lib/flows/start";
 import {
+  deriveStrategy,
+  getStrategy,
+  sameInputs,
+  saveStrategy,
+  setStrategyStatus,
+  strategyView,
+  type DerivedStrategy,
+  type FlowStrategy,
+  type StrategyView,
+} from "@/lib/flows/strategy";
+import {
   assertOrgAccess,
   assertProcessAccess,
   ensureWorkspace,
@@ -66,6 +77,36 @@ export async function startWorkFlowAction(
   const validated = validateFlowInputs(flow.inputs, rawInputs);
   if (!validated.ok) return { error: validated.error };
 
+  // Strategy choice from the wizard: "strategy" runs the derived steps,
+  // "standard" (or none) runs the base flow as before.
+  const strategyId = String(formData.get("strategyId") ?? "").trim();
+  const choice = String(formData.get("strategyChoice") ?? "").trim();
+  let strategy: FlowStrategy | null = null;
+  if (strategyId) {
+    const found = await getStrategy(org.id, strategyId);
+    if (
+      !found ||
+      found.baseFlowKey !== flow.key ||
+      !sameInputs(found.inputs, validated.inputs)
+    ) {
+      return { error: "This strategy doesn't match the flow details. Derive it again." };
+    }
+    if (found.status === "fallback") {
+      strategy = found;
+    } else if (choice === "strategy") {
+      if (found.status !== "proposed" && found.status !== "approved") {
+        return { error: "This strategy was already used. Derive a new one." };
+      }
+      if (found.reviewRequired && formData.get("strategyApproved") !== "1") {
+        return { error: "Review and approve the strategy before starting." };
+      }
+      await setStrategyStatus({ strategyId: found.id, status: "approved", actorSub: viewer.sub });
+      strategy = { ...found, status: "approved" };
+    } else if (found.status === "proposed") {
+      await setStrategyStatus({ strategyId: found.id, status: "discarded", actorSub: viewer.sub });
+    }
+  }
+
   let item;
   try {
     ({ item } = await startFlowWorkItem({
@@ -73,6 +114,7 @@ export async function startWorkFlowAction(
       actorSub: viewer.sub,
       flow,
       inputs: validated.inputs,
+      strategy,
     }));
   } catch (error) {
     return {
@@ -82,6 +124,62 @@ export async function startWorkFlowAction(
 
   revalidateWorkPaths({ itemId: item.id });
   redirect(workItemHref(item));
+}
+
+export type DeriveFlowStrategyResult =
+  | { ok: true; strategy: StrategyView }
+  | { ok: false; error: string };
+
+/**
+ * Wizard step between details and confirm: tailor the flow's steps to this
+ * brief and save the proposal (or a fallback explaining why the standard
+ * steps will be used). Never blocks the start.
+ */
+export async function deriveFlowStrategyAction(input: {
+  flowKey: string;
+  inputs: Record<string, string>;
+  notes?: string;
+}): Promise<DeriveFlowStrategyResult> {
+  const viewer = await requireViewer();
+  const org = await ensureWorkspace(viewer);
+  if (!(await assertOrgAccess(org.id, viewer.sub))) {
+    return { ok: false, error: "Forbidden" };
+  }
+  const { resolveFlowForOrg } = await import("@/lib/flows/custom");
+  const flow = await resolveFlowForOrg(String(input.flowKey ?? ""), org.id);
+  if (!flow) return { ok: false, error: "Unknown flow" };
+  const raw: Record<string, string> = {};
+  for (const field of flow.inputs) raw[field.key] = String(input.inputs?.[field.key] ?? "");
+  const validated = validateFlowInputs(flow.inputs, raw);
+  if (!validated.ok) return { ok: false, error: validated.error };
+
+  const { getTextModel } = await import("@/lib/models");
+  const model = getTextModel();
+  let derived: DerivedStrategy;
+  try {
+    derived = await deriveStrategy({
+      baseFlow: flow,
+      inputs: validated.inputs,
+      model,
+      notes: String(input.notes ?? "").slice(0, 2000),
+    });
+  } catch (error) {
+    const { graphFromFlowDefinition, nodeRegistry } = await import("@/lib/flows/graph");
+    derived = {
+      ok: false,
+      baseGraph: graphFromFlowDefinition(flow, nodeRegistry),
+      reason: `Strategy couldn't be derived (${error instanceof Error ? error.message : "unknown error"}), so the standard steps were used.`,
+    };
+  }
+  const saved = await saveStrategy({
+    organizationId: org.id,
+    actorSub: viewer.sub,
+    baseFlow: flow,
+    inputs: validated.inputs,
+    derived,
+    model: model?.ref ?? null,
+  });
+  return { ok: true, strategy: strategyView(saved) };
 }
 
 export async function moveWorkItemAction(formData: FormData) {

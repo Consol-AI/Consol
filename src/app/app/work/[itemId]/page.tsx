@@ -10,7 +10,9 @@ import {
   listStageTransitions,
   listStages,
 } from "@/lib/factory";
+import { StrategySummary } from "@/components/strategy-summary";
 import { resolveFlowForOrg } from "@/lib/flows/custom";
+import { getStrategyForWorkItem, strategyView } from "@/lib/flows/strategy";
 import { getTrigger } from "@/lib/flows/triggers";
 import { listWorkItemExternalLinks } from "@/lib/integrations";
 import { listAgentRunsForWorkItem } from "@/lib/integrations/agent-runs";
@@ -80,6 +82,7 @@ export default async function WorkItemPage({
     process.template_key,
     process.organization_id,
   );
+  const strategy = await getStrategyForWorkItem(process.organization_id, item.id);
   const origin = parseOrigin(item.origin);
   const startedBy =
     origin?.source === "trigger" && origin.trigger_id
@@ -108,6 +111,14 @@ export default async function WorkItemPage({
           </span>
         ) : null}
       </div>
+      {strategy ? (
+        <details className="animate-rise rounded-xl bg-[var(--console-surface)] p-4 shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]">
+          <summary className="cursor-pointer text-[12px] font-medium uppercase tracking-[0.06em] text-[var(--console-faint)]">
+            {strategy.status === "fallback" ? "Strategy · standard steps used" : "Strategy"}
+          </summary>
+          <StrategySummary strategy={strategyView(strategy)} className="mt-3" />
+        </details>
+      ) : null}
       <IssueFocus
         processId={process.id}
         item={item}

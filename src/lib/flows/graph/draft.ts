@@ -17,7 +17,14 @@ export const MAX_DRAFT_RETRIES = 2;
 const MAX_NODES = 40;
 
 export type DraftResult =
-  | { ok: true; graph: FlowGraph; issues: ValidationIssue[]; attempts: number }
+  | {
+      ok: true;
+      graph: FlowGraph;
+      issues: ValidationIssue[];
+      attempts: number;
+      /** The model's parsed reply, for callers that ask for extra keys. */
+      raw: Record<string, unknown>;
+    }
   | { ok: false; error: string; attempts: number };
 
 function describeField(field: ConfigField): string {
@@ -55,8 +62,8 @@ export function describeNodeTypes(registry: NodeRegistry): string {
     .join("\n");
 }
 
-function systemPrompt(registry: NodeRegistry): string {
-  return [
+function systemPrompt(registry: NodeRegistry, extra?: string): string {
+  const lines = [
     "You design Consol flows: directed graphs of step nodes that move a work item from its first step to completion.",
     "Use ONLY the node types listed below. There are no start or end nodes: set \"entry\" to the id of the first step.",
     "Leave an output port unconnected to finish the flow there. Each output port connects to at most one node. Only node types marked as allowed may loop back to earlier steps.",
@@ -73,7 +80,9 @@ function systemPrompt(registry: NodeRegistry): string {
     "",
     "Reply with JSON only, no prose:",
     '{"entry":"spec","nodes":[{"id":"spec","type":"stage.agent","config":{…}}, …],"edges":[{"source":"spec","sourcePort":"done","target":"review"}, …]}',
-  ].join("\n");
+  ];
+  if (extra?.trim()) lines.push("", extra.trim());
+  return lines.join("\n");
 }
 
 /** Pull the first JSON object out of a model reply (tolerates code fences). */
@@ -264,6 +273,10 @@ export async function draftFlowGraph(input: {
   model: TextModel;
   registry: NodeRegistry;
   maxRetries?: number;
+  /** Appended to the system prompt (e.g. extra reply keys). */
+  instructions?: string;
+  /** Caller rules checked in code; violations are fed back like errors. */
+  check?: (graph: FlowGraph) => string[];
 }): Promise<DraftResult> {
   const { registry, model } = input;
   const maxRetries = input.maxRetries ?? MAX_DRAFT_RETRIES;
@@ -282,7 +295,7 @@ export async function draftFlowGraph(input: {
     let reply: string;
     try {
       reply = await model.generate({
-        system: systemPrompt(registry),
+        system: systemPrompt(registry, input.instructions),
         prompt: feedback ? `${base}\n\n${feedback}` : base,
         effort: "medium",
       });
@@ -301,14 +314,15 @@ export async function draftFlowGraph(input: {
     }
     const graph = graphFromDraft(json, registry, input.current);
     const issues = validateGraph(graph, registry);
-    const blocking = blockingIssues(issues);
-    if (blocking.length === 0) {
-      return { ok: true, graph, issues, attempts: attempt };
+    const problems = blockingIssues(issues).map((issue) => issue.message);
+    if (problems.length === 0 && input.check) problems.push(...input.check(graph));
+    if (problems.length === 0) {
+      return { ok: true, graph, issues, attempts: attempt, raw: json };
     }
-    lastError = blocking[0]!.message;
+    lastError = problems[0]!;
     feedback = [
       "Your previous flow had these problems. Fix them and reply with the full corrected JSON:",
-      ...blocking.slice(0, 12).map((issue) => `- ${issue.message}`),
+      ...problems.slice(0, 12).map((problem) => `- ${problem}`),
       `Previous flow: ${currentForPrompt(graph)}`,
     ].join("\n");
   }

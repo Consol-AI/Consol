@@ -1,19 +1,23 @@
 "use client";
 
-import { useActionState, useMemo, useState } from "react";
+import { useActionState, useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { GitBranch, Loader2 } from "lucide-react";
 import {
+  deriveFlowStrategyAction,
   startWorkFlowAction,
   type StartWorkFlowState,
 } from "@/app/actions";
 import { FlowInputControl } from "@/components/flow-input-control";
+import { StrategySummary } from "@/components/strategy-summary";
 import { Button } from "@/components/ui/button";
 import type { FlowDefinition } from "@/lib/flows";
+import type { StrategyView } from "@/lib/flows/strategy";
 import { stageMeta } from "@/lib/issues/stage-meta";
 import { cn } from "@/lib/utils";
 
-type Step = "select" | "details" | "confirm";
+type Step = "select" | "details" | "strategy" | "confirm";
+type StrategyChoice = "strategy" | "standard";
 
 const initialState: StartWorkFlowState = {};
 
@@ -37,6 +41,12 @@ export function StartWorkFlowWizard({
     initialState,
   );
 
+  const [strategy, setStrategy] = useState<StrategyView | null>(null);
+  const [strategyError, setStrategyError] = useState("");
+  const [choice, setChoice] = useState<StrategyChoice>("standard");
+  const [notes, setNotes] = useState("");
+  const [deriving, startDeriving] = useTransition();
+
   const flow = useMemo(
     () => flows.find((entry) => entry.key === flowKey) ?? null,
     [flows, flowKey],
@@ -47,8 +57,36 @@ export function StartWorkFlowWizard({
     const blank: Record<string, string> = {};
     for (const field of next.inputs) blank[field.key] = "";
     setValues(blank);
+    setStrategy(null);
     setStep("details");
   }
+
+  function deriveStrategy(withNotes = "") {
+    if (!flow) return;
+    setStrategy(null);
+    setStrategyError("");
+    setStep("strategy");
+    startDeriving(async () => {
+      const result = await deriveFlowStrategyAction({
+        flowKey: flow.key,
+        inputs: values,
+        notes: withNotes,
+      });
+      if (result.ok) {
+        setStrategy(result.strategy);
+      } else {
+        setStrategyError(result.error);
+      }
+    });
+  }
+
+  function decide(next: StrategyChoice) {
+    setChoice(next);
+    setStep("confirm");
+  }
+
+  const usingStrategy =
+    choice === "strategy" && strategy !== null && strategy.status !== "fallback";
 
   function detailsValid() {
     if (!flow) return false;
@@ -85,6 +123,7 @@ export function StartWorkFlowWizard({
           [
             ["select", "Flow"],
             ["details", "Details"],
+            ["strategy", "Strategy"],
             ["confirm", "Confirm"],
           ] as const
         ).map(([id, label]) => (
@@ -205,7 +244,7 @@ export function StartWorkFlowWizard({
                 type="button"
                 disabled={!detailsValid()}
                 className="h-9 bg-[var(--console-ink)] text-[13px] text-white hover:bg-[var(--console-accent)]"
-                onClick={() => setStep("confirm")}
+                onClick={() => deriveStrategy()}
               >
                 Continue
               </Button>
@@ -213,9 +252,98 @@ export function StartWorkFlowWizard({
           </div>
         ) : null}
 
+        {step === "strategy" && flow ? (
+          <div className="space-y-4">
+            <p className="text-[13px] text-[var(--console-muted)]">
+              Consol tailors the {flow.name} steps to this job. Review the
+              strategy, or start on the standard steps.
+            </p>
+            {deriving ? (
+              <div className="flex items-center gap-2 rounded-lg bg-[var(--console-panel)] p-4 text-[13px] text-[var(--console-muted)] ring-1 ring-[var(--console-line)]">
+                <Loader2 className="size-3.5 animate-spin" />
+                Deriving a strategy for this job…
+              </div>
+            ) : strategyError ? (
+              <div className="rounded-lg bg-red-50 px-3.5 py-2.5 text-[12px] text-red-700">
+                {strategyError}
+              </div>
+            ) : strategy ? (
+              <StrategySummary strategy={strategy} />
+            ) : null}
+
+            {strategy && strategy.status !== "fallback" && !deriving ? (
+              <label className="block space-y-1.5">
+                <span className="text-[12px] font-medium text-[var(--console-ink)]">
+                  Notes for a new strategy
+                </span>
+                <textarea
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
+                  rows={2}
+                  placeholder="e.g. Skip the research step, add a legal review"
+                  className="w-full rounded-lg border border-[var(--console-line)] bg-white px-3 py-2 text-[13px] text-[var(--console-ink)] outline-none focus:border-[var(--console-accent)]"
+                />
+              </label>
+            ) : null}
+
+            <div className="flex flex-wrap justify-between gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                className="h-9 border-[var(--console-line)] text-[13px]"
+                onClick={() => setStep("details")}
+                disabled={deriving}
+              >
+                Back
+              </Button>
+              <div className="flex flex-wrap gap-2">
+                {strategy && strategy.status !== "fallback" ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="h-9 border-[var(--console-line)] text-[13px]"
+                    disabled={deriving || !notes.trim()}
+                    onClick={() => deriveStrategy(notes)}
+                  >
+                    Regenerate with notes
+                  </Button>
+                ) : null}
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 border-[var(--console-line)] text-[13px]"
+                  disabled={deriving}
+                  onClick={() => decide("standard")}
+                >
+                  Use standard steps
+                </Button>
+                {strategy && strategy.status !== "fallback" ? (
+                  <Button
+                    type="button"
+                    disabled={deriving}
+                    className="h-9 bg-[var(--console-ink)] text-[13px] text-white hover:bg-[var(--console-accent)]"
+                    onClick={() => decide("strategy")}
+                  >
+                    {strategy.reviewRequired ? "Approve & use strategy" : "Use strategy"}
+                  </Button>
+                ) : null}
+              </div>
+            </div>
+          </div>
+        ) : null}
+
         {step === "confirm" && flow ? (
           <form action={formAction} className="space-y-4">
             <input type="hidden" name="flowKey" value={flow.key} />
+            {strategy ? (
+              <>
+                <input type="hidden" name="strategyId" value={strategy.id} />
+                <input type="hidden" name="strategyChoice" value={choice} />
+                {usingStrategy ? (
+                  <input type="hidden" name="strategyApproved" value="1" />
+                ) : null}
+              </>
+            ) : null}
             {flow.inputs.map((field) => (
               <input
                 key={field.key}
@@ -229,7 +357,10 @@ export function StartWorkFlowWizard({
               <span className="font-medium text-[var(--console-ink)]">
                 {flow.name}
               </span>{" "}
-              flow.
+              flow
+              {usingStrategy
+                ? ` using the tailored strategy (${strategy!.steps.length} steps).`
+                : " using its standard steps."}
             </p>
             <dl className="space-y-3 rounded-lg bg-[var(--console-panel)] p-4 ring-1 ring-[var(--console-line)]">
               {flow.inputs.map((field) => {
@@ -257,7 +388,7 @@ export function StartWorkFlowWizard({
                 type="button"
                 variant="outline"
                 className="h-9 border-[var(--console-line)] text-[13px]"
-                onClick={() => setStep("details")}
+                onClick={() => setStep("strategy")}
                 disabled={pending}
               >
                 Back
