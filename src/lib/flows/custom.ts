@@ -11,6 +11,7 @@ import {
   type NodeRegistry,
   type ValidationIssue,
 } from "@/lib/flows/graph";
+import { resolveStrategyFlow, STRATEGY_PREFIX } from "@/lib/flows/strategy";
 import type { FlowDefinition } from "@/lib/flows/types";
 import { createId } from "@/lib/id";
 
@@ -529,6 +530,7 @@ export async function flowKeyExists(
  * A built-in template or an organization's custom flow version, by key.
  * Custom versions resolve even after later edits (running work keeps its
  * version) but only while the flow isn't deleted and the version is active.
+ * Strategies (`strategy:<id>`) are immutable and always resolve.
  */
 export async function resolveFlowForOrg(
   key: string,
@@ -536,6 +538,7 @@ export async function resolveFlowForOrg(
 ): Promise<FlowDefinition | undefined> {
   const builtin = getFlow(key);
   if (builtin) return builtin;
+  if (key.startsWith(STRATEGY_PREFIX)) return resolveStrategyFlow(key, organizationId);
   const parsed = parseCustomFlowKey(key);
   if (!parsed) return undefined;
   const flow = await getFlowRow(organizationId, parsed.flowId);

@@ -547,7 +547,8 @@ export async function setWorkItemStatus(
 export function isFlowBackedProcess(process: Process): boolean {
   return (
     Boolean(getFlow(process.template_key)) ||
-    Boolean(process.template_key?.startsWith("custom:"))
+    Boolean(process.template_key?.startsWith("custom:")) ||
+    Boolean(process.template_key?.startsWith("strategy:"))
   );
 }
 
