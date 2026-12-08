@@ -400,6 +400,20 @@ export async function clearModelPreferenceAction() {
   revalidatePath("/app/models");
 }
 
+/**
+ * Re-probe local CLIs (claude, agent, gh). Sign-in happens in a terminal,
+ * outside the app, and probe results are otherwise cached per process.
+ */
+export async function refreshLocalCliStatusAction() {
+  await requireViewer();
+  const { invalidateLocalCliProbes } = await import(
+    "@/lib/integrations/local-clis"
+  );
+  invalidateLocalCliProbes();
+  revalidatePath("/app/models");
+  revalidatePath("/app/connectors/github");
+}
+
 export async function startSoftwareDeliveryAction(input: {
   title: string;
   body?: string;

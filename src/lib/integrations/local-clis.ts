@@ -356,9 +356,17 @@ export async function probeLocalClis(
   return probeCache;
 }
 
+/**
+ * Drop cached probe results so the next `probeLocalClis()` re-runs them,
+ * e.g. after the user signs in to a CLI in a terminal.
+ */
+export function invalidateLocalCliProbes(): void {
+  probeCache = null;
+}
+
 /** Test helper — clear the in-process probe cache. */
 export function clearLocalCliProbeCache(): void {
-  probeCache = null;
+  invalidateLocalCliProbes();
 }
 
 /** Map a CLI probe onto the connector catalog key it unlocks. */

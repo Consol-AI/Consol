@@ -33,14 +33,46 @@ function sandboxDryRunForced(): boolean {
  *   5. Cursor (dry-runs without a key)
  */
 export function defaultCodingAgentKey(): string {
+  return explainDefaultCodingAgent().key;
+}
+
+export type DefaultCodingAgentChoice = {
+  key: string;
+  /** Short, human-readable reason the rule above picked `key`. */
+  reason: string;
+};
+
+/** Same decision as `defaultCodingAgentKey()`, plus the rule that decided it. */
+export function explainDefaultCodingAgent(): DefaultCodingAgentChoice {
   const explicit = process.env.CONSOL_CODING_AGENT?.trim().toLowerCase();
-  if (explicit && PROVIDERS[explicit]) return explicit;
-  if (configuredSandboxRunnerKey() || sandboxDryRunForced()) {
-    return sandboxCodingAgent.key;
+  if (explicit && PROVIDERS[explicit]) {
+    return { key: explicit, reason: "CONSOL_CODING_AGENT is set" };
   }
-  if (cursorEnvApiKey() || cursorDryRunForced()) return cursorCodingAgent.key;
-  if (claudeCliConfigured()) return claudeCodeAgent.key;
-  return cursorCodingAgent.key;
+  if (configuredSandboxRunnerKey()) {
+    return { key: sandboxCodingAgent.key, reason: "CONSOL_SANDBOX_RUNNER is set" };
+  }
+  if (sandboxDryRunForced()) {
+    return { key: sandboxCodingAgent.key, reason: "CONSOL_SANDBOX_DRY_RUN is on" };
+  }
+  if (cursorEnvApiKey()) {
+    return {
+      key: cursorCodingAgent.key,
+      reason: "this deployment provides CURSOR_API_KEY",
+    };
+  }
+  if (cursorDryRunForced()) {
+    return { key: cursorCodingAgent.key, reason: "CONSOL_CURSOR_DRY_RUN is on" };
+  }
+  if (claudeCliConfigured()) {
+    return {
+      key: claudeCodeAgent.key,
+      reason: "the claude CLI is installed on this machine",
+    };
+  }
+  return {
+    key: cursorCodingAgent.key,
+    reason: "nothing else is configured, so builds run as Cursor dry runs",
+  };
 }
 
 /** Provider for a key (stage config `agent` / agent_runs.provider). */
