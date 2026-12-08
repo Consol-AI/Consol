@@ -29,6 +29,7 @@ function runDocker(
     const child = spawn(dockerBin(), args, {
       stdio: ["pipe", "pipe", "pipe"],
       env: process.env,
+      windowsHide: true,
     });
     let stdout = "";
     let stderr = "";

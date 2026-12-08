@@ -41,16 +41,24 @@ function quoteCmdArg(arg) {
   return `"${arg.replace(/"/g, '""')}"`;
 }
 
-/** `.exe` spawns directly. Node refuses `.cmd` / `.bat` unless they go through cmd.exe. */
+/**
+ * `.exe` spawns directly. Node refuses `.cmd` / `.bat` unless they go through
+ * cmd.exe. Always `windowsHide`: this runner is detached and has no console,
+ * so without it Windows opens a visible console window for every child
+ * (claude, git, gh). Output still flows through the piped stdio.
+ *
+ * Keep in sync with `spawnTarget` in src/lib/which.ts.
+ */
 function spawnExecutable(bin, args, options) {
+  const base = { ...options, windowsHide: true };
   if (process.platform === "win32" && BATCH.test(bin)) {
     const command = [bin, ...args].map(quoteCmdArg).join(" ");
     return spawn(process.env.ComSpec || "cmd.exe", ["/d", "/s", "/c", command], {
-      ...options,
+      ...base,
       windowsVerbatimArguments: true,
     });
   }
-  return spawn(bin, args, options);
+  return spawn(bin, args, base);
 }
 
 function run(cmd, args, { cwd = config.worktree, input, capture = false } = {}) {

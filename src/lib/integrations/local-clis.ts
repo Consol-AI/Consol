@@ -87,6 +87,7 @@ async function run(
       env: process.env,
       maxBuffer: 256 * 1024,
       windowsVerbatimArguments: target.windowsVerbatimArguments,
+      windowsHide: target.windowsHide,
     });
     return {
       ok: true,

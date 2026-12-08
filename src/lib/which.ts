@@ -76,36 +76,68 @@ export function commandLine(args: readonly string[]): string {
 }
 
 /**
- * Spawn `bin` with piped stdio. `.exe` is direct. `.cmd` / `.bat` go through
- * `cmd.exe`. Callers pass `stdio: ["pipe", "pipe", "pipe"]`.
+ * What `spawnExecutable` runs. `.exe` is direct. `.cmd` / `.bat` go through
+ * `cmd.exe`. `windowsHide` defaults to true so no console window opens on
+ * Windows, even when the parent process has no console of its own.
+ *
+ * Keep in sync with `spawnExecutable` in scripts/local-agent-runner.mjs.
+ */
+export function spawnTarget(
+  bin: string,
+  args: readonly string[],
+  options: SpawnOptions,
+  platform: NodeJS.Platform = process.platform,
+): { file: string; args: string[]; options: SpawnOptions } {
+  const base: SpawnOptions = { windowsHide: true, ...options };
+  if (platform === "win32" && BATCH.test(bin)) {
+    return {
+      file: process.env.ComSpec || "cmd.exe",
+      args: ["/d", "/s", "/c", commandLine([bin, ...args])],
+      options: { ...base, windowsVerbatimArguments: true },
+    };
+  }
+  return { file: bin, args: [...args], options: base };
+}
+
+/**
+ * Spawn `bin` with piped stdio and no console window. Callers pass
+ * `stdio: ["pipe", "pipe", "pipe"]`.
  */
 export function spawnExecutable(
   bin: string,
   args: readonly string[],
   options: SpawnOptions,
 ): ChildProcessWithoutNullStreams {
-  const child =
-    process.platform === "win32" && BATCH.test(bin)
-      ? spawn(
-          process.env.ComSpec || "cmd.exe",
-          ["/d", "/s", "/c", commandLine([bin, ...args])],
-          { ...options, windowsVerbatimArguments: true },
-        )
-      : spawn(bin, args, options);
-  return child as ChildProcessWithoutNullStreams;
+  const target = spawnTarget(bin, args, options);
+  return spawn(target.file, target.args, target.options) as ChildProcessWithoutNullStreams;
 }
 
-/** `execFile` target. Batch files are run via `cmd.exe`. */
+/**
+ * `execFile` target. Batch files are run via `cmd.exe`. Spread the result's
+ * `windowsVerbatimArguments` and `windowsHide` into the `execFile` options.
+ */
 export function execTarget(
   bin: string,
   args: readonly string[],
-): { file: string; args: string[]; windowsVerbatimArguments: boolean } {
-  if (process.platform === "win32" && BATCH.test(bin)) {
+  platform: NodeJS.Platform = process.platform,
+): {
+  file: string;
+  args: string[];
+  windowsVerbatimArguments: boolean;
+  windowsHide: true;
+} {
+  if (platform === "win32" && BATCH.test(bin)) {
     return {
       file: process.env.ComSpec || "cmd.exe",
       args: ["/d", "/s", "/c", commandLine([bin, ...args])],
       windowsVerbatimArguments: true,
+      windowsHide: true,
     };
   }
-  return { file: bin, args: [...args], windowsVerbatimArguments: false };
+  return {
+    file: bin,
+    args: [...args],
+    windowsVerbatimArguments: false,
+    windowsHide: true,
+  };
 }
