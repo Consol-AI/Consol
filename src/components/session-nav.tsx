@@ -46,7 +46,7 @@ export function SidebarSessions({ sessions }: { sessions: SessionNavItem[] }) {
     <div className="flex min-h-0 flex-col gap-0.5">
       <div className="mb-1 flex items-center justify-between px-2">
         <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--console-faint)]">
-          Sessions
+          AI Chats
         </p>
         <Link
           href="/app/sessions"

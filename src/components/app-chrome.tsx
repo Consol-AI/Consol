@@ -42,14 +42,26 @@ async function DesktopSidebar() {
           title: s.title,
           last_message_at: s.last_message_at,
         }))}
-        activeWorkspace={
-          active.id ? { id: active.id, name: active.name } : null
+        activeWorkspace={{
+          id: active.id,
+          name: active.id ? active.name : org.name,
+          setupStatus: active.setupStatus,
+        }}
+        workspaces={
+          workspaces.length > 0
+            ? workspaces.map((w) => ({
+                id: w.id,
+                name: w.name,
+                setupStatus: w.setupStatus,
+              }))
+            : [
+                {
+                  id: active.id || "",
+                  name: active.id ? active.name : org.name,
+                  setupStatus: active.setupStatus || "none",
+                },
+              ]
         }
-        workspaces={workspaces.map((w) => ({
-          id: w.id,
-          name: w.name,
-          setupStatus: w.setupStatus,
-        }))}
       />
     </div>
   );

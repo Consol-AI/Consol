@@ -110,18 +110,18 @@ export function HomeOverview({
               </Link>
             )}
             <Link
+              href="/app/new"
+              className={cn(buttonVariants({ size: "sm" }))}
+            >
+              <Plus className="size-3.5" aria-hidden />
+              New
+            </Link>
+            <Link
               href="/app/sessions/new"
               className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
             >
               <MessageSquareText className="size-3.5" aria-hidden />
               New session
-            </Link>
-            <Link
-              href="/app/work/new"
-              className={cn(buttonVariants({ size: "sm" }))}
-            >
-              <Plus className="size-3.5" aria-hidden />
-              Start flow
             </Link>
           </div>
         </div>

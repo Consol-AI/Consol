@@ -249,7 +249,7 @@ export async function createWorkspaceAction(
     const created = await createWorkspaceProfile({
       organizationId: org.id,
       actorSub: viewer.sub,
-      name: name || "New workspace",
+      name: name || "New space",
     });
     await writeActiveWorkspaceId(created.id);
     redirect("/app/workspace/setup");

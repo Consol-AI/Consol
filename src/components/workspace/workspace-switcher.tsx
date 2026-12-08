@@ -9,6 +9,7 @@ import {
 } from "@/app/workspace-actions";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { SpaceAvatar } from "@/components/workspace/space-avatar";
 import { cn } from "@/lib/utils";
 
 export type WorkspaceOption = {
@@ -18,32 +19,6 @@ export type WorkspaceOption = {
 };
 
 const initial: WorkspaceActionState = {};
-
-function WorkspaceAvatar({
-  name,
-  hue,
-  className,
-}: {
-  name: string;
-  hue: number;
-  className?: string;
-}) {
-  const letter = (name.trim()[0] || "W").toUpperCase();
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        "grid size-6 shrink-0 place-items-center rounded-md text-[11px] font-semibold text-white",
-        className,
-      )}
-      style={{
-        background: `linear-gradient(145deg, hsl(${hue} 72% 62%), hsl(${(hue + 28) % 360} 68% 48%))`,
-      }}
-    >
-      {letter}
-    </span>
-  );
-}
 
 export function WorkspaceSwitcher({
   activeId,
@@ -85,10 +60,10 @@ export function WorkspaceSwitcher({
             : "h-9 border border-border bg-card px-2.5 hover:bg-muted",
         )}
       >
-        <WorkspaceAvatar name={activeName} hue={avatarHue} />
+        <SpaceAvatar name={activeName} hue={avatarHue} className="size-6 text-[11px]" />
         <span className="min-w-0 flex-1 truncate">
           <span className="block text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--console-faint)]">
-            Workspace
+            Space
           </span>
           <span
             className="block truncate text-[12px] font-semibold text-foreground"
@@ -131,7 +106,7 @@ export function WorkspaceSwitcher({
                         if (isActive) setOpen(false);
                       }}
                     >
-                      <WorkspaceAvatar
+                      <SpaceAvatar
                         name={ws.name}
                         hue={avatarHue}
                         className="size-5 text-[10px]"
@@ -163,7 +138,7 @@ export function WorkspaceSwitcher({
               >
                 <Input
                   name="name"
-                  placeholder="Workspace name"
+                  placeholder="Space name"
                   autoFocus
                   maxLength={80}
                   className="h-8"
@@ -200,7 +175,7 @@ export function WorkspaceSwitcher({
                 className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 <Plus className="size-3.5" aria-hidden />
-                New workspace
+                New Space
               </button>
             )}
           </div>

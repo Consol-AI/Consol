@@ -38,20 +38,20 @@ export function AppMobileBar({
       </div>
       <div className="flex min-w-0 items-center gap-1.5">
         <Link
+          href="/app/new"
+          prefetch
+          className={cn(buttonVariants({ size: "sm" }))}
+        >
+          <Plus className="size-3.5" aria-hidden />
+          New
+        </Link>
+        <Link
           href="/app/sessions"
           prefetch
           className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
         >
           <MessagesSquare className="size-3.5" aria-hidden />
           Sessions
-        </Link>
-        <Link
-          href="/app/sessions/new"
-          prefetch
-          aria-label="New session"
-          className={cn(buttonVariants({ size: "icon-sm" }))}
-        >
-          <Plus className="size-3.5" aria-hidden />
         </Link>
         <p className="hidden truncate text-[12px] text-muted-foreground sm:block">
           {viewerName}
