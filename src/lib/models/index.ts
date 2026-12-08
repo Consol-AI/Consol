@@ -38,39 +38,73 @@ export {
  */
 const PROVIDER_ORDER = ["anthropic", "claude-cli", "openai", "gateway"] as const;
 
+export type ModelProviderKey = (typeof PROVIDER_ORDER)[number];
+
+/**
+ * The one display name per model provider. The Models page and the chat
+ * `ModelPicker` both read labels from here.
+ */
+export const MODEL_PROVIDER_LABELS: Record<ModelProviderKey, string> = {
+  anthropic: "Claude API",
+  "claude-cli": "Claude Code",
+  openai: "OpenAI API",
+  gateway: "AI Gateway",
+};
+
+/** What a provider needs before it shows up as an option. */
+const MODEL_PROVIDER_SETUP_HINTS: Record<ModelProviderKey, string> = {
+  anthropic: "Set ANTHROPIC_API_KEY",
+  "claude-cli": "Install Claude Code and run claude auth login",
+  openai: "Set OPENAI_API_KEY",
+  gateway: "Set AI_GATEWAY_API_KEY",
+};
+
 const PROVIDERS: Record<
-  string,
-  { configured: () => boolean; create: (model?: string) => TextModel; label: string }
+  ModelProviderKey,
+  { configured: () => boolean; create: (model?: string) => TextModel }
 > = {
   anthropic: {
     configured: anthropicConfigured,
     create: (model) => anthropicModel(model || DEFAULT_ANTHROPIC_MODEL),
-    label: "Anthropic",
   },
   "claude-cli": {
     configured: claudeCliConfigured,
     create: (model) => claudeCliModel(model),
-    label: "Claude CLI",
   },
   openai: {
     configured: openaiConfigured,
     create: (model) =>
       openaiCompatibleModel("openai", model || DEFAULT_OPENAI_MODEL),
-    label: "OpenAI",
   },
   gateway: {
     configured: gatewayConfigured,
     create: (model) =>
       openaiCompatibleModel("gateway", model || DEFAULT_OPENAI_MODEL),
-    label: "AI Gateway",
   },
 };
+
+function providerEntry(key: string) {
+  return (PROVIDERS as Record<string, (typeof PROVIDERS)[ModelProviderKey]>)[
+    key
+  ];
+}
 
 export type ModelOption = {
   ref: string;
   provider: string;
   label: string;
   model: string;
+};
+
+/** A model provider row for the Models page, configured or not. */
+export type ModelProviderStatus = {
+  provider: ModelProviderKey;
+  label: string;
+  configured: boolean;
+  /** Set when configured. */
+  option: ModelOption | null;
+  /** What to do to configure it; null when configured. */
+  setupHint: string | null;
 };
 
 function defaultModelForProvider(provider: string): string {
@@ -81,7 +115,7 @@ function defaultModelForProvider(provider: string): string {
 
 function fromRef(ref: string): TextModel | null {
   const [provider, ...rest] = ref.trim().split(":");
-  const entry = PROVIDERS[provider?.toLowerCase() ?? ""];
+  const entry = providerEntry(provider?.toLowerCase() ?? "");
   if (!entry || !entry.configured()) return null;
   return entry.create(rest.join(":") || undefined);
 }
@@ -101,19 +135,36 @@ function parseRefList(raw: string | undefined | null): string[] {
 
 /** Configured providers the UI can switch between. */
 export function listConfiguredModelOptions(): ModelOption[] {
-  const options: ModelOption[] = [];
-  for (const key of PROVIDER_ORDER) {
-    const entry = PROVIDERS[key];
-    if (!entry.configured()) continue;
+  return listModelProviderStatuses().flatMap((s) => (s.option ? [s.option] : []));
+}
+
+/** Every provider in failover order, with its option or a setup hint. */
+export function listModelProviderStatuses(): ModelProviderStatus[] {
+  return PROVIDER_ORDER.map((key) => {
+    const label = MODEL_PROVIDER_LABELS[key];
+    if (!PROVIDERS[key].configured()) {
+      return {
+        provider: key,
+        label,
+        configured: false,
+        option: null,
+        setupHint: MODEL_PROVIDER_SETUP_HINTS[key],
+      };
+    }
     const model = defaultModelForProvider(key);
-    options.push({
-      ref: key === "claude-cli" ? "claude-cli" : `${key}:${model}`,
+    return {
       provider: key,
-      label: entry.label,
-      model,
-    });
-  }
-  return options;
+      label,
+      configured: true,
+      option: {
+        ref: key === "claude-cli" ? "claude-cli" : `${key}:${model}`,
+        provider: key,
+        label,
+        model,
+      },
+      setupHint: null,
+    };
+  });
 }
 
 /**

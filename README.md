@@ -226,11 +226,11 @@ No OAuth app or UI setup needed — everything comes from your local checkout an
 5. Approve the spec — the coding agent opens a PR, **Validate** waits on the repo's CI checks, then you approve ship and Consol merges.
 6. Without a Cursor key / GitHub token (or with `CONSOL_CURSOR_DRY_RUN=1` / `CONSOL_GITHUB_DRY_RUN=1`), those steps run as dry-runs.
 
-**Connectors** probes local CLIs on this machine (`claude`, Cursor `agent` / `cursor-agent`, and `gh`). Authenticated CLIs show as **Ready** and mark the matching connector Connected (Models / Cursor / GitHub) without pasting keys. Workspace OAuth and API keys still take priority when configured. Set `CONSOL_LOCAL_CLIS=0` to disable probing.
+When running locally, Consol probes CLIs on this machine (`claude`, Cursor `agent` / `cursor-agent`, and `gh`). The **Models** page shows each coding agent (Claude Code, Cursor, Sandbox) as a card with its command-line tool status (Ready / Sign-in needed / Not installed), install instructions when it's missing, and a **Refresh status** button to pick up a sign-in done in a terminal. It also shows which agent **Auto** picks and why. The GitHub connector page uses the `gh` probe. The local Cursor CLI is detected but not used by Builds yet; Cursor Builds need a Cloud Agents API key. Set `CONSOL_LOCAL_CLIS=0` to disable probing (it is off by default under `NODE_ENV=production`, Vercel and Railway).
 
 ### Models and coding agents
 
-- Text models are interchangeable via **Connectors → Models**, the chat model picker, `CONSOL_MODEL`, or a per-stage `model` in a flow definition (`src/lib/models/`).
+- Text models are interchangeable via **Models**, the chat model picker, `CONSOL_MODEL`, or a per-stage `model` in a flow definition (`src/lib/models/`).
 - When Claude (or any primary) hits a rate limit or capacity error, Consol fails over to `CONSOL_MODEL_FALLBACKS` and then any other configured provider keys — so you can keep working instead of waiting out the hour.
 - The Build stage's coding agent is picked by the stage's `agent` config (`auto` by default; see `CONSOL_CODING_AGENT`; providers in `src/lib/coding-agents/` — `sandbox`, `cursor`, `claude-code`).
 

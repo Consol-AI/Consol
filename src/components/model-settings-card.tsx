@@ -1,28 +1,39 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { Cpu, Loader2 } from "lucide-react";
+import { Loader2 } from "lucide-react";
 import {
   clearModelPreferenceAction,
   saveModelPreferenceAction,
 } from "@/app/actions";
+import { BrandLogoTile, type BrandKey } from "@/components/brand-logo";
+import { SettingsCard, StatusBadge } from "@/components/settings-card";
 import { Button } from "@/components/ui/button";
-import type { ModelOption } from "@/lib/models";
+import type { ModelProviderKey, ModelProviderStatus } from "@/lib/models";
 import { writeStoredModelRef } from "@/components/model-picker";
+import { cn } from "@/lib/utils";
+
+const PROVIDER_BRANDS: Record<ModelProviderKey, BrandKey> = {
+  anthropic: "claude",
+  "claude-cli": "claude",
+  openai: "openai",
+  gateway: "ai-gateway",
+};
 
 type Props = {
-  options: ModelOption[];
+  providers: ModelProviderStatus[];
   activeRef: string | null;
   failoverRefs: string[];
   preferenceRef: string | null;
 };
 
 export function ModelSettingsCard({
-  options,
+  providers,
   activeRef,
   failoverRefs,
   preferenceRef,
 }: Props) {
+  const options = providers.flatMap((p) => (p.option ? [p.option] : []));
   const [selected, setSelected] = useState(
     preferenceRef ?? activeRef ?? options[0]?.ref ?? "",
   );
@@ -60,79 +71,110 @@ export function ModelSettingsCard({
     });
   }
 
-  return (
-    <section className="overflow-hidden rounded-xl bg-[var(--console-surface)] shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]">
-      <header className="flex items-start gap-3 border-b border-[var(--console-line)] px-4 py-3">
-        <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-lg bg-[var(--console-panel)] text-[var(--console-ink)] ring-1 ring-[var(--console-line)]">
-          <Cpu className="size-4" aria-hidden />
-        </span>
-        <div className="min-w-0 flex-1">
-          <h2 className="text-[14px] font-semibold tracking-tight text-[var(--console-ink)]">
-            Text models
-          </h2>
-          <p className="mt-0.5 text-[12px] text-[var(--console-muted)]">
-            Pick the primary provider for Forge chat and agent stages. When it
-            hits a rate limit or capacity error, Consol automatically tries the
-            rest of the failover chain.
-          </p>
-        </div>
-      </header>
+  const activeProvider = activeRef?.split(":")[0] ?? null;
+  const failoverProviders = failoverRefs.map((ref) => ref.split(":")[0]);
 
-      <div className="space-y-4 px-4 py-4">
+  return (
+    <SettingsCard
+      id="text-models"
+      brand="text-models"
+      title="Text models"
+      description="Pick the primary provider for Forge chat and agent stages. When it hits a rate limit or capacity error, Consol automatically tries the rest of the failover chain."
+      badge={
+        options.length > 0 ? (
+          <StatusBadge tone="ready">
+            {options.length} configured
+          </StatusBadge>
+        ) : (
+          <StatusBadge tone="muted">Not configured</StatusBadge>
+        )
+      }
+    >
+      <fieldset className="px-4 py-3">
+        <legend className="sr-only">Primary model</legend>
+        <ul className="space-y-1.5">
+          {providers.map((status) => {
+            const option = status.option;
+            const checked = option ? selected === option.ref : false;
+            const failoverIndex = failoverProviders.indexOf(status.provider);
+            return (
+              <li key={status.provider}>
+                <label
+                  className={cn(
+                    "flex items-center gap-3 rounded-lg px-2.5 py-2 ring-1 ring-transparent",
+                    option
+                      ? "cursor-pointer hover:bg-[var(--console-panel)]/50"
+                      : "cursor-not-allowed opacity-60",
+                    checked &&
+                      "bg-[var(--console-panel)]/50 ring-[var(--console-line)]",
+                  )}
+                >
+                  <input
+                    type="radio"
+                    name="model-ref"
+                    value={option?.ref ?? ""}
+                    checked={checked}
+                    disabled={!option || pending}
+                    onChange={() => option && setSelected(option.ref)}
+                    className="accent-[var(--console-accent)]"
+                  />
+                  <BrandLogoTile brand={PROVIDER_BRANDS[status.provider]} size="sm" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-[13px] font-medium text-[var(--console-ink)]">
+                      {status.label}
+                    </span>
+                    <span className="block truncate font-mono text-[11px] text-[var(--console-faint)]">
+                      {option ? option.ref : status.setupHint}
+                    </span>
+                  </span>
+                  {option && status.provider === activeProvider ? (
+                    <StatusBadge tone="ready">Primary</StatusBadge>
+                  ) : option && failoverIndex > 0 ? (
+                    <StatusBadge tone="muted">
+                      Failover {failoverIndex}
+                    </StatusBadge>
+                  ) : !option ? (
+                    <StatusBadge tone="muted">Not configured</StatusBadge>
+                  ) : null}
+                </label>
+              </li>
+            );
+          })}
+        </ul>
+      </fieldset>
+
+      <div className="space-y-3 px-4 py-3">
         {options.length === 0 ? (
           <p className="text-[12px] text-[var(--console-muted)]">
-            No model providers are configured yet. Sign in to Claude Code on
-            this machine, or ask an administrator to add an Anthropic, OpenAI
-            or AI Gateway key to this deployment.
+            No model providers are configured yet. Install and sign in to
+            Claude Code on this machine, or ask an administrator to add a
+            Claude API, OpenAI API or AI Gateway key to this deployment.
           </p>
         ) : (
-          <>
-            <div className="space-y-1.5">
-              <label
-                htmlFor="model-ref"
-                className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--console-faint)]"
-              >
-                Primary model
-              </label>
-              <select
-                id="model-ref"
-                value={selected}
-                onChange={(e) => setSelected(e.target.value)}
-                className="h-9 w-full rounded-lg border border-[var(--console-line)] bg-[var(--console-panel)]/40 px-2.5 font-mono text-[13px] text-[var(--console-ink)] outline-none focus-visible:border-[var(--console-accent)]"
-              >
-                {options.map((option) => (
-                  <option key={option.ref} value={option.ref}>
-                    {option.label} — {option.ref}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              size="sm"
+              className="h-9"
+              disabled={pending || !selected}
+              onClick={save}
+            >
+              {pending ? <Loader2 className="size-3.5 animate-spin" /> : null}
+              Use this model
+            </Button>
+            {preferenceRef ? (
               <Button
                 type="button"
                 size="sm"
+                variant="outline"
                 className="h-9"
-                disabled={pending || !selected}
-                onClick={save}
+                disabled={pending}
+                onClick={clear}
               >
-                {pending ? <Loader2 className="size-3.5 animate-spin" /> : null}
-                Use this model
+                Clear preference
               </Button>
-              {preferenceRef ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  className="h-9"
-                  disabled={pending}
-                  onClick={clear}
-                >
-                  Clear preference
-                </Button>
-              ) : null}
-            </div>
-          </>
+            ) : null}
+          </div>
         )}
 
         {activeRef ? (
@@ -170,6 +212,6 @@ export function ModelSettingsCard({
           </p>
         ) : null}
       </div>
-    </section>
+    </SettingsCard>
   );
 }

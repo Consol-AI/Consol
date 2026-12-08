@@ -2,6 +2,7 @@
 
 import { useCallback, useSyncExternalStore } from "react";
 import type { ModelOption } from "@/lib/models";
+import { formatModelOptionLabel } from "@/lib/models/labels";
 import { cn } from "@/lib/utils";
 
 const STORAGE_KEY = "consol.modelRef";
@@ -94,7 +95,7 @@ export function ModelPicker({
       >
         {options.map((option) => (
           <option key={option.ref} value={option.ref}>
-            {option.label} · {option.ref}
+            {formatModelOptionLabel(option)}
           </option>
         ))}
       </select>
