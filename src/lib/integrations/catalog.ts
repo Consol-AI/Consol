@@ -7,7 +7,8 @@ export type ConnectorKey =
   | "slack"
   | "gmail"
   | "search-console"
-  | "google-analytics";
+  | "google-analytics"
+  | "google-calendar";
 
 export type ConnectorCategoryKey =
   | "source-control"
@@ -15,7 +16,8 @@ export type ConnectorCategoryKey =
   | "project-management"
   | "communication"
   | "email"
-  | "analytics";
+  | "analytics"
+  | "calendar";
 
 export type ConnectorCategory = {
   key: ConnectorCategoryKey;
@@ -72,6 +74,11 @@ export const CONNECTOR_CATEGORIES: ConnectorCategory[] = [
     key: "analytics",
     name: "Analytics",
     description: "Search performance and measurement for growth packs.",
+  },
+  {
+    key: "calendar",
+    name: "Calendar",
+    description: "Availability and scheduled check-ins with the team.",
   },
 ];
 
@@ -163,6 +170,20 @@ export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [
     available: true,
     href: "/app/connectors/google-analytics",
     capabilities: ["GA4 reports → Facts", "Daily sync", "Read-only"],
+  },
+  {
+    key: "google-calendar",
+    name: "Google Calendar",
+    description:
+      "Read event counts, busy hours and upcoming events for one calendar as Facts. Optional write access can create events for AI meetings.",
+    category: "calendar",
+    available: true,
+    href: "/app/connectors/google-calendar",
+    capabilities: [
+      "Calendar events → Facts",
+      "Daily sync",
+      "Optional event create (write access)",
+    ],
   },
 ];
 
