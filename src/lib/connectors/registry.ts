@@ -15,7 +15,8 @@ let builtInsLoaded = false;
 function ensureBuiltIns() {
   if (builtInsLoaded) return;
   builtInsLoaded = true;
-  for (const adapter of BUILT_IN_CONNECTORS) registry.set(adapter.key, adapter);
+  // Adapters don't import this module (no import cycle), so validate here.
+  for (const adapter of BUILT_IN_CONNECTORS) registry.set(adapter.key, defineConnector(adapter));
 }
 
 /**
@@ -45,6 +46,16 @@ export function defineConnector<A extends ConnectorAdapter>(adapter: A): A {
   }
   if (adapter.defaults.syncWindowDays < 1 || adapter.defaults.staleAfterMs <= 0) {
     throw new Error(`Connector "${adapter.key}" has invalid defaults.`);
+  }
+  const windows = adapter.defaults.windowOptions;
+  if (
+    windows &&
+    (!windows.includes(adapter.defaults.syncWindowDays) ||
+      windows.some((d) => !Number.isInteger(d) || d < 1))
+  ) {
+    throw new Error(
+      `Connector "${adapter.key}" windowOptions must be whole days and include syncWindowDays.`,
+    );
   }
   if (adapter.auth.kind === "oauth2" && adapter.auth.scopes.read.length === 0) {
     throw new Error(`Connector "${adapter.key}" must declare read scopes.`);

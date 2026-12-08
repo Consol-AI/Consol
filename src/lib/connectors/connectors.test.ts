@@ -7,7 +7,7 @@ import {
   connectorErrorFromResponse,
   toConnectorError,
 } from "@/lib/connectors/errors";
-import { validateConnectorFacts } from "@/lib/connectors/facts";
+import { sanitizeProvenanceTags, validateConnectorFacts } from "@/lib/connectors/facts";
 import { deriveHealth, formatAge } from "@/lib/connectors/health";
 import { buildConnectorAuthorizeUrl, connectorRedirectUri } from "@/lib/connectors/oauth";
 import { redact } from "@/lib/connectors/redact";
@@ -17,7 +17,12 @@ import {
   checkGrantedScopes,
   requestedScopes,
 } from "@/lib/connectors/scopes";
-import { syncRangeFor, userFacingSyncError } from "@/lib/connectors/sync";
+import {
+  assertStoredScopeAllowed,
+  syncRangeFor,
+  syncWindowDaysFor,
+  userFacingSyncError,
+} from "@/lib/connectors/sync";
 import type { OAuth2AuthSpec } from "@/lib/connectors/types";
 
 const HOUR = 60 * 60 * 1000;
@@ -289,6 +294,31 @@ describe("sync range and errors", () => {
     });
   });
 
+  it("uses a connection's chosen window only when the adapter offers it", () => {
+    const defaults = {
+      scheduleCron: "",
+      staleAfterMs: 1,
+      syncWindowDays: 28,
+      windowOptions: [7, 28, 90],
+      expectedDataLagDays: 3,
+    };
+    assert.deepEqual(syncRangeFor(defaults, NOW, { windowDays: 7 }), {
+      start: "2026-11-28",
+      end: "2026-12-04",
+    });
+    assert.deepEqual(syncRangeFor(defaults, NOW, { windowDays: "90" }), {
+      start: "2026-09-06",
+      end: "2026-12-04",
+    });
+    assert.equal(syncWindowDaysFor(defaults, { windowDays: 30 }), 28);
+    assert.equal(syncWindowDaysFor(defaults, {}), 28);
+    assert.equal(
+      syncWindowDaysFor({ ...defaults, windowOptions: undefined }, { windowDays: 7 }),
+      28,
+      "no options → defaults only",
+    );
+  });
+
   it("classifies responses and thrown errors", () => {
     assert.equal(connectorErrorFromResponse(new Response("", { status: 401 })).code, "auth");
     const limited = connectorErrorFromResponse(
@@ -317,7 +347,84 @@ describe("sync range and errors", () => {
   });
 });
 
+describe("provenance tags", () => {
+  it("keeps valid tags, drops reserved/invalid keys, caps and redacts values", () => {
+    const secret = "ya29.super-secret-token";
+    const tags = sanitizeProvenanceTags(
+      {
+        property: "sc-domain:example.com",
+        window_days: "28",
+        source: "spoofed",
+        run_id: "csr_fake",
+        "Bad-Key": "x",
+        long: "a".repeat(500),
+        leaky: `token ${secret}`,
+        nested: { a: 1 } as unknown as string,
+      },
+      [secret],
+    );
+    assert.equal(tags.property, "sc-domain:example.com");
+    assert.equal(tags.window_days, "28");
+    assert.equal(tags.source, undefined);
+    assert.equal(tags.run_id, undefined);
+    assert.equal(tags["Bad-Key"], undefined);
+    assert.equal(tags.nested, undefined);
+    assert.equal(tags.long?.length, 200);
+    assert.doesNotMatch(tags.leaky ?? "", /super-secret/);
+  });
+});
+
+describe("stored OAuth scope", () => {
+  const gsc = {
+    ...adapter,
+    factKeyPrefix: "fk_",
+    auth: { ...oauth, scopes: { read: ["https://www.googleapis.com/auth/webmasters.readonly"] } },
+    test: async () => ({ ok: true as const }),
+    sync: async () => ({ facts: [] }),
+  };
+
+  it("accepts exactly the requested scope (or none recorded)", () => {
+    assert.doesNotThrow(() =>
+      assertStoredScopeAllowed(
+        { scope: "https://www.googleapis.com/auth/webmasters.readonly", accessMode: "read" },
+        gsc,
+      ),
+    );
+    assert.doesNotThrow(() => assertStoredScopeAllowed({ scope: "", accessMode: "read" }, gsc));
+  });
+
+  it("refuses legacy grants with extra sign-in scopes → reconnect", () => {
+    assert.throws(
+      () =>
+        assertStoredScopeAllowed(
+          {
+            scope:
+              "openid https://www.googleapis.com/auth/userinfo.email https://www.googleapis.com/auth/webmasters.readonly",
+            accessMode: "read",
+          },
+          gsc,
+        ),
+      (e: unknown) => e instanceof ConnectorError && e.code === "auth",
+    );
+  });
+});
+
 describe("defineConnector", () => {
+  it("validates windowOptions", () => {
+    const valid = {
+      ...adapter,
+      factKeyPrefix: "fk_",
+      test: async () => ({ ok: true as const }),
+      sync: async () => ({ facts: [] }),
+    };
+    assert.doesNotThrow(() =>
+      defineConnector({ ...valid, defaults: { ...valid.defaults, windowOptions: [7, 28] } }),
+    );
+    assert.throws(() =>
+      defineConnector({ ...valid, defaults: { ...valid.defaults, windowOptions: [7, 90] } }),
+    );
+  });
+
   it("rejects invalid definitions", () => {
     const valid = {
       ...adapter,

@@ -8,6 +8,7 @@ import {
   disconnectConnector,
   setConnectorAccessMode,
   syncConnectorNow,
+  updateConnectorConfig,
   updateConnectorSchedule,
 } from "@/lib/connectors/lifecycle";
 import { getConnector } from "@/lib/connectors/registry";
@@ -75,6 +76,28 @@ export async function updateConnectorScheduleAction(formData: FormData) {
     enabled: formData.get("syncEnabled") === "1",
   });
   done(key, result.ok ? { saved: "1" } : { error: "invalid_schedule" });
+}
+
+/**
+ * Save the adapter's settings form (fields are posted as `setting:<name>`).
+ * The adapter re-validates every value against the provider.
+ */
+export async function updateConnectorConfigAction(formData: FormData) {
+  const { org } = await viewerOrg();
+  const key = connectorKey(formData);
+  const input: Record<string, string> = {};
+  for (const [name, value] of formData.entries()) {
+    if (name.startsWith("setting:") && typeof value === "string") {
+      input[name.slice("setting:".length)] = value;
+    }
+  }
+  const result = await updateConnectorConfig({ organizationId: org.id, key, input });
+  done(
+    key,
+    result.ok
+      ? { saved: "settings" }
+      : { error: result.code === "auth" ? "auth" : "invalid_settings" },
+  );
 }
 
 /**

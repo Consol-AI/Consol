@@ -1,8 +1,9 @@
+import { searchConsoleConnector } from "@/lib/connectors/adapters/search-console/adapter";
 import type { ConnectorAdapter } from "@/lib/connectors/types";
 
 /**
  * Connectors built on the framework. Add new adapters here (see
- * docs/connectors.md). Google Search Console moves here in its own work item;
- * until then it keeps its dedicated routes under /api/connectors/search-console.
+ * docs/connectors.md). Adapters must not import `@/lib/connectors/registry`
+ * (the registry validates them with `defineConnector` when it loads them).
  */
-export const BUILT_IN_CONNECTORS: ConnectorAdapter[] = [];
+export const BUILT_IN_CONNECTORS: ConnectorAdapter[] = [searchConsoleConnector];

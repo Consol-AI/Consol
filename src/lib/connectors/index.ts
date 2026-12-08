@@ -27,9 +27,11 @@ export {
   connectApiKey,
   connectorSupportsWrite,
   disconnectConnector,
+  getConnectorSettings,
   setConnectorAccessMode,
   syncConnectorNow,
   testConnector,
+  updateConnectorConfig,
   updateConnectorSchedule,
 } from "@/lib/connectors/lifecycle";
 export {
@@ -46,4 +48,5 @@ export {
   listConnectorSyncRuns,
   runConnectorSync,
   syncRangeFor,
+  syncWindowDaysFor,
 } from "@/lib/connectors/sync";

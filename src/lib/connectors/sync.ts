@@ -25,7 +25,11 @@ import {
 import { writeConnectorFacts } from "@/lib/connectors/facts";
 import { redact } from "@/lib/connectors/redact";
 import { getConnector } from "@/lib/connectors/registry";
-import { assertWriteAllowed } from "@/lib/connectors/scopes";
+import {
+  assertWriteAllowed,
+  checkGrantedScopes,
+  parseScopeList,
+} from "@/lib/connectors/scopes";
 import type {
   ConnectorAdapter,
   ConnectorContext,
@@ -82,15 +86,56 @@ function utcDate(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
+/**
+ * Window length for a connection: `config.windowDays` when it is one of the
+ * adapter's `windowOptions`, otherwise the adapter's `syncWindowDays`.
+ */
+export function syncWindowDaysFor(
+  defaults: ConnectorAdapter["defaults"],
+  config: Record<string, unknown> = {},
+): number {
+  const chosen = Number(config.windowDays);
+  if (Number.isInteger(chosen) && (defaults.windowOptions ?? []).includes(chosen)) {
+    return chosen;
+  }
+  return defaults.syncWindowDays;
+}
+
 /** Inclusive window ending `expectedDataLagDays` before today (UTC). */
 export function syncRangeFor(
   defaults: ConnectorAdapter["defaults"],
   now: Date,
+  config: Record<string, unknown> = {},
 ): SyncRange {
   const lag = Math.max(0, defaults.expectedDataLagDays ?? 0);
   const endMs = now.getTime() - lag * DAY_MS;
-  const startMs = endMs - (Math.max(1, defaults.syncWindowDays) - 1) * DAY_MS;
+  const days = syncWindowDaysFor(defaults, config);
+  const startMs = endMs - (Math.max(1, days) - 1) * DAY_MS;
   return { start: utcDate(startMs), end: utcDate(endMs) };
+}
+
+/**
+ * OAuth connections must hold exactly the scopes the connector asks for.
+ * Grants from before the framework (e.g. with `include_granted_scopes` or
+ * extra sign-in scopes) are refused so the user reconnects with a clean one.
+ */
+export function assertStoredScopeAllowed(
+  connection: Pick<ConnectorConnection, "scope" | "accessMode">,
+  adapter: ConnectorAdapter,
+): void {
+  if (adapter.auth.kind !== "oauth2") return;
+  const stored = parseScopeList(connection.scope);
+  if (stored.length === 0) return;
+  const check = checkGrantedScopes({
+    auth: adapter.auth,
+    mode: connection.accessMode,
+    granted: stored.join(" "),
+  });
+  if (!check.ok || check.extra.length > 0) {
+    throw new ConnectorError("auth", {
+      detail: `Stored grant has scopes the connector doesn't request (${check.extra.length})`,
+    });
+  }
 }
 
 /** Message stored on the connection and shown to people and Forge. */
@@ -244,7 +289,7 @@ export async function runConnectorSync(input: {
   const now = input.now ?? new Date();
   const attempt = Math.max(1, input.attempt ?? 1);
   const maxAttempts = Math.max(1, input.maxAttempts ?? 1);
-  const range = syncRangeFor(adapter.defaults, now);
+  const range = syncRangeFor(adapter.defaults, now, connection.config);
   const runId = await startRun({ connection, trigger: input.trigger, attempt, range });
   if (!runId) return { status: "skipped", reason: "already_running" };
 
@@ -259,6 +304,7 @@ export async function runConnectorSync(input: {
   });
 
   try {
+    assertStoredScopeAllowed(connection, adapter);
     const result = await adapter.sync(ctx, { range, signal });
     if (signal.aborted) throw new ConnectorError("transient", { detail: "Sync cancelled" });
     const factsWritten = await writeConnectorFacts({
@@ -267,6 +313,8 @@ export async function runConnectorSync(input: {
       connectionId: connection.id,
       runId,
       facts: result.facts,
+      tags: result.tags,
+      secrets: [...secrets],
       syncedAt: now,
     });
     await finishRun(runId, connection.id, { status: "succeeded", factsWritten });
