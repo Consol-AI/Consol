@@ -1,8 +1,9 @@
-// Delete this folder: the generic /api/connectors/[key]/oauth/callback route
-// serves the same URL. Until then this static segment would shadow it, so it
-// delegates to the generic handler.
-import { GET as genericCallback } from "@/app/api/connectors/[key]/oauth/callback/route";
+// Delete this folder once nothing uses the old Search Console callback URL:
+// new connects go to the shared /api/connectors/oauth/callback. Until then
+// this static segment shadows the generic [key] route, so it uses the same
+// handler.
+import { handleConnectorOAuthCallback } from "@/lib/connectors/oauth-callback";
 
 export function GET(request: Request) {
-  return genericCallback(request, { params: Promise.resolve({ key: "search-console" }) });
+  return handleConnectorOAuthCallback(request, { routeKey: "search-console" });
 }

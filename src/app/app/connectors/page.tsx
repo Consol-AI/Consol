@@ -62,6 +62,15 @@ export default async function ConnectorsPage() {
     };
   }
 
+  const analytics = connected.get("google-analytics");
+  if (analytics) {
+    statuses["google-analytics"] = {
+      connected: true,
+      via: "Google account",
+      account: analytics.account_login || null,
+    };
+  }
+
   return (
     <ConnectorsCatalog
       groups={listConnectorsByCategory()}

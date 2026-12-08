@@ -1,3 +1,4 @@
+import { googleAnalyticsConnector } from "@/lib/connectors/adapters/google-analytics/adapter";
 import { searchConsoleConnector } from "@/lib/connectors/adapters/search-console/adapter";
 import type { ConnectorAdapter } from "@/lib/connectors/types";
 
@@ -6,4 +7,7 @@ import type { ConnectorAdapter } from "@/lib/connectors/types";
  * docs/connectors.md). Adapters must not import `@/lib/connectors/registry`
  * (the registry validates them with `defineConnector` when it loads them).
  */
-export const BUILT_IN_CONNECTORS: ConnectorAdapter[] = [searchConsoleConnector];
+export const BUILT_IN_CONNECTORS: ConnectorAdapter[] = [
+  searchConsoleConnector,
+  googleAnalyticsConnector,
+];

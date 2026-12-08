@@ -6,7 +6,8 @@ export type ConnectorKey =
   | "jira"
   | "slack"
   | "gmail"
-  | "search-console";
+  | "search-console"
+  | "google-analytics";
 
 export type ConnectorCategoryKey =
   | "source-control"
@@ -146,6 +147,16 @@ export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [
     available: true,
     href: "/app/connectors/search-console",
     capabilities: ["Search analytics → Facts", "Daily sync", "Read-only"],
+  },
+  {
+    key: "google-analytics",
+    name: "Google Analytics",
+    description:
+      "Read-only GA4 sessions, users, engagement, key events, top channels and landing pages for one property, saved as Facts.",
+    category: "analytics",
+    available: true,
+    href: "/app/connectors/google-analytics",
+    capabilities: ["GA4 reports → Facts", "Daily sync", "Read-only"],
   },
 ];
 

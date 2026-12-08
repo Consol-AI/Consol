@@ -34,20 +34,51 @@ export function oauthClientFor(
 }
 
 /**
- * `/api/connectors/<key>/oauth/callback`, unless `<KEY>_OAUTH_REDIRECT_URI`
- * is set (e.g. SEARCH_CONSOLE_OAUTH_REDIRECT_URI). Same URL the dedicated
- * routes use, so moving a provider onto the generic route needs no change at
- * the provider.
+ * The one OAuth callback every connector shares. Register it once per
+ * environment at each provider; the connector is read from the signed state.
+ */
+export const CONNECTOR_OAUTH_CALLBACK_PATH = "/api/connectors/oauth/callback";
+
+function perConnectorOverride(
+  key: string,
+  env: Record<string, string | undefined>,
+): string {
+  return env[`${key.toUpperCase().replace(/-/g, "_")}_OAUTH_REDIRECT_URI`]?.trim() ?? "";
+}
+
+/**
+ * Redirect URI sent to the provider when a connect starts:
+ * 1. `<KEY>_OAUTH_REDIRECT_URI` (e.g. SEARCH_CONSOLE_OAUTH_REDIRECT_URI), to
+ *    pin one connector to a specific URL;
+ * 2. `CONNECTOR_OAUTH_REDIRECT_URI`, to fix the shared URL (e.g. behind a proxy);
+ * 3. otherwise `<origin>/api/connectors/oauth/callback`.
  */
 export function connectorRedirectUri(
   key: string,
   origin: string,
   env: Record<string, string | undefined> = process.env,
 ): string {
-  const envName = `${key.toUpperCase().replace(/-/g, "_")}_OAUTH_REDIRECT_URI`;
-  const configured = env[envName]?.trim();
-  if (configured) return configured;
-  return `${origin.replace(/\/$/, "")}/api/connectors/${key}/oauth/callback`;
+  return (
+    perConnectorOverride(key, env) ||
+    env.CONNECTOR_OAUTH_REDIRECT_URI?.trim() ||
+    `${origin.replace(/\/$/, "")}${CONNECTOR_OAUTH_CALLBACK_PATH}`
+  );
+}
+
+/**
+ * The per-connector URL used before the shared callback
+ * (`/api/connectors/<key>/oauth/callback`). Only the old callback routes use
+ * it, so a connect that started there exchanges its code with the same URI.
+ */
+export function legacyConnectorRedirectUri(
+  key: string,
+  origin: string,
+  env: Record<string, string | undefined> = process.env,
+): string {
+  return (
+    perConnectorOverride(key, env) ||
+    `${origin.replace(/\/$/, "")}/api/connectors/${key}/oauth/callback`
+  );
 }
 
 /** Authorize URL requesting only read scopes unless mode is readwrite. */

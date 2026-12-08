@@ -9,7 +9,11 @@ import {
 } from "@/lib/connectors/errors";
 import { sanitizeProvenanceTags, validateConnectorFacts } from "@/lib/connectors/facts";
 import { deriveHealth, formatAge } from "@/lib/connectors/health";
-import { buildConnectorAuthorizeUrl, connectorRedirectUri } from "@/lib/connectors/oauth";
+import {
+  buildConnectorAuthorizeUrl,
+  connectorRedirectUri,
+  legacyConnectorRedirectUri,
+} from "@/lib/connectors/oauth";
 import { redact } from "@/lib/connectors/redact";
 import { defineConnector } from "@/lib/connectors/registry";
 import {
@@ -255,13 +259,34 @@ describe("scopes", () => {
     assert.doesNotThrow(() => assertWriteAllowed("readwrite"));
   });
 
-  it("redirect URI matches the dedicated route shape", () => {
+  it("every connector shares one redirect URI", () => {
+    for (const key of ["search-console", "google-analytics", "acme"]) {
+      assert.equal(
+        connectorRedirectUri(key, "https://consol.app/", {}),
+        "https://consol.app/api/connectors/oauth/callback",
+      );
+    }
     assert.equal(
-      connectorRedirectUri("search-console", "https://consol.app/", {}),
+      connectorRedirectUri("google-analytics", "https://x", { CONNECTOR_OAUTH_REDIRECT_URI: "https://shared/cb" }),
+      "https://shared/cb",
+    );
+    // A per-connector override still pins that connector (and wins).
+    assert.equal(
+      connectorRedirectUri("search-console", "https://x", {
+        SEARCH_CONSOLE_OAUTH_REDIRECT_URI: "https://fixed/cb",
+        CONNECTOR_OAUTH_REDIRECT_URI: "https://shared/cb",
+      }),
+      "https://fixed/cb",
+    );
+  });
+
+  it("old per-connector callbacks exchange with their own URL", () => {
+    assert.equal(
+      legacyConnectorRedirectUri("search-console", "https://consol.app/", {}),
       "https://consol.app/api/connectors/search-console/oauth/callback",
     );
     assert.equal(
-      connectorRedirectUri("search-console", "https://x", { SEARCH_CONSOLE_OAUTH_REDIRECT_URI: "https://fixed/cb" }),
+      legacyConnectorRedirectUri("search-console", "https://x", { SEARCH_CONSOLE_OAUTH_REDIRECT_URI: "https://fixed/cb" }),
       "https://fixed/cb",
     );
   });

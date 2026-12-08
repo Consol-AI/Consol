@@ -104,10 +104,16 @@ further changes.
 - **OAuth 2.0** (`kind: "oauth2"`): use it when the provider supports it. List
   `authorizeUrl`, `tokenUrl`, an optional `revokeUrl`, the env var names for the
   client id and secret (`clientEnv`), `scopes`, and `describeAccount()`, which
-  labels the connected account. The redirect URI is
-  `/api/connectors/<key>/oauth/callback`. You can override it with
-  `<KEY>_OAUTH_REDIRECT_URI`. The state parameter is signed and tied to the
-  connector, so a callback for a different connector is rejected.
+  labels the connected account. **Every connector shares one redirect URI,**
+  `/api/connectors/oauth/callback`: register it once per environment at each
+  provider (one Google OAuth client covers every Google connector), and a new
+  connector needs no provider-side change. The callback reads the connector
+  from the state parameter, which is signed and tied to the connector, so a
+  forged or swapped state is rejected. Override the shared URL with
+  `CONNECTOR_OAUTH_REDIRECT_URI`, or pin one connector with
+  `<KEY>_OAUTH_REDIRECT_URI`. The old per-connector URLs
+  (`/api/connectors/<key>/oauth/callback`) still work, so a connect that
+  started there, or is pinned there, completes.
 - **API key** (`kind: "api_key"`): the key is typed into a password field,
   checked with `test()`, encrypted, and never shown again. The UI only says
   that the key was saved.
@@ -254,9 +260,10 @@ Forge is told to state the data's age whenever it cites a stale or failing sourc
 
 `src/lib/connectors/adapters/search-console/` is the reference adapter:
 
-- **Identity:** `key: "search-console"` (so existing rows, the
-  `/app/connectors/search-console` URL, `SEARCH_CONSOLE_OAUTH_REDIRECT_URI` and
-  the Google Cloud redirect URI keep working) and `factKeyPrefix: "gsc_"`.
+- **Identity:** `key: "search-console"` (so existing rows and the
+  `/app/connectors/search-console` URL keep working) and `factKeyPrefix: "gsc_"`.
+  Its old callback, `/api/connectors/search-console/oauth/callback`, still
+  works; set `SEARCH_CONSOLE_OAUTH_REDIRECT_URI` to it to keep using it.
 - **Auth:** Google OAuth with **only**
   `https://www.googleapis.com/auth/webmasters.readonly`, with no sign-in scopes
   and no write scopes. `authorizeParams` is `{ access_type: "offline", prompt: "consent" }`.
@@ -290,3 +297,34 @@ Forge is told to state the data's age whenever it cites a stale or failing sourc
   - Property missing from `sites.list`, or a 403 on the query: `config` ("No
     access to the selected property").
   - 429 and 5xx: retried.
+
+## Example: Google Analytics (GA4)
+
+`src/lib/connectors/adapters/google-analytics/` follows the same shape:
+
+- **Identity:** `key: "google-analytics"`, `factKeyPrefix: "ga4_"`.
+- **Auth:** the same Google OAuth client (`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`)
+  with **only** `https://www.googleapis.com/auth/analytics.readonly`. It uses
+  the shared redirect URI, so the client needs no extra URI. Enable the Google
+  Analytics Admin API and Data API in the Cloud project.
+- **Settings:** a GA4 property (from Admin API `accountSummaries.list`) and a
+  window of 7, 28 or 90 days. Saving re-checks the property against the live list.
+- **Defaults:** daily at 06:00 UTC, stale after 36h, 28-day window, 2-day lag
+  (GA4 finishes processing within 24–48h).
+- **Sync** (read-only): four Data API `runReport` calls: dimensionless totals,
+  channel groups (all), and the top 10 landing pages and source / medium pairs.
+- **Facts** (`{w}` = `7d`/`28d`/`90d`): `ga4_property`, `ga4_sessions_{w}`,
+  `ga4_users_{w}`, `ga4_new_users_{w}`, `ga4_pageviews_{w}`,
+  `ga4_engaged_sessions_{w}`, `ga4_key_events_{w}`, `ga4_engagement_rate_{w}`,
+  `ga4_bounce_rate_{w}`, `ga4_avg_session_duration_{w}`,
+  `ga4_organic_sessions_{w}`, `ga4_top_channels_{w}`,
+  `ga4_top_landing_pages_{w}` and `ga4_top_sources_{w}`. Tags are
+  `{ property, window_days, time_zone }`, plus `sampled`/`thresholded` when GA
+  reports either.
+- **No invented values:** totals come from the dimensionless report (users are
+  de-duplicated by GA, so they're never summed); rates and duration are left
+  out when there were no sessions; organic sessions are left out if the
+  channel breakdown was truncated; a non-numeric metric fails the sync.
+- **Errors:** 401 → `auth`; no property → `config`; property missing from
+  `accountSummaries` or a 403/404 on `runReport` → `config` ("No access to the
+  selected Google Analytics property"); 429 and 5xx are retried.
