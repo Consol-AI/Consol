@@ -1,1 +1,30 @@
-[]
+[
+  {
+    "id": "tm_4b9144392a1c41cd",
+    "slug": "data-analyst",
+    "name": "Data analyst",
+    "presetId": "data-analyst",
+    "role": "Data Analyst",
+    "brief": "Own analytical questions for Consol: define metrics, inspect available data, and deliver clear findings with caveats.",
+    "model": {
+      "id": "grok-4.7",
+      "params": [
+        {
+          "id": "reasoning_effort",
+          "value": "high"
+        },
+        {
+          "id": "fast",
+          "value": "true"
+        }
+      ]
+    },
+    "tools": [
+      "note_goal"
+    ],
+    "status": "scaffolded",
+    "port": 44001,
+    "agentPath": "agents/data-analyst",
+    "createdAt": "2026-12-08T20:38:44.946Z"
+  }
+]
