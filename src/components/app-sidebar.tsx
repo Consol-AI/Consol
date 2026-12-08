@@ -6,6 +6,7 @@ import {
   BookOpen,
   Briefcase,
   Cable,
+  Crosshair,
   Cpu,
   Database,
   GitBranch,
@@ -34,6 +35,7 @@ const NAV: {
 }[] = [
   { href: "/app", label: "Home", icon: Home, exact: true },
   { href: "/app/workspace", label: "Workspace", icon: LayoutDashboard },
+  { href: "/app/targets", label: "Targets", icon: Crosshair },
   { href: "/app/work", label: "Work", icon: Briefcase },
   { href: "/app/flows", label: "Flows", icon: GitBranch },
   { href: "/app/knowledge", label: "Knowledge", icon: BookOpen },

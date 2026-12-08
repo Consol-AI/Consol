@@ -576,7 +576,7 @@ function Onboarding({ workspaceReady }: { workspaceReady: boolean }) {
           href: "/app/workspace",
           icon: Workflow,
           title: "Open your workspace hub",
-          body: "Objectives, active packs, and shortcuts to teammates, flows, and Facts.",
+          body: "Targets, objectives, active packs, and shortcuts to teammates, flows, and Facts.",
         },
         {
           href: "/app#capability-packs",

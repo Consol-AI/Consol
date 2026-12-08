@@ -3,6 +3,7 @@ import { WorkspaceHub } from "@/components/workspace/workspace-hub";
 import { requirePageViewer } from "@/lib/auth";
 import { ensureWorkspace } from "@/lib/factory";
 import { listPackStatuses } from "@/lib/packs";
+import { listTargetsWithProgress } from "@/lib/targets";
 import {
   listWorkspaceProfiles,
   resolveActiveWorkspace,
@@ -23,13 +24,17 @@ export default async function WorkspacePage() {
     redirect("/app/workspace/setup");
   }
 
-  const packStatuses = await listPackStatuses(org.id, active.id);
+  const [packStatuses, targets] = await Promise.all([
+    listPackStatuses(org.id, active.id),
+    listTargetsWithProgress(active.id),
+  ]);
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-auto">
       <WorkspaceHub
         orgName={org.name}
         profile={active}
         packStatuses={packStatuses}
+        targets={targets}
         workspaces={workspaces.map((w) => ({
           id: w.id,
           name: w.name,
