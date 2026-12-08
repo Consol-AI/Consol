@@ -157,8 +157,40 @@ export async function completeOAuthConnect(input: {
     scope: input.scope,
     accessMode: input.accessMode,
   });
-  await activate(saved, input.adapter);
-  return saved;
+  const connection = await reconcileConfig(saved, input.adapter, input.token.access_token);
+  await activate(connection, input.adapter);
+  return connection;
+}
+
+/**
+ * Reconnecting keeps the saved config, but the new grant may be for another
+ * account. Let the adapter drop settings the new credentials can't use.
+ */
+async function reconcileConfig(
+  connection: ConnectorConnection,
+  adapter: ConnectorAdapter,
+  accessToken: string,
+): Promise<ConnectorConnection> {
+  if (!adapter.settings?.reconcile || !Object.keys(connection.config).length) return connection;
+  try {
+    const ctx = buildConnectorContext({
+      connection,
+      adapter,
+      signal: AbortSignal.timeout(20_000),
+      accessToken,
+    });
+    const next = await adapter.settings.reconcile(ctx);
+    if (!next) return connection;
+    await setConnectionConfig(connection.id, next);
+    return { ...connection, config: next };
+  } catch (raw) {
+    // Best-effort: the first sync reports the problem with a clear message.
+    const error = toConnectorError(raw);
+    if (error.detail) {
+      console.warn(`[connectors] ${adapter.key} reconcile failed: ${redact(error.detail, [accessToken])}`);
+    }
+    return connection;
+  }
 }
 
 async function runTest(

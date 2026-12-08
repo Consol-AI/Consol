@@ -176,6 +176,13 @@ export type ConnectorSettingsSpec = {
     ctx: ConnectorContext,
     input: Record<string, string>,
   ): Promise<Record<string, unknown>>;
+  /**
+   * Optional: called after an OAuth (re)connect with the new token and the
+   * saved config. Return a replacement config (e.g. without a property the
+   * new account can't see) or null to keep it. Best-effort: errors are
+   * ignored and the saved config is kept.
+   */
+  reconcile?(ctx: ConnectorContext): Promise<Record<string, unknown> | null>;
 };
 
 export type ConnectorTestResult =
