@@ -40,13 +40,16 @@ const LOGOS: Partial<
 };
 
 /**
- * Multi-colour marks, one path per colour. Slack's shape is from devicon
- * v2.16.0 (MIT), 128×128 viewBox, with Slack's official brand colours.
+ * Multi-colour marks, one path per brand colour, each with its own viewBox.
+ * Colours are hard-coded so these never inherit the text colour.
  */
 const MULTICOLOR_LOGOS: Partial<
   Record<ConnectorKey, { viewBox: string; paths: { d: string; fill: string }[] }>
 > = {
-  // Gmail's 2020 mark, with Google's brand colours.
+  // Gmail's 2020 "M" mark, from the Wikimedia Commons "Gmail icon (2020).svg"
+  // (public domain: simple geometry, below the threshold of originality),
+  // cropped to an 88×66 viewBox, with Google's brand colours. Gmail is a
+  // trademark of Google LLC; used here only to identify the integration.
   gmail: {
     viewBox: "52 42 88 66",
     paths: [
@@ -57,6 +60,8 @@ const MULTICOLOR_LOGOS: Partial<
       { fill: "#C5221F", d: "M52 51v8l20 15V48l-5.6-4.2c-5.94-4.45-14.4-.22-14.4 7.2" },
     ],
   },
+  // Slack's shape is from devicon v2.16.0 (MIT), 128×128 viewBox, with
+  // Slack's official brand colours.
   slack: {
     viewBox: "0 0 128 128",
     paths: [
