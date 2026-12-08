@@ -37,8 +37,7 @@ export function ConnectorsCatalog({ groups, statuses }: Props) {
             </h1>
             <p className="mt-1 max-w-xl text-[13px] text-[var(--console-muted)]">
               Connect the tools your team already uses so flows can open pull
-              requests, hand work to coding agents, read search performance, and
-              keep everyone informed.
+              requests, read search performance, and keep everyone informed.
             </p>
           </div>
           <p className="text-[12px] text-[var(--console-faint)]">

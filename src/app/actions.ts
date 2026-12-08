@@ -357,7 +357,7 @@ export async function saveCursorApiKeyAction(formData: FormData) {
     createdBy: viewer.sub,
   });
   revalidatePath("/app/connectors");
-  revalidatePath("/app/connectors/cursor");
+  revalidatePath("/app/models");
 }
 
 export async function clearCursorApiKeyAction() {
@@ -371,7 +371,7 @@ export async function clearCursorApiKeyAction() {
   );
   await clearCursorApiKey(org.id);
   revalidatePath("/app/connectors");
-  revalidatePath("/app/connectors/cursor");
+  revalidatePath("/app/models");
 }
 
 export async function saveModelPreferenceAction(formData: FormData) {

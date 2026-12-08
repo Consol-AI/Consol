@@ -43,16 +43,6 @@ export default async function ConnectorsPage() {
     };
   }
 
-  if (connected.has("cursor")) {
-    statuses.cursor = { connected: true, via: "API key", account: null };
-  } else if (localCli.cursor) {
-    statuses.cursor = {
-      connected: true,
-      via: "Cursor CLI",
-      account: localCli.cursor.accountLabel,
-    };
-  }
-
   const searchConsole = connected.get("search-console");
   if (searchConsole) {
     statuses["search-console"] = {

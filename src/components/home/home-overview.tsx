@@ -588,7 +588,7 @@ function Onboarding({ workspaceReady }: { workspaceReady: boolean }) {
           href: "/app/connectors",
           icon: Plug,
           title: "Connect your tools",
-          body: "Link GitHub, coding agents, and email so packs can do real work.",
+          body: "Link GitHub and email so packs can do real work.",
         },
       ]
     : [
@@ -608,7 +608,7 @@ function Onboarding({ workspaceReady }: { workspaceReady: boolean }) {
           href: "/app/connectors",
           icon: Plug,
           title: "Connect your tools",
-          body: "Link GitHub, coding agents, and email so packs can do real work.",
+          body: "Link GitHub and email so packs can do real work.",
         },
       ];
   return (
