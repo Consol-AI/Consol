@@ -109,30 +109,30 @@ export function WorkingNowPanel({
       className={cn(card, "ring-[var(--console-accent)]/30")}
       data-testid="agent-status"
     >
-      <div className="relative overflow-hidden bg-[var(--console-accent-soft)] px-5 py-4">
+      <div className="relative overflow-hidden bg-[var(--console-accent-soft)] px-4 py-3.5">
         <div className="absolute inset-x-0 top-0 h-0.5 overflow-hidden bg-[var(--console-accent)]/15">
           <div className="h-full w-1/3 animate-[now-sweep_1.6s_ease-in-out_infinite] bg-[var(--console-accent)]" />
         </div>
         <div className="flex items-start gap-3">
-          <span className="relative mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-white text-[var(--console-accent)] ring-1 ring-[var(--console-accent)]/20">
+          <span className="relative mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-full bg-white text-[var(--console-accent)] ring-1 ring-[var(--console-accent)]/20">
             {current.stage_type === "agent" ? (
-              <Bot className="size-4.5" />
+              <Bot className="size-4" />
             ) : current.stage_type === "http" ? (
-              <Globe className="size-4" />
+              <Globe className="size-3.5" />
             ) : (
-              <Terminal className="size-4" />
+              <Terminal className="size-3.5" />
             )}
-            <span className="absolute -top-0.5 -right-0.5 flex size-2.5">
+            <span className="absolute -top-0.5 -right-0.5 flex size-2">
               <span className="absolute inline-flex size-full animate-ping rounded-full bg-[var(--console-accent)] opacity-60" />
-              <span className="relative inline-flex size-2.5 rounded-full bg-[var(--console-accent)]" />
+              <span className="relative inline-flex size-2 rounded-full bg-[var(--console-accent)]" />
             </span>
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-[var(--console-accent)]">
+            <p className="text-[11px] font-medium text-[var(--console-accent)]">
               {queued ? "Queued" : "Working now"}
             </p>
             <p
-              className="mt-0.5 text-[16px] font-semibold text-[var(--console-ink)]"
+              className="mt-0.5 text-[15px] font-semibold text-[var(--console-ink)]"
               data-testid="agent-status-headline"
             >
               {headline}
@@ -190,24 +190,41 @@ export function WorkingNowPanel({
   );
 }
 
-export function ActivityList({ runEvents }: { runEvents: StageRunEvent[] }) {
+export function ActivityList({
+  runEvents,
+  embedded = false,
+}: {
+  runEvents: StageRunEvent[];
+  /** Drop the outer card chrome when nested in another surface. */
+  embedded?: boolean;
+}) {
   const [showAll, setShowAll] = useState(false);
   const events = [...runEvents].reverse();
   const visible = showAll ? events : events.slice(0, 6);
   return (
-    <section className={card} data-testid="activity">
-      <header className="border-b border-[var(--console-line)] px-4 py-3">
-        <h2 className="text-[13px] font-semibold text-[var(--console-ink)]">
-          Activity
-        </h2>
-      </header>
+    <section
+      className={cn(!embedded && card)}
+      data-testid="activity"
+    >
+      {!embedded ? (
+        <header className="border-b border-[var(--console-line)] px-4 py-3">
+          <h2 className="text-[13px] font-semibold text-[var(--console-ink)]">
+            Activity
+          </h2>
+        </header>
+      ) : null}
       {events.length === 0 ? (
-        <p className="px-4 py-5 text-[13px] text-[var(--console-muted)]">
+        <p
+          className={cn(
+            "text-[13px] text-[var(--console-muted)]",
+            embedded ? "py-2" : "px-4 py-5",
+          )}
+        >
           Nothing has run yet.
         </p>
       ) : (
         <>
-          <ul className="space-y-0 px-4 py-3">
+          <ul className={cn("space-y-0", !embedded && "px-4 py-3")}>
             {visible.map((event) => {
               const meta = stageMeta(event.stage_type);
               const Icon = meta.icon;
@@ -240,7 +257,12 @@ export function ActivityList({ runEvents }: { runEvents: StageRunEvent[] }) {
             <button
               type="button"
               onClick={() => setShowAll((v) => !v)}
-              className="w-full border-t border-[var(--console-line)] px-4 py-2 text-left text-[12px] text-[var(--console-muted)] hover:bg-[var(--console-hover)]"
+              className={cn(
+                "w-full text-left text-[12px] text-[var(--console-muted)] hover:text-[var(--console-ink)]",
+                embedded
+                  ? "pt-2"
+                  : "border-t border-[var(--console-line)] px-4 py-2 hover:bg-[var(--console-hover)]",
+              )}
             >
               {showAll ? "Show less" : `Show all ${events.length}`}
             </button>

@@ -190,13 +190,7 @@ export function AiPanel({
             Shared with your team — ask for next steps, briefs, or critiques.
           </p>
         </div>
-      ) : (
-        <div className="border-b border-[var(--console-line)] px-4 py-2.5">
-          <p className="text-[12px] text-[var(--console-muted)]">
-            Ask for next steps, briefs, or critiques on this process.
-          </p>
-        </div>
-      )}
+      ) : null}
       <ChatThread
         pinKey={pinKey}
         className="px-4"
