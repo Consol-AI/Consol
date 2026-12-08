@@ -1,16 +1,15 @@
 import type { FlowDefinition } from "@/lib/flows/types";
 
 /**
- * AI meeting loop: prepare a briefing → meet with a person → keep working on
- * feedback until they give the go-ahead. Approve ends the flow; reject sends
- * work back to prepare (with feedback), which returns to the meeting.
+ * AI meeting loop: propose a meeting with discussion topics and time slots →
+ * human confirms or meets now → discuss → go ahead or keep working (loop).
  */
 export const aiMeetingFlow: FlowDefinition = {
   key: "ai-meeting",
   name: "AI meeting",
   domain: "product",
   description:
-    "AI prepares a briefing, meets with you to present progress and gather feedback, then keeps working until you give the go-ahead.",
+    "AI sets up a meeting with you to discuss specific topics, then keeps working from your feedback until you give the go-ahead.",
   entry: "prepare",
   inputs: [
     {
@@ -39,41 +38,45 @@ export const aiMeetingFlow: FlowDefinition = {
     {
       id: "prepare",
       type: "agent",
-      name: "Prepare briefing",
+      name: "Set up meeting",
       description:
-        "Draft or revise the meeting agenda and presentation from the brief and any meeting feedback.",
+        "Propose a meeting: why meet, which topics to discuss, and suggested times.",
       agentKey: "forge",
-      rolePrompt: `You are preparing an AI meeting briefing. Produce a scannable presentation the human will review in the meeting. Use this structure:
+      rolePrompt: `You are setting up an AI meeting with the human. Your job is to propose a focused check-in — not to dump a long status report.
 
-## Agenda
-(3–5 bullets for the meeting)
+Write a short human-readable note (why you want to meet, what you'll cover), then end with a fenced meeting-proposal JSON block the app will parse:
 
-## Progress
-What has been done or proposed so far, grounded in the work item brief, prior notes, and any meeting feedback.
+\`\`\`meeting-proposal
+{
+  "title": "Short meeting title",
+  "reason": "One or two sentences on why this meeting is needed now",
+  "durationMinutes": 25,
+  "topics": [
+    { "title": "Topic name", "detail": "What you want to discuss or decide" }
+  ],
+  "suggestedSlots": [
+    { "start": "ISO-8601 start", "end": "ISO-8601 end", "label": "Friendly label" }
+  ]
+}
+\`\`\`
 
-## Decisions needed
-Concrete choices the human must make (or confirm).
-
-## Open questions
-What you still need from them.
-
-## Recommendation
-Your suggested next step, and whether you think they should go ahead or ask you to keep working.
-
-If this is a return visit after feedback, address every piece of feedback explicitly under Progress (or a short "What I changed" section). Do not ask them to approve in this message — the meeting stage handles go-ahead vs keep working. Keep the whole briefing concise.`,
+Rules:
+- 2–5 concrete discussion topics (decisions, risks, open questions) — not vague "status updates".
+- Prefer suggestedSlots in the next 1–3 business days, 15–45 minutes, ISO-8601 with timezone (Z or offset). If you are unsure of the human's timezone, still pick reasonable UTC morning/afternoon slots and label them clearly.
+- If this is a return visit after feedback, say what changed and which topics still need discussion.
+- Do not ask for go-ahead in prose — the meeting UI handles Go ahead vs Keep working.`,
       allowedTools: ["read_work_item", "update_brief", "list_stages", "search_context"],
     },
     {
       id: "meet",
       type: "human",
       kind: "meeting",
-      name: "Review meeting",
+      name: "Discuss topics",
       description:
-        "AI presents the briefing. Give the go-ahead, or send feedback so it keeps working.",
+        "Confirm or join the AI-proposed meeting, walk the topics, then go ahead or send the AI back to work.",
       responsible: "You",
-      approves: "Go ahead — the work is ready enough to finish this loop",
-      agenda:
-        "Present progress, gather feedback, decide go-ahead vs keep working",
+      approves: "Go ahead — the discussed topics are settled enough to finish this loop",
+      agenda: "Confirm time or meet now, discuss topics, decide go-ahead vs keep working",
     },
   ],
   transitions: {

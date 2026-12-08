@@ -9,14 +9,18 @@ import {
   listStageRunEvents,
   listStageTransitions,
   listStages,
+  stageConfig,
 } from "@/lib/factory";
 import { StrategySummary } from "@/components/strategy-summary";
 import { resolveFlowForOrg } from "@/lib/flows/custom";
 import { getStrategyForWorkItem, strategyView } from "@/lib/flows/strategy";
+import { isMeetingStage } from "@/lib/flows/stage-config";
 import { getTrigger } from "@/lib/flows/triggers";
 import { listWorkItemExternalLinks } from "@/lib/integrations";
 import { listAgentRunsForWorkItem } from "@/lib/integrations/agent-runs";
+import { splitBriefSections } from "@/lib/issues/brief-sections";
 import { workActivity, workItemJobState } from "@/lib/jobs/queue";
+import { ensureMeetingForWorkItem } from "@/lib/meetings";
 import {
   getActiveModelRef,
   listConfiguredModelOptions,
@@ -90,6 +94,23 @@ export default async function WorkItemPage({
       : null;
   const triggerName = startedBy?.name ?? origin?.trigger_name ?? null;
 
+  const currentStage = stages.find((s) => s.id === item.stage_id) ?? null;
+  const meeting =
+    currentStage &&
+    isMeetingStage({
+      stage_type: currentStage.stage_type,
+      config: stageConfig(currentStage),
+    })
+      ? await ensureMeetingForWorkItem({
+          organizationId: process.organization_id,
+          workItemId: item.id,
+          processId: process.id,
+          createdBy: viewer.sub,
+          workItemTitle: item.title,
+          agentContent: splitBriefSections(item.body).outputs.at(-1)?.content ?? null,
+        })
+      : null;
+
   return (
     // At xl the page fits the viewport (like the work list) so only the two
     // columns inside IssueFocus scroll — never the page around them.
@@ -136,6 +157,7 @@ export default async function WorkItemPage({
         flowInputs={flow?.inputs ?? []}
         modelOptions={listConfiguredModelOptions()}
         defaultModelRef={getActiveModelRef()}
+        meeting={meeting}
       />
     </div>
   );
