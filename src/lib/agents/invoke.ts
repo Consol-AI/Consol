@@ -12,6 +12,8 @@ import {
   MOCK_MODEL_HINT,
   type ModelWorkspace,
 } from "@/lib/models";
+import type { ModelUsage } from "@/lib/models/types";
+import { sumUsage } from "@/lib/models/usage";
 import { getTeammateBySlug } from "@/lib/teammates/registry";
 import { runTeammateTurn } from "@/lib/teammates/runtime";
 
@@ -183,6 +185,7 @@ export async function invokeAgent(
     };
   }
 
+  const usages: ModelUsage[] = [];
   const content = await withOptionalWorkspace(input.repo, (workspace) =>
     model.generate({
       system: rolePrompt,
@@ -190,8 +193,10 @@ export async function invokeAgent(
       effort: "high",
       abortSignal: input.signal,
       workspace,
+      onUsage: (usage) => usages.push(usage),
     }),
   );
+  const usage = sumUsage(usages);
 
   return {
     agentKey: agent.key,
@@ -200,5 +205,6 @@ export async function invokeAgent(
     toolsUsed,
     mock: false,
     knowledgeIds,
+    ...(usage ? { usage } : {}),
   };
 }

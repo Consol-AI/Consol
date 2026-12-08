@@ -1,6 +1,7 @@
 import { createOpenAI } from "@ai-sdk/openai";
 import { generateText, streamText } from "ai";
 import type { TextModel } from "@/lib/models/types";
+import { aiSdkUsage } from "@/lib/models/usage";
 
 export const DEFAULT_OPENAI_MODEL = "gpt-4o-mini";
 
@@ -29,13 +30,17 @@ export function openaiCompatibleModel(
   };
   return {
     ref: `${provider}:${model}`,
-    async generate({ system, prompt, abortSignal }) {
+    async generate({ system, prompt, abortSignal, onUsage }) {
+      const started = Date.now();
       const result = await generateText({
         model: languageModel(),
         system,
         prompt,
         abortSignal,
       });
+      onUsage?.(
+        aiSdkUsage(`${provider}:${model}`, result.usage, Date.now() - started),
+      );
       return result.text.trim();
     },
     async *stream({ system, messages }) {

@@ -1,6 +1,7 @@
 import { getCodingAgent } from "@/lib/coding-agents";
 import { listStageRunEvents, updateWorkItem } from "@/lib/factory";
 import { pendingFeedbackForStage } from "@/lib/flows/feedback";
+import { existingPrReworkReason } from "@/lib/flows/rework";
 import {
   createAgentRun,
   listAgentRunsForWorkItem,
@@ -106,20 +107,30 @@ export async function runCodingAgentBuild(
     (link) => link.provider === "github" && link.link_type === "pull_request",
   );
   const prUrl = existingInBody || priorPr?.url || null;
+  const events = input.stageKey ? await listStageRunEvents(input.workItemId) : [];
   const pendingFeedback = input.stageKey
-    ? pendingFeedbackForStage(
-        await listStageRunEvents(input.workItemId),
-        input.stageKey,
-      )
+    ? pendingFeedbackForStage(events, input.stageKey)
     : null;
   if (prUrl) {
-    // Coding agents can't follow up on an existing PR yet, so feedback sent
-    // back to Build is recorded but not applied automatically.
+    // Coding agents can't follow up on an existing PR yet. When the item was
+    // sent back with work to do (review feedback, failing checks), say so and
+    // stop instead of passing silently — a silent pass re-sent the same PR to
+    // review, or looped Validate → Build while CI stayed red.
+    const rework = input.stageKey
+      ? existingPrReworkReason(events, input.stageKey)
+      : null;
+    if (rework) {
+      return {
+        ok: false,
+        outcome: "failure",
+        summary: `${rework} Build can't push changes to the existing pull request ${prUrl} automatically. Push the fix to the PR branch, then run Build again to continue to Validate.`,
+      };
+    }
     return {
       ok: true,
       outcome: "success",
       summary: pendingFeedback
-        ? `Build already produced a pull request: ${prUrl}. Reviewer feedback was recorded, but changes aren't applied to an existing pull request automatically.`
+        ? `Continuing with the existing pull request ${prUrl} (reviewer feedback was handled on the PR branch).`
         : `Build already produced a pull request: ${prUrl}`,
     };
   }

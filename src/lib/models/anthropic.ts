@@ -1,5 +1,6 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type { ChatTurn, ModelEffort, TextModel } from "@/lib/models/types";
+import { anthropicUsage } from "@/lib/models/usage";
 
 export const DEFAULT_ANTHROPIC_MODEL = "claude-opus-5-5";
 
@@ -46,7 +47,8 @@ const REFUSAL_TEXT =
 export function anthropicModel(model = DEFAULT_ANTHROPIC_MODEL): TextModel {
   return {
     ref: `anthropic:${model}`,
-    async generate({ system, prompt, effort = "high", abortSignal }) {
+    async generate({ system, prompt, effort = "high", abortSignal, onUsage }) {
+      const started = Date.now();
       const message = await request(
         model,
         system,
@@ -54,6 +56,14 @@ export function anthropicModel(model = DEFAULT_ANTHROPIC_MODEL): TextModel {
         effort,
         abortSignal,
       ).finalMessage();
+      onUsage?.(
+        anthropicUsage(
+          // A server-side fallback may have answered; report that model.
+          `anthropic:${message.model || model}`,
+          message.usage,
+          Date.now() - started,
+        ),
+      );
       if (message.stop_reason === "refusal") return REFUSAL_TEXT;
       return message.content
         .flatMap((block) => (block.type === "text" ? [block.text] : []))

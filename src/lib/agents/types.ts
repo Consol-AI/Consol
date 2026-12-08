@@ -1,4 +1,5 @@
 import type { CodingAgentRepo } from "@/lib/coding-agents/types";
+import type { ModelUsage } from "@/lib/models/types";
 
 export type AgentToolName =
   | "read_work_item"
@@ -45,4 +46,9 @@ export type AgentInvokeResult = {
   mock: boolean;
   /** Knowledge base document ids included in the prompt. */
   knowledgeIds?: string[];
+  /**
+   * Token usage of the model call(s), when a provider reported it. Absent for
+   * mock replies and for teammate runtimes that don't report usage.
+   */
+  usage?: ModelUsage;
 };

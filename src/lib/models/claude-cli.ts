@@ -8,6 +8,7 @@ import type {
   ModelWorkspace,
   TextModel,
 } from "@/lib/models/types";
+import { claudeCliUsage } from "@/lib/models/usage";
 
 /**
  * Claude via the local Claude Code CLI (`claude -p`), using whatever login the
@@ -58,6 +59,8 @@ async function* runClaude(input: {
   effort: ModelEffort;
   signal?: AbortSignal;
   workspace?: ModelWorkspace;
+  /** Receives the raw `result` event (usage, cost, duration). */
+  onResult?: (event: StreamLine) => void;
 }): AsyncGenerator<string> {
   const bin = claudeCliPath();
   if (!bin) throw new Error("claude CLI not found on PATH");
@@ -122,6 +125,7 @@ async function* runClaude(input: {
       streamed = true;
       yield event.event.delta.text;
     } else if (event.type === "result") {
+      input.onResult?.(event);
       if (event.is_error) errorResult = event.result || event.subtype || "error";
       else if (!streamed && event.result) yield event.result;
     }
@@ -139,7 +143,16 @@ async function* runClaude(input: {
 export function claudeCliModel(model?: string): TextModel {
   return {
     ref: `claude-cli:${model ?? "default"}`,
-    async generate({ system, prompt, effort = "high", abortSignal, workspace }) {
+    async generate({
+      system,
+      prompt,
+      effort = "high",
+      abortSignal,
+      workspace,
+      onUsage,
+    }) {
+      const started = Date.now();
+      let resultEvent: StreamLine | null = null;
       let text = "";
       for await (const chunk of runClaude({
         model,
@@ -148,9 +161,19 @@ export function claudeCliModel(model?: string): TextModel {
         effort,
         signal: abortSignal,
         workspace,
+        onResult: (event) => {
+          resultEvent = event;
+        },
       })) {
         text += chunk;
       }
+      onUsage?.(
+        claudeCliUsage(
+          `claude-cli:${model ?? "default"}`,
+          resultEvent,
+          Date.now() - started,
+        ),
+      );
       return text.trim();
     },
     stream({ system, messages, effort = "low" }) {

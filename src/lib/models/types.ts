@@ -11,6 +11,23 @@ export type ModelWorkspace = {
 
 export type ChatTurn = { role: "user" | "assistant"; content: string };
 
+/**
+ * Token usage for one model call. Counts the provider didn't report are
+ * `null` ("unknown"), never 0.
+ */
+export type ModelUsage = {
+  /** Ref of the model that actually answered (the fallback, after failover). */
+  modelRef: string;
+  inputTokens: number | null;
+  outputTokens: number | null;
+  cacheReadTokens: number | null;
+  cacheWriteTokens: number | null;
+  /** Cost the provider reported, if any (Claude CLI). */
+  costUsd: number | null;
+  costSource: "provider" | "unknown";
+  durationMs: number;
+};
+
 export interface TextModel {
   /** Model ref "<provider>:<model>", e.g. "anthropic:claude-opus-5-5". */
   ref: string;
@@ -25,6 +42,8 @@ export interface TextModel {
      * that can run file tools (claude-cli) use it; the rest ignore it.
      */
     workspace?: ModelWorkspace;
+    /** Called once with the call's token usage when the call succeeds. */
+    onUsage?: (usage: ModelUsage) => void;
   }): Promise<string>;
   stream(input: {
     system: string;
