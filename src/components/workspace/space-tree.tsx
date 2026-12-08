@@ -29,59 +29,26 @@ import {
   spaceHue,
 } from "@/components/workspace/space-avatar";
 import type { WorkspaceOption } from "@/components/workspace/workspace-switcher";
+import {
+  getSpaceLeaf,
+  leafActive,
+  SPACE_FOLDERS,
+  SPACE_ROOT_LEAF_IDS,
+  type SpaceLeafId,
+} from "@/lib/workspace/space-nav";
 import { cn } from "@/lib/utils";
 
 const initial: WorkspaceActionState = {};
 
-type SpaceLeaf = {
-  href: string;
-  label: string;
-  icon: typeof Briefcase;
-  match?: (pathname: string) => boolean;
-};
-
-type SpaceFolder = {
-  id: string;
-  label: string;
-  children: SpaceLeaf[];
-};
-
-/** Content that lives inside a Space — ClickUp-style folders + lists. */
-const SPACE_FOLDERS: SpaceFolder[] = [
-  {
-    id: "delivery",
-    label: "Delivery",
-    children: [
-      { href: "/app/work", label: "Work", icon: Briefcase },
-      { href: "/app/flows", label: "Flows", icon: GitBranch },
-    ],
-  },
-  {
-    id: "strategy",
-    label: "Strategy",
-    children: [
-      { href: "/app/targets", label: "Targets", icon: Crosshair },
-      { href: "/app/facts", label: "Facts", icon: Database },
-    ],
-  },
-];
-
-const SPACE_ROOT_LEAVES: SpaceLeaf[] = [
-  {
-    href: "/app/workspace",
-    label: "Overview",
-    icon: LayoutDashboard,
-    match: (pathname) =>
-      pathname === "/app/workspace" || pathname.startsWith("/app/workspace/"),
-  },
-  { href: "/app/knowledge", label: "Knowledge", icon: BookOpen },
-  { href: "/app/teammates", label: "Teammates", icon: Users },
-];
-
-function leafActive(pathname: string, leaf: SpaceLeaf) {
-  if (leaf.match) return leaf.match(pathname);
-  return pathname === leaf.href || pathname.startsWith(`${leaf.href}/`);
-}
+const LEAF_ICONS = {
+  overview: LayoutDashboard,
+  work: Briefcase,
+  flows: GitBranch,
+  targets: Crosshair,
+  facts: Database,
+  knowledge: BookOpen,
+  teammates: Users,
+} as const satisfies Record<SpaceLeafId, typeof Briefcase>;
 
 function TreeLink({
   href,
@@ -89,12 +56,14 @@ function TreeLink({
   icon: Icon,
   active,
   depth = 0,
+  badge,
 }: {
   href: string;
   label: string;
   icon: typeof Briefcase;
   active: boolean;
   depth?: number;
+  badge?: string | number | null;
 }) {
   return (
     <Link
@@ -118,6 +87,11 @@ function TreeLink({
         aria-hidden
       />
       <span className="min-w-0 flex-1 truncate">{label}</span>
+      {badge != null && badge !== "" ? (
+        <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+          {badge}
+        </span>
+      ) : null}
       <NavPending />
     </Link>
   );
@@ -127,10 +101,12 @@ function SpaceBranch({
   space,
   active,
   defaultOpen,
+  counts,
 }: {
   space: WorkspaceOption;
   active: boolean;
   defaultOpen: boolean;
+  counts?: SpaceTreeCounts;
 }) {
   const pathname = usePathname();
   // null = follow active/defaultOpen; once the user toggles, keep their choice.
@@ -148,6 +124,26 @@ function SpaceBranch({
   const hue = spaceHue(space.name);
   function toggleOpen() {
     setUserOpen(!open);
+  }
+
+  function renderLeaf(id: SpaceLeafId, depth: number) {
+    const leaf = getSpaceLeaf(id);
+    const Icon = LEAF_ICONS[id];
+    const badge =
+      id === "targets" && counts?.targets
+        ? counts.targets
+        : null;
+    return (
+      <TreeLink
+        key={leaf.href}
+        href={leaf.href}
+        label={leaf.label}
+        icon={Icon}
+        active={leafActive(pathname, leaf)}
+        depth={depth}
+        badge={badge}
+      />
+    );
   }
 
   return (
@@ -220,21 +216,12 @@ function SpaceBranch({
                   depth={1}
                 />
               ) : (
-                SPACE_ROOT_LEAVES.slice(0, 1).map((leaf) => (
-                  <TreeLink
-                    key={leaf.href}
-                    href={leaf.href}
-                    label={leaf.label}
-                    icon={leaf.icon}
-                    active={leafActive(pathname, leaf)}
-                    depth={1}
-                  />
-                ))
+                renderLeaf("overview", 1)
               )}
               {SPACE_FOLDERS.map((folder) => {
                 const folderOpen = foldersOpen[folder.id] ?? true;
-                const childActive = folder.children.some((c) =>
-                  leafActive(pathname, c),
+                const childActive = folder.children.some((id) =>
+                  leafActive(pathname, getSpaceLeaf(id)),
                 );
                 return (
                   <div key={folder.id} className="flex flex-col gap-0.5">
@@ -274,30 +261,14 @@ function SpaceBranch({
                       </span>
                     </button>
                     {folderOpen
-                      ? folder.children.map((leaf) => (
-                          <TreeLink
-                            key={leaf.href}
-                            href={leaf.href}
-                            label={leaf.label}
-                            icon={leaf.icon}
-                            active={leafActive(pathname, leaf)}
-                            depth={2}
-                          />
-                        ))
+                      ? folder.children.map((id) => renderLeaf(id, 2))
                       : null}
                   </div>
                 );
               })}
-              {SPACE_ROOT_LEAVES.slice(1).map((leaf) => (
-                <TreeLink
-                  key={leaf.href}
-                  href={leaf.href}
-                  label={leaf.label}
-                  icon={leaf.icon}
-                  active={leafActive(pathname, leaf)}
-                  depth={1}
-                />
-              ))}
+              {SPACE_ROOT_LEAF_IDS.filter((id) => id !== "overview").map((id) =>
+                renderLeaf(id, 1),
+              )}
             </>
           )}
         </div>
@@ -306,12 +277,19 @@ function SpaceBranch({
   );
 }
 
+export type SpaceTreeCounts = {
+  /** Active + paused targets in the active Space. */
+  targets?: number;
+};
+
 export function SpaceTree({
   activeId,
   spaces,
+  counts,
 }: {
   activeId: string | null;
   spaces: WorkspaceOption[];
+  counts?: SpaceTreeCounts;
 }) {
   const [creating, setCreating] = useState(false);
   const [createState, createAction, createPending] = useActionState(
@@ -349,6 +327,7 @@ export function SpaceTree({
             space={space}
             active={space.id === activeId}
             defaultOpen={space.id === activeId}
+            counts={space.id === activeId ? counts : undefined}
           />
         ))}
       </div>

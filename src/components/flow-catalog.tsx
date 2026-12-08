@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { GitBranch } from "lucide-react";
+import { SpacePageHeader } from "@/components/workspace/space-page-header";
 import type { FlowDefinition } from "@/lib/flows";
 import { stageMeta } from "@/lib/issues/stage-meta";
 import { cn } from "@/lib/utils";
@@ -8,27 +9,28 @@ import { cn } from "@/lib/utils";
 export function FlowCatalog({
   flows,
   children,
+  spaceName = "Space",
 }: {
   flows: FlowDefinition[];
   /** Rendered above the templates (e.g. the user's own flows). */
   children?: ReactNode;
+  spaceName?: string;
 }) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="px-5 py-5 md:px-8 md:py-6">
-        <div className="animate-rise min-w-0">
-          <p className="text-[12px] text-[var(--console-faint)]">Processes</p>
-          <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
-            Flows
-          </h1>
-          <p className="mt-1 max-w-xl text-[13px] text-[var(--console-muted)]">
-            Build your own flows or preview templates — stages, owners, inputs,
-            and transitions. Start one from Work.
-          </p>
-        </div>
-      </header>
+      <SpacePageHeader
+        spaceName={spaceName}
+        crumbs={[
+          { label: "Delivery", href: "/app/flows" },
+          { label: "Flows" },
+        ]}
+        title="Flows"
+        favoriteId="flows"
+        description="Build your own flows or preview templates — stages, owners, inputs, and transitions. Start one from Work."
+        className="static"
+      />
 
-      <div className="flex-1 space-y-6 overflow-auto px-5 pb-8 md:px-8">
+      <div className="flex-1 space-y-6 overflow-auto px-5 py-5 pb-8 md:px-7">
         {children}
         <h2 className="mx-auto max-w-[720px] text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--console-faint)]">
           Templates

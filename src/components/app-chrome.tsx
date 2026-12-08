@@ -8,6 +8,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { getViewer, hasAppSession } from "@/lib/auth";
 import { ensureWorkspace } from "@/lib/factory";
 import { listChatSessions } from "@/lib/sessions";
+import { listTargets } from "@/lib/targets";
 import {
   listWorkspaceProfiles,
   resolveActiveWorkspace,
@@ -31,6 +32,7 @@ async function DesktopSidebar() {
     }),
     listWorkspaceProfiles(org.id),
   ]);
+  const targets = active.id ? await listTargets(active.id) : [];
   return (
     <div className="hidden md:flex">
       <AppSidebar
@@ -62,6 +64,7 @@ async function DesktopSidebar() {
                 },
               ]
         }
+        spaceCounts={{ targets: targets.length }}
       />
     </div>
   );

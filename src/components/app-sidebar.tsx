@@ -18,7 +18,11 @@ import {
 } from "@/components/session-nav";
 import { SignOutButton } from "@/components/sign-out-button";
 import { Separator } from "@/components/ui/separator";
-import { SpaceTree } from "@/components/workspace/space-tree";
+import { FavoritesNav } from "@/components/workspace/favorites-nav";
+import {
+  SpaceTree,
+  type SpaceTreeCounts,
+} from "@/components/workspace/space-tree";
 import type { WorkspaceOption } from "@/components/workspace/workspace-switcher";
 import { cn } from "@/lib/utils";
 
@@ -84,6 +88,7 @@ export function AppSidebar({
   sessions = [],
   activeWorkspace,
   workspaces = [],
+  spaceCounts,
 }: {
   orgName: string;
   viewerName: string;
@@ -95,6 +100,7 @@ export function AppSidebar({
     setupStatus?: string;
   } | null;
   workspaces?: WorkspaceOption[];
+  spaceCounts?: SpaceTreeCounts;
 }) {
   const pathname = usePathname();
   const initials = viewerName
@@ -222,7 +228,15 @@ export function AppSidebar({
 
           <Separator className="mx-1" />
 
-          <SpaceTree activeId={activeId} spaces={spaces} />
+          <FavoritesNav />
+
+          <Separator className="mx-1" />
+
+          <SpaceTree
+            activeId={activeId}
+            spaces={spaces}
+            counts={spaceCounts}
+          />
         </nav>
       </div>
     </aside>

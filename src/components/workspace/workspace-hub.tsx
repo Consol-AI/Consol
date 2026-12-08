@@ -13,8 +13,10 @@ import {
   Users,
   AlertTriangle,
   ArrowRight,
+  Briefcase,
 } from "lucide-react";
 import { TargetProgressBar } from "@/components/targets/target-progress-bar";
+import { FavoriteToggle } from "@/components/workspace/favorite-toggle";
 import type { TargetWithProgress } from "@/lib/targets";
 import {
   addWorkspacePackAction,
@@ -82,12 +84,17 @@ export function WorkspaceHub({
   targets?: TargetWithProgress[];
   workspaces?: WorkspaceOption[];
 }) {
-  const shortcuts = [
-    { href: "/app/targets", label: "Targets", icon: Crosshair },
-    { href: "/app/teammates", label: "Teammates", icon: Users },
+  const delivery = [
+    { href: "/app/work", label: "Work", icon: Briefcase },
     { href: "/app/flows", label: "Flows", icon: GitBranch },
-    { href: "/app/knowledge", label: "Knowledge", icon: BookOpen },
+  ];
+  const strategy = [
+    { href: "/app/targets", label: "Targets", icon: Crosshair },
     { href: "/app/facts", label: "Facts", icon: Database },
+  ];
+  const more = [
+    { href: "/app/knowledge", label: "Knowledge", icon: BookOpen },
+    { href: "/app/teammates", label: "Teammates", icon: Users },
     { href: "/app/connectors", label: "Connectors", icon: Cable },
   ];
 
@@ -96,15 +103,18 @@ export function WorkspaceHub({
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
           <p className="text-[12px] text-[var(--console-faint)]">{orgName}</p>
-          <h1
-            className="mt-0.5 text-[22px] font-semibold tracking-tight text-[var(--console-ink)]"
-            data-testid="workspace-hub-title"
-          >
-            {profile.name}
-          </h1>
+          <div className="mt-0.5 flex flex-wrap items-center gap-2">
+            <h1
+              className="text-[22px] font-semibold tracking-tight text-[var(--console-ink)]"
+              data-testid="workspace-hub-title"
+            >
+              {profile.name}
+            </h1>
+            <FavoriteToggle leafId="overview" />
+          </div>
           <p className="mt-1 max-w-2xl text-[13px] text-[var(--console-muted)]">
             {profile.description ||
-              "Control center for objectives, capability packs, and the factory surfaces they install."}
+              "Space home — Delivery, Strategy, and the factory surfaces this Space owns."}
           </p>
           {profile.templateKey ? (
             <p className="mt-1 text-[11px] text-[var(--console-faint)]">
@@ -280,26 +290,41 @@ export function WorkspaceHub({
 
       <section className="rounded-xl bg-[var(--console-surface)] px-5 py-5 ring-1 ring-[var(--console-line)]">
         <h2 className="text-[15px] font-semibold text-[var(--console-ink)]">
-          Factory shortcuts
+          Space lists
         </h2>
-        <ul className="mt-3 grid gap-2 sm:grid-cols-3 md:grid-cols-6">
-          {shortcuts.map((s) => (
-            <li key={s.href}>
-              <Link
-                href={s.href}
-                className="flex flex-col items-start gap-1.5 rounded-md bg-white px-3 py-3 ring-1 ring-[var(--console-line)] transition hover:ring-[var(--console-accent)]"
-              >
-                <s.icon
-                  className="size-4 text-[var(--console-accent)]"
-                  aria-hidden
-                />
-                <span className="text-[12px] font-medium text-[var(--console-ink)]">
-                  {s.label}
-                </span>
-              </Link>
-            </li>
+        <div className="mt-3 grid gap-4 md:grid-cols-3">
+          {(
+            [
+              { label: "Delivery", items: delivery },
+              { label: "Strategy", items: strategy },
+              { label: "More", items: more },
+            ] as const
+          ).map((group) => (
+            <div key={group.label}>
+              <p className="mb-2 text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--console-faint)]">
+                {group.label}
+              </p>
+              <ul className="grid gap-2">
+                {group.items.map((s) => (
+                  <li key={s.href}>
+                    <Link
+                      href={s.href}
+                      className="flex items-center gap-2 rounded-md bg-white px-3 py-2.5 ring-1 ring-[var(--console-line)] transition hover:ring-[var(--console-accent)]"
+                    >
+                      <s.icon
+                        className="size-4 text-[var(--console-accent)]"
+                        aria-hidden
+                      />
+                      <span className="text-[12px] font-medium text-[var(--console-ink)]">
+                        {s.label}
+                      </span>
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
           ))}
-        </ul>
+        </div>
       </section>
     </div>
   );

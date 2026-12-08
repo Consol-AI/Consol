@@ -4,15 +4,25 @@ import { requirePageViewer } from "@/lib/auth";
 import { ensureWorkspace } from "@/lib/factory";
 import { listFlows } from "@/lib/flows";
 import { listCustomFlows } from "@/lib/flows/custom";
+import { resolveActiveWorkspace } from "@/lib/workspace";
 
 export default async function FlowsPage() {
   const viewer = await requirePageViewer();
 
   const org = await ensureWorkspace(viewer);
-  const customFlows = await listCustomFlows(org.id);
+  const [customFlows, active] = await Promise.all([
+    listCustomFlows(org.id),
+    resolveActiveWorkspace({
+      organizationId: org.id,
+      actorSub: viewer.sub,
+    }),
+  ]);
 
   return (
-    <FlowCatalog flows={listFlows()}>
+    <FlowCatalog
+      flows={listFlows()}
+      spaceName={active.id ? active.name : org.name}
+    >
       <CustomFlowList flows={customFlows} />
     </FlowCatalog>
   );

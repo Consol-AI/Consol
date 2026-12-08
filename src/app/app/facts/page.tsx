@@ -5,6 +5,8 @@ import {
   HydrateAllFactsButton,
   SyncConnectorButton,
 } from "@/components/facts/hydrate-button";
+import { buttonVariants } from "@/components/ui/button";
+import { SpacePageHeader } from "@/components/workspace/space-page-header";
 import { requirePageViewer } from "@/lib/auth";
 import { getConnectorHealth } from "@/lib/connectors/health";
 import type { ConnectorHealth } from "@/lib/connectors/types";
@@ -22,6 +24,7 @@ import type { SemanticMetric } from "@/lib/facts/types";
 import { valueTypeHint } from "@/lib/facts/value-types";
 import { assertOrgAccess, ensureWorkspace } from "@/lib/factory";
 import { formatRelativeTime } from "@/lib/issues/stage-meta";
+import { resolveActiveWorkspace } from "@/lib/workspace";
 import { cn } from "@/lib/utils";
 
 const SECTION_TITLES = {
@@ -50,37 +53,43 @@ export default async function FactsPage() {
   const org = await ensureWorkspace(viewer);
   if (!(await assertOrgAccess(org.id, viewer.sub))) return null;
 
-  const [metrics, health] = await Promise.all([
+  const [metrics, health, active] = await Promise.all([
     listMetrics(org.id),
     connectorHealthByKey(org.id),
+    resolveActiveWorkspace({
+      organizationId: org.id,
+      actorSub: viewer.sub,
+    }),
   ]);
   const groups = groupFacts(
     metrics,
     new Map([...health.values()].map((h) => [h.key, h.name])),
   );
+  const spaceName = active.id ? active.name : org.name;
 
   return (
-    <div className="mx-auto w-full max-w-[880px] space-y-5 px-5 py-6 md:px-8 md:py-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
-            Facts
-          </h1>
-          <p className="mt-1 max-w-xl text-[13px] text-[var(--console-muted)]">
-            A semantic layer of named figures agents treat as ground truth.
-            Each fact has a type (count, ratio, table, …) that decides how it
-            is checked, shown here and written into agent prompts.
-          </p>
-        </div>
-        <Link
-          href="/app/facts/new"
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-2.5 text-[12px] font-medium text-primary-foreground transition hover:bg-[var(--console-accent-hover)]"
-        >
-          <Plus className="size-3.5" />
-          New fact
-        </Link>
-      </div>
+    <div className="flex min-h-0 flex-1 flex-col">
+      <SpacePageHeader
+        spaceName={spaceName}
+        crumbs={[
+          { label: "Strategy", href: "/app/facts" },
+          { label: "Facts" },
+        ]}
+        title="Facts"
+        favoriteId="facts"
+        description="Named figures agents treat as ground truth. Each fact has a type that decides how it is checked and written into prompts."
+        actions={
+          <Link
+            href="/app/facts/new"
+            className={cn(buttonVariants({ size: "sm" }))}
+          >
+            <Plus className="size-3.5" />
+            New fact
+          </Link>
+        }
+      />
 
+      <div className="mx-auto w-full max-w-[880px] space-y-5 px-5 py-5 md:px-7 md:py-6">
       {groups.length === 0 ? (
         <section className="rounded-xl bg-[var(--console-surface)] px-6 py-10 text-center shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]">
           <Database className="mx-auto size-7 text-[var(--console-faint)]" aria-hidden />
@@ -100,6 +109,7 @@ export default async function FactsPage() {
           />
         ))
       )}
+      </div>
     </div>
   );
 }

@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Bot, Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { SpacePageHeader } from "@/components/workspace/space-page-header";
 import type { TeammateRecord } from "@/lib/teammates/types";
 import { cn } from "@/lib/utils";
 
@@ -21,31 +22,33 @@ function statusDot(status: TeammateRecord["status"]) {
   }
 }
 
-export function TeammateRoster({ teammates }: { teammates: TeammateRecord[] }) {
+export function TeammateRoster({
+  teammates,
+  spaceName = "Space",
+}: {
+  teammates: TeammateRecord[];
+  spaceName?: string;
+}) {
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex items-center justify-between gap-4 px-5 py-5 md:px-8 md:py-6">
-        <div className="animate-rise min-w-0">
-          <p className="text-[12px] text-[var(--console-faint)]">Agents</p>
-          <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
-            Teammates
-          </h1>
-          <p className="mt-1 text-[13px] text-[var(--console-muted)]">
-            Specialist agents with deployable Agent SDK projects.
-          </p>
-        </div>
-        <Link href="/app/teammates/new">
-          <Button
-            size="sm"
-            className="animate-rise h-8 gap-1.5 rounded-md bg-primary px-3 text-[12px] text-primary-foreground hover:bg-[var(--console-accent-hover)]"
+      <SpacePageHeader
+        spaceName={spaceName}
+        crumbs={[{ label: "Teammates" }]}
+        title="Teammates"
+        favoriteId="teammates"
+        description="Specialist agents with deployable Agent SDK projects."
+        actions={
+          <Link
+            href="/app/teammates/new"
+            className={cn(buttonVariants({ size: "sm" }))}
           >
             <Plus className="size-3.5" aria-hidden />
             Create teammate
-          </Button>
-        </Link>
-      </header>
+          </Link>
+        }
+      />
 
-      <div className="flex-1 overflow-auto px-5 pb-8 md:px-8">
+      <div className="flex-1 overflow-auto px-5 py-5 pb-8 md:px-7">
         <div className="animate-rise-delay mx-auto max-w-[720px] overflow-hidden rounded-xl bg-[var(--console-surface)] shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]">
           {teammates.length === 0 ? (
             <div className="px-6 py-16 text-center">
