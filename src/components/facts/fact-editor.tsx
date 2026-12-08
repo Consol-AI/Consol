@@ -273,7 +273,7 @@ export function FactEditor({ metric }: { metric?: SemanticMetric }) {
                 className={cn(
                   "rounded-md px-2 py-1 text-[12px] transition",
                   kind === option.kind
-                    ? "bg-[var(--console-ink)] text-white"
+                    ? "bg-primary text-primary-foreground"
                     : "bg-[var(--console-panel)] text-[var(--console-muted)] hover:text-[var(--console-ink)]",
                 )}
               >

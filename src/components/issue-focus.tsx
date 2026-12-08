@@ -369,7 +369,7 @@ export function IssueFocus({
                     type="button"
                     onClick={save}
                     disabled={pending}
-                    className="h-8 gap-1.5 bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
+                    className="h-8 gap-1.5 bg-primary text-[12px] text-primary-foreground hover:bg-[var(--console-accent-hover)]"
                   >
                     {pendingAction === "save" ? (
                       <Loader2 className="size-3.5 animate-spin" />
@@ -676,7 +676,7 @@ function NowPanel(props: NowPanelProps) {
       size="sm"
       disabled={pending}
       onClick={() => onAdvance(runOutcome, { execute: true })}
-      className="h-8 gap-1.5 bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
+      className="h-8 gap-1.5 bg-primary text-[12px] text-primary-foreground hover:bg-[var(--console-accent-hover)]"
     >
       {pendingAction === runOutcome ? (
         <Loader2 className="size-3.5 animate-spin" />

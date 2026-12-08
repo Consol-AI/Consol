@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Plus } from "lucide-react";
 import { SessionRow } from "@/components/session-nav";
+import { buttonVariants } from "@/components/ui/button";
 import { requirePageViewer } from "@/lib/auth";
 import { ensureWorkspace } from "@/lib/factory";
 import { listChatSessions } from "@/lib/sessions";
@@ -23,34 +24,34 @@ export default async function SessionsPage({
 
   const tab = (active: boolean) =>
     cn(
-      "rounded-md px-2.5 py-1 text-[12px] transition",
+      "rounded-md px-2.5 py-1 text-[12px] transition-colors",
       active
-        ? "bg-white font-medium text-[var(--console-ink)] ring-1 ring-[var(--console-line)]"
-        : "text-[var(--console-muted)] hover:text-[var(--console-ink)]",
+        ? "bg-accent font-medium text-accent-foreground"
+        : "text-muted-foreground hover:bg-muted hover:text-foreground",
     );
 
   return (
-    <div className="mx-auto w-full max-w-[760px] space-y-5 px-5 py-6 md:px-8 md:py-8">
+    <div className="mx-auto w-full max-w-[760px] space-y-5 px-5 py-6 md:px-7 md:py-7">
       <div className="flex items-start justify-between gap-4">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
+          <h1 className="text-[18px] font-semibold tracking-tight text-foreground">
             Sessions
           </h1>
-          <p className="mt-1 text-[12px] text-[var(--console-muted)]">
+          <p className="mt-1 text-[12px] text-muted-foreground">
             Each session is its own chat with Forge, with its own history and
             work proposals.
           </p>
         </div>
         <Link
           href="/app/sessions/new"
-          className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md bg-[var(--console-ink)] px-3 text-[12px] text-white hover:bg-[var(--console-accent)]"
+          className={cn(buttonVariants({ size: "sm" }), "shrink-0")}
         >
           <Plus className="size-3.5" aria-hidden />
           New session
         </Link>
       </div>
 
-      <div className="flex gap-1">
+      <div className="flex gap-1 rounded-md border border-border bg-card p-1">
         <Link href="/app/sessions" className={tab(!showArchived)}>
           Active
         </Link>
@@ -60,13 +61,13 @@ export default async function SessionsPage({
       </div>
 
       {sessions.length === 0 ? (
-        <p className="rounded-xl bg-[var(--console-surface)] px-4 py-8 text-center text-[12px] text-[var(--console-muted)] ring-1 ring-[var(--console-line)]">
+        <p className="rounded-lg border border-border bg-card px-4 py-8 text-center text-[12px] text-muted-foreground">
           {showArchived
             ? "No archived sessions."
             : "No sessions yet. Start one to chat with Forge."}
         </p>
       ) : (
-        <ul className="flex flex-col gap-1 rounded-xl bg-[var(--console-surface)] p-1.5 ring-1 ring-[var(--console-line)]">
+        <ul className="flex flex-col gap-0.5 rounded-lg border border-border bg-card p-1.5">
           {sessions.map((session) => (
             <li key={session.id}>
               <SessionRow

@@ -70,7 +70,7 @@ export function ChatMessage({
           "min-w-0 text-[13.5px] leading-[1.65]",
           compact ? "px-3 py-2" : "px-4 py-3",
           isUser
-            ? "max-w-[85%] rounded-2xl rounded-br-md bg-[var(--console-ink)] text-white shadow-[var(--chat-shadow-bubble)]"
+            ? "max-w-[85%] rounded-2xl rounded-br-md bg-primary text-primary-foreground shadow-[var(--chat-shadow-bubble)]"
             : role === "system"
               ? "w-full rounded-xl bg-[var(--console-panel)] text-[var(--console-muted)]"
               : cn(

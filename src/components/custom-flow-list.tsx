@@ -39,7 +39,7 @@ export function CustomFlowList({ flows }: { flows: CustomFlowSummary[] }) {
         <form action={createCustomFlowAction}>
           <Button
             type="submit"
-            className="h-8 gap-1.5 bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
+            className="h-8 gap-1.5 bg-primary text-[12px] text-primary-foreground hover:bg-[var(--console-accent-hover)]"
           >
             <Plus className="size-3.5" />
             New flow

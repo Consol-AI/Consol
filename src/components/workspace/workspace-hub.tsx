@@ -51,7 +51,7 @@ function AddPackButton({
           "inline-flex h-8 items-center gap-1.5 rounded-md px-3 text-[12px] transition",
           activated
             ? "bg-white text-[var(--console-ink)] ring-1 ring-[var(--console-line)] hover:bg-[var(--console-hover)]"
-            : "bg-[var(--console-ink)] text-white hover:bg-[var(--console-accent)]",
+            : "bg-primary text-primary-foreground hover:bg-[var(--console-accent-hover)]",
           pending && "opacity-70",
         )}
       >

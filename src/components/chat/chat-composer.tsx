@@ -15,7 +15,7 @@ function hasFinePointer(): boolean {
 }
 
 const BUTTON_CLASSES =
-  "inline-flex size-8 items-center justify-center rounded-xl bg-[var(--console-ink)] text-white outline-none transition-[background-color,color,transform] duration-150 hover:bg-[var(--console-accent)] focus-visible:ring-4 focus-visible:ring-[var(--console-accent-ring)] motion-safe:enabled:active:scale-95";
+  "inline-flex size-8 items-center justify-center rounded-xl bg-primary text-primary-foreground outline-none transition-[background-color,color,transform] duration-150 hover:bg-[var(--console-accent-hover)] focus-visible:ring-4 focus-visible:ring-[var(--console-accent-ring)] motion-safe:enabled:active:scale-95";
 
 type Props = {
   value: string;

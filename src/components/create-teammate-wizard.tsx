@@ -105,7 +105,7 @@ export function CreateTeammateWizard() {
             className={cn(
               "rounded-full px-2.5 py-1",
               step === id
-                ? "bg-[var(--console-ink)] text-white"
+                ? "bg-primary text-primary-foreground"
                 : "bg-[var(--console-panel)]",
             )}
           >
@@ -202,7 +202,7 @@ export function CreateTeammateWizard() {
               <Button
                 type="button"
                 size="sm"
-                className="h-8 rounded-md bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
+                className="h-8 rounded-md bg-primary text-[12px] text-primary-foreground hover:bg-[var(--console-accent-hover)]"
                 disabled={!name.trim() || !slug.trim()}
                 onClick={() => setStep("role")}
               >
@@ -261,7 +261,7 @@ export function CreateTeammateWizard() {
               <Button
                 type="button"
                 size="sm"
-                className="h-8 rounded-md bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
+                className="h-8 rounded-md bg-primary text-[12px] text-primary-foreground hover:bg-[var(--console-accent-hover)]"
                 disabled={!brief.trim() || !modelId.trim() || !role.trim()}
                 onClick={() => setStep("confirm")}
               >
@@ -330,7 +330,7 @@ export function CreateTeammateWizard() {
               <Button
                 type="submit"
                 size="sm"
-                className="h-8 rounded-md bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
+                className="h-8 rounded-md bg-primary text-[12px] text-primary-foreground hover:bg-[var(--console-accent-hover)]"
                 disabled={pending}
               >
                 {pending ? "Creating…" : "Create teammate"}

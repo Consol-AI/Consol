@@ -7,6 +7,8 @@ import {
   switchWorkspaceAction,
   type WorkspaceActionState,
 } from "@/app/workspace-actions";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
 export type WorkspaceOption = {
@@ -17,17 +19,45 @@ export type WorkspaceOption = {
 
 const initial: WorkspaceActionState = {};
 
+function WorkspaceAvatar({
+  name,
+  hue,
+  className,
+}: {
+  name: string;
+  hue: number;
+  className?: string;
+}) {
+  const letter = (name.trim()[0] || "W").toUpperCase();
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "grid size-6 shrink-0 place-items-center rounded-md text-[11px] font-semibold text-white",
+        className,
+      )}
+      style={{
+        background: `linear-gradient(145deg, hsl(${hue} 72% 62%), hsl(${(hue + 28) % 360} 68% 48%))`,
+      }}
+    >
+      {letter}
+    </span>
+  );
+}
+
 export function WorkspaceSwitcher({
   activeId,
   activeName,
   workspaces,
   compact = false,
+  avatarHue = 262,
 }: {
   activeId: string;
   activeName: string;
   workspaces: WorkspaceOption[];
   /** Sidebar-sized control under the brand. */
   compact?: boolean;
+  avatarHue?: number;
 }) {
   const [open, setOpen] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -41,7 +71,7 @@ export function WorkspaceSwitcher({
   );
 
   return (
-    <div className={cn("relative", compact ? "px-2.5" : "")}>
+    <div className="relative">
       <button
         type="button"
         aria-expanded={open}
@@ -49,25 +79,26 @@ export function WorkspaceSwitcher({
         data-testid="workspace-switcher"
         onClick={() => setOpen((v) => !v)}
         className={cn(
-          "flex w-full items-center gap-1.5 rounded-md text-left transition",
+          "flex w-full items-center gap-2 rounded-md text-left transition-colors",
           compact
-            ? "px-2.5 py-1.5 text-[12px] text-[var(--console-muted)] hover:bg-white/70 hover:text-[var(--console-ink)]"
-            : "h-9 bg-white px-3 text-[13px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] hover:bg-[var(--console-hover)]",
+            ? "border border-border bg-card px-2 py-1.5 hover:bg-muted"
+            : "h-9 border border-border bg-card px-2.5 hover:bg-muted",
         )}
       >
+        <WorkspaceAvatar name={activeName} hue={avatarHue} />
         <span className="min-w-0 flex-1 truncate">
-          <span className="block text-[10px] uppercase tracking-[0.06em] text-[var(--console-faint)]">
+          <span className="block text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--console-faint)]">
             Workspace
           </span>
           <span
-            className="block truncate font-medium text-[var(--console-ink)]"
+            className="block truncate text-[12px] font-semibold text-foreground"
             data-testid="active-workspace-name"
           >
             {activeName}
           </span>
         </span>
         <ChevronsUpDown
-          className="size-3.5 shrink-0 opacity-60"
+          className="size-3.5 shrink-0 text-muted-foreground"
           aria-hidden
         />
       </button>
@@ -75,9 +106,9 @@ export function WorkspaceSwitcher({
       {open ? (
         <div
           role="listbox"
-          className="absolute left-0 right-0 z-40 mt-1 overflow-hidden rounded-md bg-white shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]"
+          className="absolute left-0 right-0 z-40 mt-1 overflow-hidden rounded-md border border-border bg-popover p-1 shadow-md"
         >
-          <ul className="max-h-56 overflow-y-auto py-1">
+          <ul className="max-h-56 overflow-y-auto">
             {workspaces.map((ws) => {
               const isActive = ws.id === activeId;
               return (
@@ -91,15 +122,20 @@ export function WorkspaceSwitcher({
                       aria-selected={isActive}
                       data-testid={`switch-workspace-${ws.id}`}
                       className={cn(
-                        "flex w-full items-center gap-2 px-3 py-2 text-left text-[12px] transition",
+                        "flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] transition-colors",
                         isActive
-                          ? "bg-[var(--console-hover)] font-medium text-[var(--console-ink)]"
-                          : "text-[var(--console-muted)] hover:bg-[var(--console-hover)] hover:text-[var(--console-ink)]",
+                          ? "bg-accent font-medium text-accent-foreground"
+                          : "text-muted-foreground hover:bg-muted hover:text-foreground",
                       )}
                       onClick={() => {
                         if (isActive) setOpen(false);
                       }}
                     >
+                      <WorkspaceAvatar
+                        name={ws.name}
+                        hue={avatarHue}
+                        className="size-5 text-[10px]"
+                      />
                       <span className="min-w-0 flex-1 truncate">{ws.name}</span>
                       {ws.setupStatus !== "ready" ? (
                         <span className="shrink-0 text-[10px] text-[var(--console-faint)]">
@@ -108,7 +144,7 @@ export function WorkspaceSwitcher({
                       ) : null}
                       {isActive ? (
                         <Check
-                          className="size-3.5 shrink-0 text-[var(--console-accent)]"
+                          className="size-3.5 shrink-0 text-primary"
                           aria-hidden
                         />
                       ) : null}
@@ -118,38 +154,42 @@ export function WorkspaceSwitcher({
               );
             })}
           </ul>
-          <div className="border-t border-[var(--console-line)] p-2">
+          <div className="mt-1 border-t border-border p-1 pt-1.5">
             {creating ? (
               <form
                 action={createAction}
-                className="flex flex-col gap-1.5"
+                className="flex flex-col gap-1.5 p-1"
                 onSubmit={() => setOpen(false)}
               >
-                <input
+                <Input
                   name="name"
                   placeholder="Workspace name"
                   autoFocus
                   maxLength={80}
-                  className="h-8 rounded-md bg-[var(--console-hover)] px-2 text-[12px] text-[var(--console-ink)] outline-none ring-1 ring-[var(--console-line)] focus:ring-[var(--console-accent)]"
+                  className="h-8"
                 />
                 <div className="flex gap-1.5">
-                  <button
+                  <Button
                     type="submit"
+                    size="sm"
                     disabled={createPending}
-                    className="inline-flex h-7 flex-1 items-center justify-center rounded-md bg-[var(--console-ink)] px-2 text-[11px] text-white hover:bg-[var(--console-accent)] disabled:opacity-70"
+                    className="flex-1"
                   >
                     {createPending ? "Creating…" : "Create"}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    size="sm"
+                    variant="ghost"
                     onClick={() => setCreating(false)}
-                    className="inline-flex h-7 items-center rounded-md px-2 text-[11px] text-[var(--console-muted)] hover:bg-[var(--console-hover)]"
                   >
                     Cancel
-                  </button>
+                  </Button>
                 </div>
                 {createState.error ? (
-                  <p className="text-[11px] text-red-600">{createState.error}</p>
+                  <p className="text-[11px] text-destructive">
+                    {createState.error}
+                  </p>
                 ) : null}
               </form>
             ) : (
@@ -157,7 +197,7 @@ export function WorkspaceSwitcher({
                 type="button"
                 data-testid="create-workspace"
                 onClick={() => setCreating(true)}
-                className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-[12px] text-[var(--console-muted)] hover:bg-[var(--console-hover)] hover:text-[var(--console-ink)]"
+                className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 <Plus className="size-3.5" aria-hidden />
                 New workspace

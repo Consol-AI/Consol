@@ -43,15 +43,15 @@ export function SidebarSessions({ sessions }: { sessions: SessionNavItem[] }) {
   const onNew = pathname === "/app/sessions/new";
 
   return (
-    <div className="mt-4 flex min-h-0 flex-col gap-0.5">
-      <div className="mb-1 flex items-center justify-between px-2.5">
-        <p className="text-[10px] font-medium uppercase tracking-[0.08em] text-[var(--console-faint)]">
+    <div className="flex min-h-0 flex-col gap-0.5">
+      <div className="mb-1 flex items-center justify-between px-2">
+        <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--console-faint)]">
           Sessions
         </p>
         <Link
           href="/app/sessions"
           prefetch
-          className="text-[10px] font-medium text-[var(--console-faint)] hover:text-[var(--console-accent)]"
+          className="text-[10px] font-medium text-[var(--console-faint)] hover:text-primary"
         >
           Show all
         </Link>
@@ -62,14 +62,14 @@ export function SidebarSessions({ sessions }: { sessions: SessionNavItem[] }) {
         className={cn(
           "flex items-center gap-2.5 rounded-md px-2.5 py-[7px] text-[13px] transition-colors",
           onNew
-            ? "bg-white font-medium text-[var(--console-ink)] shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]"
-            : "text-[var(--console-muted)] hover:bg-white/70 hover:text-[var(--console-ink)]",
+            ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
+            : "text-muted-foreground hover:bg-muted hover:text-foreground",
         )}
       >
         <Plus
           className={cn(
             "size-[15px] shrink-0",
-            onNew ? "text-[var(--console-accent)]" : "opacity-70",
+            onNew ? "text-primary" : "opacity-70",
           )}
           aria-hidden
         />
@@ -153,8 +153,8 @@ export function SessionRow({
         "group relative flex items-center rounded-md transition-colors",
         isList ? "px-3 py-2.5" : "",
         active
-          ? "bg-white shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]"
-          : "hover:bg-white/70",
+          ? "bg-sidebar-accent text-sidebar-accent-foreground"
+          : "hover:bg-muted",
         pending && "opacity-60",
       )}
     >
@@ -175,7 +175,7 @@ export function SessionRow({
               setEditing(false);
             }
           }}
-          className="m-0.5 min-w-0 flex-1 rounded border border-[var(--console-line)] bg-white px-2 py-[5px] text-[13px] text-[var(--console-ink)] outline-none focus:border-[var(--console-accent)]"
+          className="m-0.5 min-w-0 flex-1 rounded-md border border-input bg-card px-2 py-[5px] text-[13px] text-foreground outline-none focus:border-ring focus:ring-3 focus:ring-ring/50"
         />
       ) : (
         <Link
@@ -187,8 +187,8 @@ export function SessionRow({
             "flex min-w-0 flex-1 items-center gap-2 text-[13px]",
             isList ? "" : "py-[7px] pl-2.5 pr-1",
             active
-              ? "font-medium text-[var(--console-ink)]"
-              : "text-[var(--console-muted)] group-hover:text-[var(--console-ink)]",
+              ? "font-medium text-sidebar-accent-foreground"
+              : "text-muted-foreground group-hover:text-foreground",
           )}
         >
           <span className="min-w-0 flex-1">
@@ -233,7 +233,7 @@ export function SessionRow({
             aria-expanded={menuOpen}
             onClick={() => setMenuOpen((open) => !open)}
             className={cn(
-              "flex size-6 items-center justify-center rounded text-[var(--console-faint)] hover:bg-[var(--console-panel)] hover:text-[var(--console-ink)]",
+              "flex size-6 items-center justify-center rounded-md text-[var(--console-faint)] hover:bg-muted hover:text-foreground",
               menuOpen || isList
                 ? "flex"
                 : "hidden group-focus-within:flex group-hover:flex",
@@ -244,7 +244,7 @@ export function SessionRow({
           {menuOpen ? (
             <div
               role="menu"
-              className="absolute right-0 top-7 z-20 w-36 rounded-md bg-white p-1 shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]"
+              className="absolute right-0 top-7 z-20 w-36 rounded-md border border-border bg-popover p-1 shadow-md"
             >
               <button
                 type="button"
@@ -254,7 +254,7 @@ export function SessionRow({
                   setTitle(session.title);
                   setEditing(true);
                 }}
-                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12px] text-[var(--console-ink)] hover:bg-[var(--console-panel)]"
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-foreground hover:bg-muted"
               >
                 <Pencil className="size-3" aria-hidden />
                 Rename
@@ -263,7 +263,7 @@ export function SessionRow({
                 type="button"
                 role="menuitem"
                 onClick={() => setArchived(!session.archived)}
-                className="flex w-full items-center gap-2 rounded px-2 py-1.5 text-left text-[12px] text-[var(--console-ink)] hover:bg-[var(--console-panel)]"
+                className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-[12px] text-foreground hover:bg-muted"
               >
                 {session.archived ? (
                   <ArchiveRestore className="size-3" aria-hidden />

@@ -10,7 +10,7 @@ export function SignOutButton({ className }: { className?: string }) {
         title="Sign out"
         aria-label="Sign out"
         className={cn(
-          "grid size-7 place-items-center rounded-md text-[var(--console-faint)] transition hover:bg-white/70 hover:text-[var(--console-ink)]",
+          "grid size-7 place-items-center rounded-md text-[var(--console-faint)] transition-colors hover:bg-muted hover:text-foreground",
           className,
         )}
       >

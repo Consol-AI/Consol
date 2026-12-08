@@ -74,7 +74,7 @@ export default async function FactsPage() {
         </div>
         <Link
           href="/app/facts/new"
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--console-ink)] px-2.5 text-[12px] font-medium text-white transition hover:bg-[var(--console-accent)]"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-2.5 text-[12px] font-medium text-primary-foreground transition hover:bg-[var(--console-accent-hover)]"
         >
           <Plus className="size-3.5" />
           New fact

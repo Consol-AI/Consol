@@ -22,6 +22,7 @@ import { WorkspaceSetupCta } from "@/components/home/workspace-setup-cta";
 import { LiveDot } from "@/components/live-dot";
 import { LiveRefresh } from "@/components/live-refresh";
 import { Badge } from "@/components/ui/badge";
+import { buttonVariants } from "@/components/ui/button";
 import type { AttentionRow } from "@/lib/factory";
 import type {
   HomeActivity,
@@ -74,57 +75,62 @@ export function HomeOverview({
         stamp={overview.live.stamp}
         idleIntervalMs={IDLE_REFRESH_MS}
       />
-      <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-5 py-6 md:px-8 md:py-8">
-        <header className="animate-rise flex flex-col gap-4">
-          <div className="flex flex-wrap items-end justify-between gap-4">
-            <div className="min-w-0">
-              <p className="text-[12px] text-[var(--console-faint)]">
-                {workspaceName ? `${workspaceName} · ${orgName}` : orgName}
-              </p>
-              <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
+      <header className="sticky top-0 z-10 border-b border-border bg-background/90 px-5 py-3 backdrop-blur-md md:px-7">
+        <div className="mx-auto flex w-full max-w-[1120px] flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-[11px] font-medium text-[var(--console-faint)]">
+              {workspaceName ? `${workspaceName} · ${orgName}` : orgName}
+            </p>
+            <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <h1 className="text-[18px] font-semibold tracking-tight text-foreground">
                 Home
               </h1>
               <p
-                className="mt-1 text-[13px] text-[var(--console-muted)]"
+                className="text-[12px] text-muted-foreground"
                 data-testid="home-status"
               >
                 {statusLine(counts)}
               </p>
             </div>
-            <div className="flex shrink-0 gap-2">
-              {workspaceReady ? (
-                <Link
-                  href="/app/workspace"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-3 text-[12px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] hover:bg-[var(--console-hover)]"
-                >
-                  Workspace
-                </Link>
-              ) : (
-                <Link
-                  href="/app/workspace/setup"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-3 text-[12px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] hover:bg-[var(--console-hover)]"
-                >
-                  Set up workspace
-                </Link>
-              )}
-              <Link
-                href="/app/sessions/new"
-                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-white px-3 text-[12px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] hover:bg-[var(--console-hover)]"
-              >
-                <MessageSquareText className="size-3.5" aria-hidden />
-                New session
-              </Link>
-              <Link
-                href="/app/work/new"
-                className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[var(--console-ink)] px-3 text-[12px] text-white hover:bg-[var(--console-accent)]"
-              >
-                <Plus className="size-3.5" aria-hidden />
-                Start flow
-              </Link>
-            </div>
           </div>
+          <div className="flex shrink-0 flex-wrap gap-2">
+            {workspaceReady ? (
+              <Link
+                href="/app/workspace"
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+              >
+                Workspace
+              </Link>
+            ) : (
+              <Link
+                href="/app/workspace/setup"
+                className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+              >
+                Set up workspace
+              </Link>
+            )}
+            <Link
+              href="/app/sessions/new"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
+              <MessageSquareText className="size-3.5" aria-hidden />
+              New session
+            </Link>
+            <Link
+              href="/app/work/new"
+              className={cn(buttonVariants({ size: "sm" }))}
+            >
+              <Plus className="size-3.5" aria-hidden />
+              Start flow
+            </Link>
+          </div>
+        </div>
+      </header>
+
+      <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-5 px-5 py-5 md:px-7 md:py-6">
+        <div className="animate-rise">
           <HomeQuickStart />
-        </header>
+        </div>
 
         {!workspaceReady ? <WorkspaceSetupCta /> : null}
 
@@ -173,15 +179,13 @@ function Panel({
   return (
     <section
       className={cn(
-        "overflow-hidden rounded-xl bg-[var(--console-surface)] shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]",
+        "overflow-hidden rounded-lg border border-border bg-card shadow-none",
         className,
       )}
     >
-      <header className="flex items-center justify-between gap-3 border-b border-[var(--console-line)] px-4 py-3">
+      <header className="flex items-center justify-between gap-3 border-b border-border bg-muted/40 px-4 py-2.5">
         <div className="min-w-0">
-          <h2 className="text-[13px] font-semibold text-[var(--console-ink)]">
-            {title}
-          </h2>
+          <h2 className="text-[13px] font-semibold text-foreground">{title}</h2>
           {subtitle ? (
             <p className="text-[11px] text-[var(--console-faint)]">{subtitle}</p>
           ) : null}
@@ -197,7 +201,7 @@ function ViewAll({ href, label = "View all" }: { href: string; label?: string })
   return (
     <Link
       href={href}
-      className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-[var(--console-accent)] hover:text-[var(--console-accent-hover)]"
+      className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-primary hover:text-[var(--console-accent-hover)]"
     >
       {label}
       <ArrowUpRight className="size-3" aria-hidden />
@@ -222,13 +226,13 @@ function Group({
 }) {
   return (
     <div>
-      <div className="flex items-center justify-between gap-3 bg-[var(--console-panel)]/60 px-4 py-1.5">
+      <div className="flex items-center justify-between gap-3 bg-muted/50 px-4 py-1.5">
         <p
           className={cn(
             "text-[10px] font-semibold uppercase tracking-[0.06em]",
             tone === "amber" && "text-amber-700",
             tone === "red" && "text-red-700",
-            tone === "accent" && "text-[var(--console-accent)]",
+            tone === "accent" && "text-primary",
           )}
         >
           {label} · {total}
@@ -237,7 +241,7 @@ function Group({
           <ViewAll href={href} label={`View all ${total}`} />
         ) : null}
       </div>
-      <ul className="divide-y divide-[var(--console-line)]">{children}</ul>
+      <ul className="divide-y divide-border">{children}</ul>
     </div>
   );
 }
@@ -261,14 +265,14 @@ function Row({
     <li>
       <Link
         href={href}
-        className="flex items-start gap-3 px-4 py-3 transition hover:bg-[var(--console-hover)]"
+        className="flex items-start gap-3 px-4 py-2.5 transition-colors hover:bg-muted/70"
       >
         <span className="mt-0.5 shrink-0">{icon}</span>
         <span className="min-w-0 flex-1">
-          <span className="block truncate text-[13px] font-medium text-[var(--console-ink)]">
+          <span className="block truncate text-[13px] font-medium text-foreground">
             {title}
           </span>
-          <span className="mt-0.5 block truncate text-[11px] text-[var(--console-muted)]">
+          <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
             {meta}
           </span>
           {detail}
@@ -297,12 +301,12 @@ function NeedsYou({ overview }: { overview: Overview }) {
       action={<ViewAll href="/app/work" label="Work" />}
     >
       {total === 0 ? (
-        <div className="flex items-center gap-2 px-4 py-6 text-[12px] text-[var(--console-muted)]">
+        <div className="flex items-center gap-2 px-4 py-6 text-[12px] text-muted-foreground">
           <CheckCircle2 className="size-4 text-emerald-600" aria-hidden />
           You&apos;re all caught up.
         </div>
       ) : (
-        <div className="divide-y divide-[var(--console-line)]">
+        <div className="divide-y divide-border">
           {counts.failed > 0 ? (
             <Group
               label="Failed"
@@ -386,12 +390,12 @@ function ProposalRow({ proposal }: { proposal: HomeProposal }) {
       icon={
         proposal.kind === "work" ? (
           <Workflow
-            className="size-4 text-[var(--console-accent)]"
+            className="size-4 text-primary"
             aria-hidden
           />
         ) : (
           <BookOpen
-            className="size-4 text-[var(--console-accent)]"
+            className="size-4 text-primary"
             aria-hidden
           />
         )
@@ -425,24 +429,24 @@ function InProgress({
       }
     >
       {items.length === 0 ? (
-        <p className="px-4 py-6 text-[12px] text-[var(--console-muted)]">
+        <p className="px-4 py-6 text-[12px] text-muted-foreground">
           Agent stages and coding-agent runs show up here while they work.
         </p>
       ) : (
-        <ul className="divide-y divide-[var(--console-line)]">
+        <ul className="divide-y divide-border">
           {items.map((item) => (
             <li
               key={item.id}
-              className="flex items-start gap-3 px-4 py-3 transition hover:bg-[var(--console-hover)]"
+              className="flex items-start gap-3 px-4 py-3 transition hover:bg-muted/70"
             >
-              <span className="mt-1 shrink-0 text-[var(--console-accent)]">
+              <span className="mt-1 shrink-0 text-primary">
                 <LiveDot />
               </span>
               <Link href={workItemHref(item)} className="min-w-0 flex-1">
-                <span className="block truncate text-[13px] font-medium text-[var(--console-ink)]">
+                <span className="block truncate text-[13px] font-medium text-foreground">
                   {item.title}
                 </span>
-                <span className="mt-0.5 block truncate text-[11px] text-[var(--console-muted)]">
+                <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
                   {item.process_name} · {item.stage_name}
                   {item.provider ? ` · ${item.provider}` : ""}
                   {item.branch ? ` · ${item.branch}` : ""}
@@ -454,7 +458,7 @@ function InProgress({
                     href={item.pr_url}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-0.5 font-medium text-[var(--console-accent)] hover:text-[var(--console-accent-hover)]"
+                    className="inline-flex items-center gap-0.5 font-medium text-primary hover:text-[var(--console-accent-hover)]"
                   >
                     <GitPullRequest className="size-3" aria-hidden />
                     PR
@@ -477,26 +481,26 @@ function RecentSessions({ sessions }: { sessions: HomeSession[] }) {
       action={<ViewAll href="/app/sessions" label="All sessions" />}
     >
       {sessions.length === 0 ? (
-        <p className="px-4 py-6 text-[12px] text-[var(--console-muted)]">
+        <p className="px-4 py-6 text-[12px] text-muted-foreground">
           No sessions yet. Ask Forge above to start one.
         </p>
       ) : (
-        <ul className="divide-y divide-[var(--console-line)]">
+        <ul className="divide-y divide-border">
           {sessions.map((session) => (
             <li key={session.id}>
               <Link
                 href={`/app/sessions/${session.id}`}
-                className="flex items-center gap-2 px-4 py-2.5 transition hover:bg-[var(--console-hover)]"
+                className="flex items-center gap-2 px-4 py-2.5 transition hover:bg-muted/70"
               >
                 <MessageSquareText
                   className="size-3.5 shrink-0 text-[var(--console-faint)]"
                   aria-hidden
                 />
-                <span className="min-w-0 flex-1 truncate text-[12px] text-[var(--console-ink)]">
+                <span className="min-w-0 flex-1 truncate text-[12px] text-foreground">
                   {session.title}
                 </span>
                 {session.open_proposals > 0 ? (
-                  <Badge className="h-5 shrink-0 border-transparent bg-[var(--console-accent-soft)] px-1.5 text-[10px] text-[var(--console-accent)]">
+                  <Badge className="h-5 shrink-0 border-transparent bg-accent px-1.5 text-[10px] text-primary">
                     To confirm
                   </Badge>
                 ) : null}
@@ -516,11 +520,11 @@ function RecentActivity({ entries }: { entries: HomeActivity[] }) {
   return (
     <Panel title="Recent activity" subtitle="Across the workspace">
       {entries.length === 0 ? (
-        <p className="px-4 py-6 text-[12px] text-[var(--console-muted)]">
+        <p className="px-4 py-6 text-[12px] text-muted-foreground">
           Stage results and agent runs appear here as flows progress.
         </p>
       ) : (
-        <ol className="divide-y divide-[var(--console-line)]">
+        <ol className="divide-y divide-border">
           {entries.map((entry) => {
             const { verb, tone } = describeActivity(entry);
             const Icon =
@@ -535,7 +539,7 @@ function RecentActivity({ entries }: { entries: HomeActivity[] }) {
               <li key={`${entry.kind}:${entry.id}`}>
                 <Link
                   href={workItemHref({ id: entry.work_item_id })}
-                  className="flex items-start gap-2.5 px-4 py-2.5 transition hover:bg-[var(--console-hover)]"
+                  className="flex items-start gap-2.5 px-4 py-2.5 transition hover:bg-muted/70"
                   title={entry.summary || undefined}
                 >
                   <Icon
@@ -548,11 +552,11 @@ function RecentActivity({ entries }: { entries: HomeActivity[] }) {
                     aria-hidden
                   />
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[12px] text-[var(--console-ink)]">
+                    <span className="block truncate text-[12px] text-foreground">
                       <span className="font-medium">{entry.label}</span>{" "}
                       {verb}
                     </span>
-                    <span className="block truncate text-[11px] text-[var(--console-muted)]">
+                    <span className="block truncate text-[11px] text-muted-foreground">
                       {entry.item_title} · {entry.process_name}
                     </span>
                   </span>
@@ -613,13 +617,13 @@ function Onboarding({ workspaceReady }: { workspaceReady: boolean }) {
       ];
   return (
     <section
-      className="animate-rise-delay rounded-xl bg-[var(--console-surface)] px-5 py-6 shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]"
+      className="animate-rise-delay rounded-lg border border-border bg-card px-5 py-6"
       data-testid="home-onboarding"
     >
-      <h2 className="text-[15px] font-semibold text-[var(--console-ink)]">
+      <h2 className="text-[15px] font-semibold text-foreground">
         Welcome to your factory
       </h2>
-      <p className="mt-1 text-[12px] text-[var(--console-muted)]">
+      <p className="mt-1 text-[12px] text-muted-foreground">
         {workspaceReady
           ? "You do not need to know SEO, engineering, or analytics up front. Start from an outcome or the workspace hub."
           : "First set up your workspace so Consol can pair the right packs and playbooks — then run the business from Home."}
@@ -629,16 +633,16 @@ function Onboarding({ workspaceReady }: { workspaceReady: boolean }) {
           <li key={step.href}>
             <Link
               href={step.href}
-              className="flex h-full flex-col gap-1.5 rounded-lg bg-white px-4 py-3.5 ring-1 ring-[var(--console-line)] transition hover:ring-[var(--console-accent)]"
+              className="flex h-full flex-col gap-1.5 rounded-md border border-border bg-background px-4 py-3.5 transition-colors hover:border-primary/40 hover:bg-muted/40"
             >
               <step.icon
-                className="size-4 text-[var(--console-accent)]"
+                className="size-4 text-primary"
                 aria-hidden
               />
-              <span className="text-[13px] font-medium text-[var(--console-ink)]">
+              <span className="text-[13px] font-medium text-foreground">
                 {step.title}
               </span>
-              <span className="text-[12px] leading-relaxed text-[var(--console-muted)]">
+              <span className="text-[12px] leading-relaxed text-muted-foreground">
                 {step.body}
               </span>
             </Link>

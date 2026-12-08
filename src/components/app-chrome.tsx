@@ -81,7 +81,7 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
   return (
     // Viewport-height shell: the sidebar stays put and only <main> scrolls,
     // so full-height pages (chat) can size themselves to the screen.
-    <div className="console-shell flex h-dvh overflow-hidden bg-[var(--console-bg)] text-[var(--console-ink)]">
+    <div className="console-shell flex h-dvh overflow-hidden bg-background text-foreground">
       <Suspense fallback={<SidebarSkeleton />}>
         <DesktopSidebar />
       </Suspense>

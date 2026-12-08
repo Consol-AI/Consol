@@ -105,7 +105,7 @@ export function NoteEditor({
           <Button
             type="submit"
             disabled={pending}
-            className="h-8 bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
+            className="h-8 bg-primary text-[12px] text-primary-foreground hover:bg-[var(--console-accent-hover)]"
           >
             {pending ? "Saving…" : note ? "Save note" : "Create note"}
           </Button>
