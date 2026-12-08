@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useState } from "react";
 import {
   BookOpen,
   Briefcase,
@@ -133,7 +133,9 @@ function SpaceBranch({
   defaultOpen: boolean;
 }) {
   const pathname = usePathname();
-  const [open, setOpen] = useState(defaultOpen || active);
+  // null = follow active/defaultOpen; once the user toggles, keep their choice.
+  const [userOpen, setUserOpen] = useState<boolean | null>(null);
+  const open = userOpen ?? (active || defaultOpen);
   const [foldersOpen, setFoldersOpen] = useState<Record<string, boolean>>({
     delivery: true,
     strategy: true,
@@ -143,11 +145,10 @@ function SpaceBranch({
     initial,
   );
 
-  useEffect(() => {
-    if (active) setOpen(true);
-  }, [active]);
-
   const hue = spaceHue(space.name);
+  function toggleOpen() {
+    setUserOpen(!open);
+  }
 
   return (
     <div className="flex flex-col gap-0.5">
@@ -155,7 +156,7 @@ function SpaceBranch({
         <button
           type="button"
           aria-expanded={open}
-          onClick={() => setOpen((v) => !v)}
+          onClick={toggleOpen}
           className="flex size-6 shrink-0 items-center justify-center rounded text-[var(--console-faint)] hover:bg-muted hover:text-foreground"
         >
           {open ? (
@@ -167,7 +168,7 @@ function SpaceBranch({
         {active || !space.id || space.id === "draft" ? (
           <button
             type="button"
-            onClick={() => setOpen((v) => !v)}
+            onClick={toggleOpen}
             className={cn(
               "flex min-w-0 flex-1 items-center gap-2 rounded-md px-1.5 py-1.5 text-left text-[12.5px] font-medium transition-colors",
               "text-foreground hover:bg-muted",
