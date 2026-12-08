@@ -5,6 +5,7 @@ import {
   localCliDetectionEnabled,
   parseClaudeAuthStatus,
   parseCursorAuthStatus,
+  parseGrokAuthStatus,
 } from "@/lib/integrations/local-clis";
 
 describe("localCliDetectionEnabled", () => {
@@ -81,9 +82,44 @@ describe("parseCursorAuthStatus", () => {
   });
 });
 
+describe("parseGrokAuthStatus", () => {
+  it("treats XAI_API_KEY as authenticated", () => {
+    const parsed = parseGrokAuthStatus({
+      modelsOutput: "You are not authenticated.\n",
+      hasApiKey: true,
+      authJson: null,
+    });
+    assert.equal(parsed.authenticated, true);
+    assert.equal(parsed.accountLabel, "XAI_API_KEY");
+  });
+
+  it("detects the unauthenticated models banner", () => {
+    const parsed = parseGrokAuthStatus({
+      modelsOutput: "You are not authenticated.\n\nDefault model: grok-4.6\n",
+      hasApiKey: false,
+      authJson: null,
+    });
+    assert.equal(parsed.authenticated, false);
+  });
+
+  it("reads auth.json email when present", () => {
+    const parsed = parseGrokAuthStatus({
+      modelsOutput: "Default model: grok-4.6\n",
+      hasApiKey: false,
+      authJson: JSON.stringify({
+        email: "dev@x.ai",
+        access_token: "tok",
+      }),
+    });
+    assert.equal(parsed.authenticated, true);
+    assert.equal(parsed.accountLabel, "dev@x.ai");
+  });
+});
+
 describe("connectorKeyForLocalCli", () => {
   it("maps CLIs onto connector catalog keys", () => {
     assert.equal(connectorKeyForLocalCli("claude"), "models");
+    assert.equal(connectorKeyForLocalCli("grok"), "models");
     assert.equal(connectorKeyForLocalCli("cursor"), "cursor");
     assert.equal(connectorKeyForLocalCli("gh"), "github");
   });

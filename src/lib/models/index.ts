@@ -5,6 +5,7 @@ import {
 } from "@/lib/models/anthropic";
 import { claudeCliConfigured, claudeCliModel } from "@/lib/models/claude-cli";
 import { withFailover } from "@/lib/models/failover";
+import { grokCliConfigured, grokCliModel } from "@/lib/models/grok-cli";
 import {
   DEFAULT_OPENAI_MODEL,
   gatewayConfigured,
@@ -24,19 +25,26 @@ export {
 
 /**
  * Models are interchangeable by ref "<provider>:<model>":
- *   anthropic:claude-opus-5-5 · claude-cli[:<model>] · openai:gpt-4o-mini · gateway:<model>
+ *   anthropic:claude-opus-5-5 · claude-cli[:<model>] · grok-cli[:<model>] ·
+ *   openai:gpt-4o-mini · gateway:<model>
  *
  * Resolution order for the primary model:
  *   1. explicit `ref` (per-stage / request override)
  *   2. workspace preference (`data/model-preference.json`)
  *   3. CONSOL_MODEL
- *   4. first configured provider (anthropic → claude-cli → openai → gateway)
+ *   4. first configured provider (anthropic → claude-cli → grok-cli → openai → gateway)
  *
  * After the primary, failover tries CONSOL_MODEL_FALLBACKS (comma-separated
  * refs), then any other configured providers — so Claude rate limits can
  * hand off to OpenAI / Gateway without waiting out the hour.
  */
-const PROVIDER_ORDER = ["anthropic", "claude-cli", "openai", "gateway"] as const;
+const PROVIDER_ORDER = [
+  "anthropic",
+  "claude-cli",
+  "grok-cli",
+  "openai",
+  "gateway",
+] as const;
 
 export type ModelProviderKey = (typeof PROVIDER_ORDER)[number];
 
@@ -47,6 +55,7 @@ export type ModelProviderKey = (typeof PROVIDER_ORDER)[number];
 export const MODEL_PROVIDER_LABELS: Record<ModelProviderKey, string> = {
   anthropic: "Claude API",
   "claude-cli": "Claude Code",
+  "grok-cli": "Grok CLI",
   openai: "OpenAI API",
   gateway: "AI Gateway",
 };
@@ -55,6 +64,7 @@ export const MODEL_PROVIDER_LABELS: Record<ModelProviderKey, string> = {
 const MODEL_PROVIDER_SETUP_HINTS: Record<ModelProviderKey, string> = {
   anthropic: "Set ANTHROPIC_API_KEY",
   "claude-cli": "Install Claude Code and run claude auth login",
+  "grok-cli": "Install the Grok CLI and run grok login",
   openai: "Set OPENAI_API_KEY",
   gateway: "Set AI_GATEWAY_API_KEY",
 };
@@ -70,6 +80,10 @@ const PROVIDERS: Record<
   "claude-cli": {
     configured: claudeCliConfigured,
     create: (model) => claudeCliModel(model),
+  },
+  "grok-cli": {
+    configured: grokCliConfigured,
+    create: (model) => grokCliModel(model),
   },
   openai: {
     configured: openaiConfigured,
@@ -157,7 +171,8 @@ export function listModelProviderStatuses(): ModelProviderStatus[] {
       label,
       configured: true,
       option: {
-        ref: key === "claude-cli" ? "claude-cli" : `${key}:${model}`,
+        ref:
+          key === "claude-cli" || key === "grok-cli" ? key : `${key}:${model}`,
         provider: key,
         label,
         model,
@@ -244,4 +259,4 @@ export function hasTextModel(): boolean {
 }
 
 export const MOCK_MODEL_HINT =
-  "_Sample reply — log in to the claude CLI, or set ANTHROPIC_API_KEY (or OPENAI_API_KEY / AI_GATEWAY_API_KEY) in .env.local, for live model responses. When Claude hits a rate limit, Consol fails over to other configured providers automatically._";
+  "_Sample reply — log in to the claude or grok CLI, or set ANTHROPIC_API_KEY (or OPENAI_API_KEY / AI_GATEWAY_API_KEY) in .env.local, for live model responses. When a provider hits a rate limit, Consol fails over to other configured providers automatically._";

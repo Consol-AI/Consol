@@ -16,6 +16,7 @@ import { cn } from "@/lib/utils";
 const PROVIDER_BRANDS: Record<ModelProviderKey, BrandKey> = {
   anthropic: "claude",
   "claude-cli": "claude",
+  "grok-cli": "grok",
   openai: "openai",
   gateway: "ai-gateway",
 };
@@ -146,9 +147,9 @@ export function ModelSettingsCard({
       <div className="space-y-3 px-4 py-3">
         {options.length === 0 ? (
           <p className="text-[12px] text-[var(--console-muted)]">
-            No model providers are configured yet. Install and sign in to
-            Claude Code on this machine, or ask an administrator to add a
-            Claude API, OpenAI API or AI Gateway key to this deployment.
+            No model providers are configured yet. Install and sign in to the
+            Grok or Claude CLI on this machine, or ask an administrator to add
+            a Claude API, OpenAI API or AI Gateway key to this deployment.
           </p>
         ) : (
           <div className="flex flex-wrap gap-2">

@@ -39,7 +39,7 @@ export interface TextModel {
     abortSignal?: AbortSignal;
     /**
      * A checked-out repo the model may read (Read/Glob/Grep). Only providers
-     * that can run file tools (claude-cli) use it; the rest ignore it.
+     * that can run file tools (claude-cli, grok-cli) use it; the rest ignore it.
      */
     workspace?: ModelWorkspace;
     /** Called once with the call's token usage when the call succeeds. */

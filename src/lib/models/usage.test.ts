@@ -6,6 +6,7 @@ import {
   aiSdkUsage,
   anthropicUsage,
   claudeCliUsage,
+  grokCliUsage,
   sumUsage,
 } from "@/lib/models/usage";
 
@@ -75,6 +76,32 @@ describe("claudeCliUsage", () => {
     assert.equal(usage.durationMs, 700);
     assert.equal(usage.inputTokens, null);
     assert.equal(usage.costSource, "unknown");
+  });
+});
+
+describe("grokCliUsage", () => {
+  it("reads snake_case and camelCase usage fields", () => {
+    const usage = grokCliUsage(
+      "grok-cli:default",
+      {
+        type: "result",
+        duration_ms: 1200,
+        total_cost_usd: 0.004,
+        usage: {
+          input_tokens: 11,
+          outputTokens: 22,
+          cacheReadTokens: 33,
+          cache_creation_input_tokens: 44,
+        },
+      },
+      2000,
+    );
+    assert.equal(usage.inputTokens, 11);
+    assert.equal(usage.outputTokens, 22);
+    assert.equal(usage.cacheReadTokens, 33);
+    assert.equal(usage.cacheWriteTokens, 44);
+    assert.equal(usage.costUsd, 0.004);
+    assert.equal(usage.durationMs, 1200);
   });
 });
 
