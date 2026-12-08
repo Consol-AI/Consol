@@ -1,4 +1,5 @@
 import { googleAnalyticsConnector } from "@/lib/connectors/adapters/google-analytics/adapter";
+import { googleCalendarConnector } from "@/lib/connectors/adapters/google-calendar/adapter";
 import { searchConsoleConnector } from "@/lib/connectors/adapters/search-console/adapter";
 import type { ConnectorAdapter } from "@/lib/connectors/types";
 
@@ -10,4 +11,5 @@ import type { ConnectorAdapter } from "@/lib/connectors/types";
 export const BUILT_IN_CONNECTORS: ConnectorAdapter[] = [
   searchConsoleConnector,
   googleAnalyticsConnector,
+  googleCalendarConnector,
 ];

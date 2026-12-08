@@ -61,6 +61,15 @@ export default async function ConnectorsPage() {
     };
   }
 
+  const calendar = connected.get("google-calendar");
+  if (calendar) {
+    statuses["google-calendar"] = {
+      connected: true,
+      via: "Google account",
+      account: calendar.account_login || null,
+    };
+  }
+
   return (
     <ConnectorsCatalog
       groups={listConnectorsByCategory()}
