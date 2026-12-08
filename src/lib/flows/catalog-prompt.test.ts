@@ -69,7 +69,11 @@ describe("registered flow catalog for Forge", () => {
         if (stage.type === "human") {
           assert.ok(text.includes(stage.responsible));
           assert.ok(text.includes(stage.approves));
-          assert.match(text, /human gate/);
+          if (stage.kind === "meeting") {
+            assert.match(text, /AI meeting/);
+          } else {
+            assert.match(text, /human gate/);
+          }
         }
         if (stage.type === "agent") {
           assert.ok(text.includes(stage.agentKey ?? "forge"));
@@ -109,7 +113,10 @@ describe("registered flow catalog for Forge", () => {
       }
       const humans = flow.stages.filter((stage) => stage.type === "human");
       if (humans.length >= 2) {
-        assert.match(signals, new RegExp(`${humans.length} human gates`));
+        assert.match(
+          signals,
+          new RegExp(`${humans.length} human gates(?: / AI meetings)?`),
+        );
       }
     }
   });

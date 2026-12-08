@@ -1,7 +1,10 @@
-import { Bot, GitBranch, Globe, ShieldCheck, Terminal } from "lucide-react";
+import { Bot, GitBranch, Globe, ShieldCheck, Terminal, Users } from "lucide-react";
 import type { Stage, StageRunEvent } from "@/lib/factory";
 
-export function stageMeta(type: string): {
+export function stageMeta(
+  type: string,
+  options?: { kind?: string },
+): {
   label: string;
   icon: typeof Bot;
   badgeClass: string;
@@ -14,6 +17,14 @@ export function stageMeta(type: string): {
       badgeClass:
         "border-transparent bg-[var(--console-accent-soft)] text-[var(--console-accent)]",
       railClass: "bg-[var(--console-accent)]",
+    };
+  }
+  if (type === "human" && options?.kind === "meeting") {
+    return {
+      label: "AI meeting",
+      icon: Users,
+      badgeClass: "border-transparent bg-teal-50 text-teal-800",
+      railClass: "bg-teal-500",
     };
   }
   if (type === "human") {

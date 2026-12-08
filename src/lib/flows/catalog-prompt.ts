@@ -39,8 +39,17 @@ function stageOwner(stage: FlowStage): string {
         : "";
       return `agent ${who}${tools}`;
     }
-    case "human":
-      return `owner ${oneLine(stage.responsible)}; approves "${oneLine(stage.approves)}"`;
+    case "human": {
+      const when =
+        stage.kind === "meeting"
+          ? `go ahead when "${oneLine(stage.approves)}"`
+          : `approves "${oneLine(stage.approves)}"`;
+      const agenda =
+        stage.kind === "meeting" && stage.agenda
+          ? `; agenda "${oneLine(stage.agenda)}"`
+          : "";
+      return `owner ${oneLine(stage.responsible)}; ${when}${agenda}`;
+    }
     case "script": {
       const script = stage.path ? `script ${stage.path}` : "inline script";
       const agent = stage.agent ? `; coding agent ${stage.agent}` : "";
@@ -54,7 +63,12 @@ function stageOwner(stage: FlowStage): string {
 /** Stages, gates, owners, and loop-back paths for one registered flow. */
 export function formatFlowDefinitionForPrompt(flow: FlowDefinition): string {
   const steps = flow.stages.map((stage, index) => {
-    const kind = stage.type === "human" ? "human gate" : stage.type;
+    const kind =
+      stage.type === "human"
+        ? stage.kind === "meeting"
+          ? "AI meeting"
+          : "human gate"
+        : stage.type;
     const description = oneLine(stage.description);
     const detail = description ? ` — ${description}` : "";
     return `${index + 1}. ${stage.id} · ${kind} · ${stage.name} — ${stageOwner(stage)}${detail}`;
@@ -109,16 +123,22 @@ export function analyzeFlowDefinition(flow: FlowDefinition): string[] {
       .map((stage) => `${stage.name} (${oneLine(stage.responsible)})`)
       .join("; ");
     notes.push(
-      `${humans.length} human gates: ${names}. Each one waits on a person before work continues.`,
+      `${humans.length} human gates / AI meetings: ${names}. Each one waits on a person before work continues.`,
     );
     notes.push(
       `Approval is checked more than once (${humans.map((stage) => stage.name).join(" → ")}). Confirm the later gate is not repeating the earlier one.`,
     );
   } else if (humans.length === 1) {
     const gate = humans[0]!;
-    notes.push(
-      `One human gate: ${gate.name}, owned by ${oneLine(gate.responsible)}, approves "${oneLine(gate.approves)}".`,
-    );
+    if (gate.kind === "meeting") {
+      notes.push(
+        `One AI meeting: ${gate.name}, with ${oneLine(gate.responsible)}, go ahead when "${oneLine(gate.approves)}". Reject loops keep the AI working until go-ahead.`,
+      );
+    } else {
+      notes.push(
+        `One human gate: ${gate.name}, owned by ${oneLine(gate.responsible)}, approves "${oneLine(gate.approves)}".`,
+      );
+    }
   } else {
     notes.push("No human gate on this flow.");
   }

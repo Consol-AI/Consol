@@ -21,6 +21,14 @@ export type HumanStage = {
   description?: string;
   responsible: string;
   approves: string;
+  /**
+   * `meeting` is still a human gate at runtime (approve / reject + feedback),
+   * but the UI frames it as an AI check-in: present work, collect feedback,
+   * then keep working until go-ahead.
+   */
+  kind?: "gate" | "meeting";
+  /** Short agenda shown in the meeting panel. */
+  agenda?: string;
 };
 
 export type ScriptStage = {

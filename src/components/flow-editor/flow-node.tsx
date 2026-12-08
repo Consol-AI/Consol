@@ -17,6 +17,7 @@ import {
   Play,
   ShieldCheck,
   Terminal,
+  Users,
   type LucideIcon,
 } from "lucide-react";
 import { nodeDisplayName, nodeRegistry, WORK_PORT } from "@/lib/flows/graph/registry";
@@ -28,6 +29,7 @@ const ICONS: Record<string, LucideIcon> = {
   play: Play,
   bot: Bot,
   "shield-check": ShieldCheck,
+  users: Users,
   terminal: Terminal,
   globe: Globe,
   flag: Flag,

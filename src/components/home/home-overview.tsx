@@ -12,6 +12,7 @@ import {
   Plug,
   Plus,
   ShieldCheck,
+  Users,
   Workflow,
   XCircle,
 } from "lucide-react";
@@ -322,7 +323,7 @@ function NeedsYou({ overview }: { overview: Overview }) {
           ) : null}
           {counts.needsYou > 0 ? (
             <Group
-              label="Waiting on a decision"
+              label="Waiting on a decision or meeting"
               total={counts.needsYou}
               shown={overview.needsYou.length}
               href="/app/work"
@@ -353,13 +354,23 @@ function NeedsYou({ overview }: { overview: Overview }) {
 }
 
 function GateRow({ item }: { item: AttentionRow }) {
+  const meeting =
+    item.template_key === "ai-meeting" ||
+    /meeting/i.test(item.stage_name) ||
+    /meeting/i.test(item.stage_key);
   return (
     <Row
       href={workItemHref(item)}
-      icon={<ShieldCheck className="size-4 text-amber-600" aria-hidden />}
+      icon={
+        meeting ? (
+          <Users className="size-4 text-teal-700" aria-hidden />
+        ) : (
+          <ShieldCheck className="size-4 text-amber-600" aria-hidden />
+        )
+      }
       title={item.title}
       meta={`${item.process_name} · ${item.stage_name}`}
-      aside={`waiting ${ago(item.updated_at)}`}
+      aside={meeting ? `meeting ${ago(item.updated_at)}` : `waiting ${ago(item.updated_at)}`}
     />
   );
 }

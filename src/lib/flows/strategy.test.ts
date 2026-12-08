@@ -157,6 +157,47 @@ describe("checkStrategyInvariants", () => {
     assert.match(violations[0]!, /human gate "review"/);
   });
 
+  it("rejects dropping an AI meeting", () => {
+    const meeting = nodeRegistry.get("stage.meeting")!;
+    const withMeeting: FlowGraph = {
+      schemaVersion: 2,
+      nodes: [
+        {
+          id: "prep",
+          type: "stage.agent",
+          typeVersion: 1,
+          position: { x: 0, y: 0 },
+          config: { name: "Prep", rolePrompt: "Prep", agentKey: "forge", allowedTools: [] },
+        },
+        {
+          id: "sync",
+          type: "stage.meeting",
+          typeVersion: meeting.version,
+          position: { x: 0, y: 0 },
+          config: { ...meeting.defaults },
+        },
+      ],
+      edges: [
+        {
+          id: "e-prep-done",
+          source: "prep",
+          sourcePort: "done",
+          target: "sync",
+          targetPort: "in",
+        },
+      ],
+      entry: "prep",
+    };
+    const withoutMeeting: FlowGraph = {
+      ...withMeeting,
+      nodes: withMeeting.nodes.filter((n) => n.id !== "sync"),
+      edges: [],
+    };
+    const violations = checkStrategyInvariants(withMeeting, withoutMeeting);
+    assert.equal(violations.length, 1);
+    assert.match(violations[0]!, /AI meeting "sync"/);
+  });
+
   it("rejects a script path the base flow doesn't use", () => {
     const derived: FlowGraph = {
       ...base,

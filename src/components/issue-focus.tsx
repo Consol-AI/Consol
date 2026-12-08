@@ -17,6 +17,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Square,
+  Users,
   X,
 } from "lucide-react";
 import {
@@ -42,7 +43,7 @@ import {
   MAX_FEEDBACK_LENGTH,
   pendingFeedbackForStage,
 } from "@/lib/flows/feedback";
-import { parseStageConfig } from "@/lib/flows/stage-config";
+import { isMeetingStage, parseStageConfig } from "@/lib/flows/stage-config";
 import { legalOutcomesForStage } from "@/lib/flows/transitions";
 import {
   scrubVendorNames,
@@ -754,8 +755,13 @@ function NowPanel(props: NowPanelProps) {
     );
   }
 
-  // 3. A human gate — show exactly what is being approved, with the decision.
+  // 3. A human gate or AI meeting — present work and decide.
   if (current.stage_type === "human") {
+    if (isMeetingStage({ stage_type: "human", config })) {
+      return (
+        <MeetingPanel key={current.id} {...props} current={current} config={config} />
+      );
+    }
     return (
       <HumanGatePanel key={current.id} {...props} current={current} config={config} />
     );
@@ -833,6 +839,173 @@ function NowPanel(props: NowPanelProps) {
           </span>
         </div>
       ) : null}
+    </section>
+  );
+}
+
+/**
+ * AI meeting: present the briefing, then Go ahead or Keep working (with
+ * feedback). Same runtime outcomes as a human gate.
+ */
+function MeetingPanel(
+  props: NowPanelProps & { current: Stage; config: Record<string, unknown> },
+) {
+  const { current, config, flowBacked, ordered, pending, pendingAction, onAdvance } =
+    props;
+  const [requesting, setRequesting] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const trimmed = feedback.trim();
+  const agenda =
+    typeof config.agenda === "string" && config.agenda.trim()
+      ? config.agenda.trim()
+      : null;
+
+  const lastEvent = props.runEvents[props.runEvents.length - 1];
+  const briefing =
+    lastEvent?.stage_type === "agent" ? props.outputs[props.outputs.length - 1] : null;
+
+  const decisions = flowBacked ? (
+    <div className="flex flex-wrap gap-1.5">
+      {props.outcomes.map((outcome) => (
+        <Button
+          key={outcome}
+          type="button"
+          size="sm"
+          variant={outcome === "reject" ? "outline" : "default"}
+          disabled={pending || (outcome === "reject" && requesting)}
+          onClick={() =>
+            outcome === "reject" ? setRequesting(true) : onAdvance(outcome)
+          }
+          className={cn(
+            "h-8 gap-1.5 text-[12px]",
+            outcome === "reject"
+              ? "border-[var(--console-line)] bg-white text-[var(--console-ink)] hover:border-teal-300 hover:bg-teal-50 hover:text-teal-900"
+              : "bg-teal-700 text-white hover:bg-teal-800",
+          )}
+        >
+          {pendingAction === outcome ? (
+            <Loader2 className="size-3.5 animate-spin" />
+          ) : outcome === "reject" ? (
+            <RotateCcw className="size-3.5" />
+          ) : (
+            <Check className="size-3.5" />
+          )}
+          {outcome === "approve"
+            ? "Go ahead"
+            : outcome === "reject"
+              ? "Keep working"
+              : titleCase(outcome)}
+        </Button>
+      ))}
+    </div>
+  ) : null;
+
+  const feedbackForm = requesting ? (
+    <form
+      className="space-y-2 border-b border-teal-200 bg-teal-50/40 px-5 py-4"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!trimmed || pending) return;
+        onAdvance("reject", { feedback: trimmed });
+      }}
+    >
+      <label
+        htmlFor={`meeting-feedback-${current.id}`}
+        className="block text-[12px] font-medium text-[var(--console-ink)]"
+      >
+        What should the AI work on next?
+      </label>
+      <Textarea
+        id={`meeting-feedback-${current.id}`}
+        autoFocus
+        value={feedback}
+        maxLength={MAX_FEEDBACK_LENGTH}
+        onChange={(event) => setFeedback(event.target.value)}
+        placeholder="Feedback for the next round of work…"
+        className="min-h-24 bg-white text-[13px]"
+        disabled={pending}
+      />
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] text-[var(--console-faint)]">
+          {feedback.length}/{MAX_FEEDBACK_LENGTH}
+        </span>
+        <div className="flex gap-1.5">
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            disabled={pending}
+            onClick={() => {
+              setRequesting(false);
+              setFeedback("");
+            }}
+            className="h-8 border-[var(--console-line)] bg-white text-[12px]"
+          >
+            Cancel
+          </Button>
+          <Button
+            type="submit"
+            size="sm"
+            disabled={pending || !trimmed}
+            className="h-8 gap-1.5 bg-[var(--console-ink)] text-[12px] text-white hover:bg-teal-800"
+          >
+            {pendingAction === "reject" ? (
+              <Loader2 className="size-3.5 animate-spin" />
+            ) : (
+              <RotateCcw className="size-3.5" />
+            )}
+            Send & keep working
+          </Button>
+        </div>
+      </div>
+    </form>
+  ) : null;
+
+  return (
+    <section className={cn(card, "ring-teal-300")}>
+      <div className="flex flex-wrap items-center gap-3 border-b border-teal-200 bg-teal-50 px-5 py-4">
+        <Users className="size-5 shrink-0 text-teal-800" />
+        <div className="min-w-0 flex-1">
+          <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-teal-900">
+            AI meeting
+          </p>
+          <p className="mt-0.5 text-[16px] font-semibold text-[var(--console-ink)]">
+            {current.name}
+          </p>
+          <p className="text-[12px] text-teal-950/80">
+            {String(config.responsible ?? "You")} ·{" "}
+            {String(config.approves ?? "Go ahead to finish")}
+          </p>
+          {agenda ? (
+            <p className="mt-1 text-[12px] text-teal-900/70">Agenda: {agenda}</p>
+          ) : null}
+        </div>
+        {decisions}
+      </div>
+      {feedbackForm}
+      {briefing ? (
+        <>
+          <div className="px-5 py-4">
+            <p className="mb-3 flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-[var(--console-faint)]">
+              <Bot className="size-3.5" />
+              {briefing.heading}
+            </p>
+            <Markdown>{briefing.content}</Markdown>
+          </div>
+          {decisions && !requesting ? (
+            <div className="flex justify-end border-t border-[var(--console-line)] bg-[var(--console-panel)]/50 px-5 py-3">
+              {decisions}
+            </div>
+          ) : null}
+        </>
+      ) : (
+        <ReviewEvidence
+          runEvents={props.runEvents}
+          ordered={ordered}
+          current={current}
+          prLinks={props.prLinks}
+        />
+      )}
     </section>
   );
 }
