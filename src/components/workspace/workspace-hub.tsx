@@ -5,6 +5,7 @@ import { useActionState } from "react";
 import {
   BookOpen,
   Cable,
+  Crosshair,
   Database,
   GitBranch,
   Plus,
@@ -13,6 +14,8 @@ import {
   AlertTriangle,
   ArrowRight,
 } from "lucide-react";
+import { TargetProgressBar } from "@/components/targets/target-progress-bar";
+import type { TargetWithProgress } from "@/lib/targets";
 import {
   addWorkspacePackAction,
   type WorkspaceActionState,
@@ -70,14 +73,17 @@ export function WorkspaceHub({
   orgName,
   profile,
   packStatuses,
+  targets = [],
   workspaces = [],
 }: {
   orgName: string;
   profile: WorkspaceProfile;
   packStatuses: PackStatus[];
+  targets?: TargetWithProgress[];
   workspaces?: WorkspaceOption[];
 }) {
   const shortcuts = [
+    { href: "/app/targets", label: "Targets", icon: Crosshair },
     { href: "/app/teammates", label: "Teammates", icon: Users },
     { href: "/app/flows", label: "Flows", icon: GitBranch },
     { href: "/app/knowledge", label: "Knowledge", icon: BookOpen },
@@ -124,6 +130,67 @@ export function WorkspaceHub({
           </Link>
         </div>
       </header>
+
+      <section className="rounded-xl bg-[var(--console-surface)] px-5 py-5 ring-1 ring-[var(--console-line)]">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Crosshair
+              className="size-4 text-[var(--console-accent)]"
+              aria-hidden
+            />
+            <h2 className="text-[15px] font-semibold text-[var(--console-ink)]">
+              Targets
+            </h2>
+          </div>
+          <Link
+            href="/app/targets/new"
+            className="inline-flex items-center gap-1 text-[12px] text-[var(--console-accent)] hover:underline"
+          >
+            <Plus className="size-3.5" aria-hidden />
+            New
+          </Link>
+        </div>
+        {targets.length === 0 ? (
+          <p className="mt-2 text-[12px] text-[var(--console-muted)]">
+            No measurable targets yet.{" "}
+            <Link href="/app/targets/new" className="underline">
+              Set one
+            </Link>{" "}
+            (e.g. get to 100 users) and propose objectives that move toward it.
+          </p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {targets.slice(0, 4).map((t) => (
+              <li key={t.id}>
+                <Link
+                  href={`/app/targets/${t.id}`}
+                  className="block rounded-md bg-white px-3 py-2.5 ring-1 ring-[var(--console-line)] transition hover:ring-[var(--console-accent)]"
+                >
+                  <p className="text-[13px] font-medium text-[var(--console-ink)]">
+                    {t.title}
+                  </p>
+                  <p className="mt-0.5 text-[12px] text-[var(--console-muted)]">
+                    {t.progress.summary}
+                  </p>
+                  <TargetProgressBar
+                    className="mt-2"
+                    ratio={t.progress.ratio}
+                    achieved={t.progress.achieved}
+                  />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+        {targets.length > 4 ? (
+          <Link
+            href="/app/targets"
+            className="mt-2 inline-block text-[12px] text-[var(--console-accent)] hover:underline"
+          >
+            View all targets
+          </Link>
+        ) : null}
+      </section>
 
       <section className="rounded-xl bg-[var(--console-surface)] px-5 py-5 ring-1 ring-[var(--console-line)]">
         <div className="flex items-center gap-2">
@@ -215,7 +282,7 @@ export function WorkspaceHub({
         <h2 className="text-[15px] font-semibold text-[var(--console-ink)]">
           Factory shortcuts
         </h2>
-        <ul className="mt-3 grid gap-2 sm:grid-cols-3 md:grid-cols-5">
+        <ul className="mt-3 grid gap-2 sm:grid-cols-3 md:grid-cols-6">
           {shortcuts.map((s) => (
             <li key={s.href}>
               <Link

@@ -7,6 +7,7 @@ import {
   type KnowledgeContext,
 } from "@/lib/knowledge/context";
 import { notesSource } from "@/lib/knowledge/notes-source";
+import { targetsContextFor } from "@/lib/targets";
 
 export type * from "@/lib/knowledge/types";
 export {
@@ -39,16 +40,17 @@ export async function knowledgeContextFor(
   const empty = { text: "", documents: [] };
   if (!organizationId) return empty;
   try {
-    const [documents, facts, dataSources] = await Promise.all([
+    const [documents, facts, targets, dataSources] = await Promise.all([
       knowledgeBaseForOrg(organizationId).list(),
       factsContextFor(organizationId),
+      targetsContextFor(organizationId),
       connectorStatusContextFor(organizationId),
     ]);
     const knowledge = buildKnowledgeContext(
       documents,
       contextQuery(queryParts),
     );
-    const text = [facts.text, dataSources, knowledge.text]
+    const text = [targets.text, facts.text, dataSources, knowledge.text]
       .filter(Boolean)
       .join("\n\n");
     return { text, documents: knowledge.documents };
