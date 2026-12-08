@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Box, Cpu, Network, Sparkles } from "lucide-react";
+import { Box, Cpu, Network, Sparkles, Zap } from "lucide-react";
 import { ConnectorLogo } from "@/components/connector-logo";
 import type { ConnectorKey } from "@/lib/integrations/catalog";
 import { cn } from "@/lib/utils";
@@ -12,6 +12,7 @@ import { cn } from "@/lib/utils";
 export type BrandKey =
   | ConnectorKey
   | "claude"
+  | "grok"
   | "openai"
   | "ai-gateway"
   | "sandbox"
@@ -63,6 +64,7 @@ function ClaudeMark({ className }: { className?: string }) {
 
 /** Neutral fallbacks where we don't ship a brand mark. */
 const ICONS: Partial<Record<BrandKey, LucideIcon>> = {
+  grok: Zap,
   openai: Sparkles,
   "ai-gateway": Network,
   sandbox: Box,

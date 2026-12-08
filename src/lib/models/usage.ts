@@ -64,6 +64,28 @@ export function claudeCliUsage(
   });
 }
 
+/**
+ * Grok Build CLI headless `json` / `streaming-json` spend fields.
+ * Accepts either the single JSON result object or the terminal `end` event.
+ */
+export function grokCliUsage(
+  modelRef: string,
+  resultEvent: unknown,
+  durationMs: number,
+): ModelUsage {
+  const event = record(resultEvent);
+  const u = record(event.usage);
+  return usage(modelRef, count(event.duration_ms) ?? durationMs, {
+    inputTokens: count(u.input_tokens) ?? count(u.inputTokens),
+    outputTokens: count(u.output_tokens) ?? count(u.outputTokens),
+    cacheReadTokens:
+      count(u.cache_read_input_tokens) ?? count(u.cacheReadTokens),
+    cacheWriteTokens:
+      count(u.cache_creation_input_tokens) ?? count(u.cacheWriteTokens),
+    costUsd: count(event.total_cost_usd),
+  });
+}
+
 /** AI SDK (`generateText().usage`) for OpenAI and the AI Gateway. */
 export function aiSdkUsage(
   modelRef: string,

@@ -1,18 +1,25 @@
 import { execFile } from "node:child_process";
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { promisify } from "node:util";
 import { claudeCliPath } from "@/lib/models/claude-cli";
+import {
+  grokCliPath,
+  grokHomeDir,
+  isGrokCliBinary,
+} from "@/lib/models/grok-cli";
 import { execTarget, findOnPath as resolveOnPath } from "@/lib/which";
 
 /**
  * Local-dev probes for CLIs Consol can reuse without OAuth/API keys:
- * Claude Code (`claude`), Cursor Agent (`agent` / `cursor-agent`), and GitHub (`gh`).
- * Hosted deploys skip shelling out.
+ * Claude Code (`claude`), Grok Build (`grok`), Cursor Agent
+ * (`cursor-agent` / `agent`), and GitHub (`gh`). Hosted deploys skip
+ * shelling out.
  */
 
 const exec = promisify(execFile);
 
-export type LocalCliKey = "claude" | "cursor" | "gh";
+export type LocalCliKey = "claude" | "grok" | "cursor" | "gh";
 
 export type LocalCliProbe = {
   key: LocalCliKey;
@@ -33,7 +40,10 @@ export type LocalCliEnv = {
   RAILWAY_ENVIRONMENT?: string;
   CONSOL_LOCAL_CLIS?: string;
   CONSOL_CLAUDE_BIN?: string;
+  CONSOL_GROK_BIN?: string;
   CONSOL_CURSOR_BIN?: string;
+  GROK_HOME?: string;
+  XAI_API_KEY?: string;
   PATH?: string;
 };
 
@@ -61,7 +71,12 @@ function findOnPath(
 export function cursorCliPath(env: LocalCliEnv = process.env): string | null {
   const explicit = env.CONSOL_CURSOR_BIN?.trim();
   if (explicit) return existsSync(explicit) ? explicit : null;
-  return findOnPath(["cursor-agent", "agent"], env.PATH);
+  const cursorAgent = findOnPath(["cursor-agent"], env.PATH);
+  if (cursorAgent) return cursorAgent;
+  // Grok Build also installs an `agent` symlink — skip that binary.
+  const agent = findOnPath(["agent"], env.PATH);
+  if (!agent || isGrokCliBinary(agent)) return null;
+  return agent;
 }
 
 export function ghCliPath(env: LocalCliEnv = process.env): string | null {
@@ -210,6 +225,70 @@ export function parseCursorAuthStatus(stdout: string, exitOk: boolean): {
   }
 }
 
+/** Parse `grok models` text / auth.json / XAI_API_KEY. */
+export function parseGrokAuthStatus(input: {
+  modelsOutput: string;
+  hasApiKey: boolean;
+  authJson: string | null;
+}): {
+  authenticated: boolean;
+  accountLabel: string | null;
+} {
+  if (input.hasApiKey) {
+    return { authenticated: true, accountLabel: "XAI_API_KEY" };
+  }
+  const text = input.modelsOutput.trim();
+  const lower = text.toLowerCase();
+  if (
+    /\byou are not authenticated\b/.test(lower) ||
+    /\bnot signed in\b/.test(lower) ||
+    /\bnot logged in\b/.test(lower)
+  ) {
+    return { authenticated: false, accountLabel: null };
+  }
+  if (/\byou are using xai_api_key\b/.test(lower)) {
+    return { authenticated: true, accountLabel: "XAI_API_KEY" };
+  }
+  if (input.authJson) {
+    try {
+      const json = JSON.parse(input.authJson) as {
+        email?: string;
+        user?: { email?: string; name?: string };
+        account?: { email?: string; name?: string } | string;
+        access_token?: string;
+        refresh_token?: string;
+      };
+      const account =
+        typeof json.account === "string"
+          ? json.account.trim()
+          : json.account?.email?.trim() || json.account?.name?.trim() || null;
+      const accountLabel =
+        json.email?.trim() ||
+        account ||
+        json.user?.email?.trim() ||
+        json.user?.name?.trim() ||
+        null;
+      if (
+        accountLabel ||
+        Boolean(json.access_token?.trim()) ||
+        Boolean(json.refresh_token?.trim())
+      ) {
+        return {
+          authenticated: true,
+          accountLabel: accountLabel || "grok login",
+        };
+      }
+    } catch {
+      // Fall through.
+    }
+  }
+  // `grok models` succeeded without the unauthenticated banner.
+  if (text && !/\berror\b/.test(lower)) {
+    return { authenticated: true, accountLabel: null };
+  }
+  return { authenticated: false, accountLabel: null };
+}
+
 async function probeClaude(): Promise<LocalCliProbe> {
   const bin = claudeCliPath();
   if (!bin) {
@@ -249,6 +328,65 @@ async function probeClaude(): Promise<LocalCliProbe> {
     detail: parsed.accountLabel
       ? `Authenticated as ${parsed.accountLabel}`
       : "Authenticated via local claude CLI login",
+  };
+}
+
+async function probeGrok(env: LocalCliEnv = process.env): Promise<LocalCliProbe> {
+  const pathEnv = {
+    CONSOL_GROK_BIN: env.CONSOL_GROK_BIN,
+    GROK_HOME: env.GROK_HOME,
+    PATH: env.PATH,
+  };
+  const bin = grokCliPath(pathEnv);
+  if (!bin) {
+    return {
+      key: "grok",
+      name: "Grok CLI",
+      bin: null,
+      installed: false,
+      authenticated: false,
+      accountLabel: null,
+      detail:
+        "grok CLI not found. Install from https://x.ai/cli, then run grok login.",
+    };
+  }
+  const authPath = join(grokHomeDir(pathEnv), "auth.json");
+  let authJson: string | null = null;
+  if (existsSync(authPath)) {
+    try {
+      authJson = readFileSync(authPath, "utf8");
+    } catch {
+      authJson = null;
+    }
+  }
+  const models = await run(bin, ["models"]);
+  const parsed = parseGrokAuthStatus({
+    modelsOutput: `${models.stdout}\n${models.stderr}`,
+    hasApiKey: Boolean(env.XAI_API_KEY?.trim()),
+    authJson,
+  });
+  if (!parsed.authenticated) {
+    return {
+      key: "grok",
+      name: "Grok CLI",
+      bin,
+      installed: true,
+      authenticated: false,
+      accountLabel: null,
+      detail:
+        "Installed — run grok login (or set XAI_API_KEY) to use it for models.",
+    };
+  }
+  return {
+    key: "grok",
+    name: "Grok CLI",
+    bin,
+    installed: true,
+    authenticated: true,
+    accountLabel: parsed.accountLabel,
+    detail: parsed.accountLabel
+      ? `Authenticated as ${parsed.accountLabel}`
+      : "Authenticated via local grok CLI login",
   };
 }
 
@@ -352,7 +490,12 @@ export async function probeLocalClis(
   env: LocalCliEnv = process.env,
 ): Promise<LocalCliProbe[]> {
   if (!localCliDetectionEnabled(env)) return [];
-  probeCache ??= Promise.all([probeClaude(), probeCursor(), probeGh()]);
+  probeCache ??= Promise.all([
+    probeClaude(),
+    probeGrok(env),
+    probeCursor(),
+    probeGh(),
+  ]);
   return probeCache;
 }
 
@@ -373,7 +516,7 @@ export function clearLocalCliProbeCache(): void {
 export function connectorKeyForLocalCli(
   key: LocalCliKey,
 ): "models" | "cursor" | "github" {
-  if (key === "claude") return "models";
+  if (key === "claude" || key === "grok") return "models";
   if (key === "cursor") return "cursor";
   return "github";
 }

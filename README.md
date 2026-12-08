@@ -186,7 +186,7 @@ This is a **separate OAuth App** from Connectors → GitHub (`GITHUB_CLIENT_ID`,
 | `DATABASE_URL_UNPOOLED` | Direct Postgres URL for migrations |
 | `DATABASE_SSL` | Set `0` to accept Railway’s self-signed public proxy cert |
 | `ANTHROPIC_API_KEY` | Claude API key for Forge chat and agent stages (optional: the local `claude` CLI login is used otherwise) |
-| `CONSOL_MODEL` | Default model ref `<provider>:<model>` (e.g. `anthropic:claude-opus-5-5`, `claude-cli`, `openai:gpt-4o-mini`, `gateway:<model>`). Default: workspace preference, then `ANTHROPIC_API_KEY`, then the `claude` CLI, then OpenAI, then Gateway |
+| `CONSOL_MODEL` | Default model ref `<provider>:<model>` (e.g. `anthropic:claude-opus-5-5`, `claude-cli`, `grok-cli`, `openai:gpt-4o-mini`, `gateway:<model>`). Default: workspace preference, then `ANTHROPIC_API_KEY`, then the `claude` CLI, then the `grok` CLI, then OpenAI, then Gateway |
 | `CONSOL_MODEL_FALLBACKS` | Comma-separated model refs tried after the primary on rate-limit / capacity errors (other configured providers are also tried automatically) |
 | `CONSOL_CODING_AGENT` | Build-stage coding agent: `sandbox`, `cursor`, or `claude-code`. Default: sandbox if `CONSOL_SANDBOX_RUNNER` is set, else Cursor if `CURSOR_API_KEY` is set, else host Claude Code if the CLI is installed |
 | `CONSOL_CODING_AGENT_MODEL` | Optional `--model` for sandbox / host Claude Code runs |
@@ -211,8 +211,9 @@ This is a **separate OAuth App** from Connectors → GitHub (`GITHUB_CLIENT_ID`,
 | `CONSOL_GITHUB_DRY_RUN` | Force dry-run PR opens (`1`) even when OAuth is connected |
 | `CURSOR_API_KEY` | Cursor Cloud Agents key for the Build stage |
 | `CONSOL_CURSOR_DRY_RUN` | Force dry-run Cursor builds (`1`) even when a key is set |
-| `CONSOL_LOCAL_CLIS` | Probe host for `claude` / Cursor `agent` / `gh` on Connectors (`1` force on, `0` force off). Default: on in local/dev, off on production/Vercel/Railway |
+| `CONSOL_LOCAL_CLIS` | Probe host for `claude` / `grok` / Cursor `agent` / `gh` on Connectors (`1` force on, `0` force off). Default: on in local/dev, off on production/Vercel/Railway |
 | `CONSOL_CLAUDE_BIN` | Optional absolute path to the `claude` CLI |
+| `CONSOL_GROK_BIN` | Optional absolute path to the `grok` CLI (also discovers `~/.grok/bin/grok`) |
 | `CONSOL_CURSOR_BIN` | Optional absolute path to the Cursor CLI (`agent` / `cursor-agent`) |
 
 ### Building Consol with Consol
@@ -220,13 +221,13 @@ This is a **separate OAuth App** from Connectors → GitHub (`GITHUB_CLIENT_ID`,
 No OAuth app or UI setup needed — everything comes from your local checkout and `.env.local`:
 
 1. `gh auth login` (Consol uses `gh auth token` for PRs, checks, and merges), or set `GITHUB_TOKEN`.
-2. For isolated Builds, build the sandbox image and set `CONSOL_SANDBOX_RUNNER=docker` (see [Agent sandboxes](#agent-sandboxes-optional)). Otherwise log in to the `claude` CLI for host-local Claude Code, or set `CURSOR_API_KEY` for Cursor Cloud Agents. `ANTHROPIC_API_KEY` switches text generation to the API.
+2. For isolated Builds, build the sandbox image and set `CONSOL_SANDBOX_RUNNER=docker` (see [Agent sandboxes](#agent-sandboxes-optional)). Otherwise log in to the `claude` or `grok` CLI for host-local models / Claude Code builds, or set `CURSOR_API_KEY` for Cursor Cloud Agents. `ANTHROPIC_API_KEY` switches text generation to the API.
 3. The default repo is this checkout's `origin` (override with `CONSOL_GITHUB_REPO`, or per work item via the **Repository** input).
 4. From the Forge box on **Home** (or any session) ask for the work, e.g. "implement a footer changelog link in consol". Forge replies with a **work proposal** block (flow, title, goal, repository, acceptance). Edit it and press **Start**, or dismiss it. Nothing runs until you press Start. You can also use **Work → Start flow → Software delivery**. Without a model configured, only "ship: …" / "implement …" style messages are recognised.
 5. Approve the spec — the coding agent opens a PR, **Validate** waits on the repo's CI checks, then you approve ship and Consol merges.
 6. Without a Cursor key / GitHub token (or with `CONSOL_CURSOR_DRY_RUN=1` / `CONSOL_GITHUB_DRY_RUN=1`), those steps run as dry-runs.
 
-When running locally, Consol probes CLIs on this machine (`claude`, Cursor `agent` / `cursor-agent`, and `gh`). The **Models** page shows each coding agent (Claude Code, Cursor, Sandbox) as a card with its command-line tool status (Ready / Sign-in needed / Not installed), install instructions when it's missing, and a **Refresh status** button to pick up a sign-in done in a terminal. It also shows which agent **Auto** picks and why. The GitHub connector page uses the `gh` probe. The local Cursor CLI is detected but not used by Builds yet; Cursor Builds need a Cloud Agents API key. Set `CONSOL_LOCAL_CLIS=0` to disable probing (it is off by default under `NODE_ENV=production`, Vercel and Railway).
+When running locally, Consol probes CLIs on this machine (`claude`, `grok`, Cursor `agent` / `cursor-agent`, and `gh`). The **Models** page lists Grok CLI alongside Claude Code / API providers for Forge chat, and shows each coding agent (Claude Code, Cursor, Sandbox) as a card with its command-line tool status (Ready / Sign-in needed / Not installed), install instructions when it's missing, and a **Refresh status** button to pick up a sign-in done in a terminal. It also shows which agent **Auto** picks and why. The GitHub connector page uses the `gh` probe. The local Cursor CLI is detected but not used by Builds yet; Cursor Builds need a Cloud Agents API key. Set `CONSOL_LOCAL_CLIS=0` to disable probing (it is off by default under `NODE_ENV=production`, Vercel and Railway).
 
 ### Models and coding agents
 
