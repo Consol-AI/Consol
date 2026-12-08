@@ -17,7 +17,6 @@ import { fakeContext, fakeFetch, type FakeRoute } from "@/lib/connectors/testing
 import type { ConnectorFactWrite, OAuth2AuthSpec } from "@/lib/connectors/types";
 import type { FactTable } from "@/lib/facts/value-types";
 
-const CALENDAR_ID = "primary";
 const RANGE = { start: "2026-11-09", end: "2026-12-06" };
 const signal = new AbortController().signal;
 

@@ -5,13 +5,12 @@ import {
   ConnectorError,
   connectorErrorFromResponse,
 } from "@/lib/connectors/errors";
+import type { ConnectorContext } from "@/lib/connectors/types";
 
 const API = "https://www.googleapis.com/calendar/v3";
 
-export type CalendarClient = {
-  getAccessToken: () => Promise<string>;
-  fetch: typeof fetch;
-};
+/** The slice of the adapter context these helpers need. */
+export type CalendarClient = Pick<ConnectorContext, "getAccessToken" | "fetch">;
 
 export type CalendarListEntry = {
   id: string;
