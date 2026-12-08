@@ -1,5 +1,9 @@
 import { addMessage, addStageRunEvent, getWorkItem, listStages } from "@/lib/factory";
-import { isFlowStoppedError, isStoppedStatus } from "@/lib/flows/errors";
+import {
+  isFlowStoppedError,
+  isStageHaltedError,
+  isStoppedStatus,
+} from "@/lib/flows/errors";
 import { advanceWorkItem } from "@/lib/flows/runtime";
 import {
   getAgentRun,
@@ -40,12 +44,19 @@ export type JobHandler = (job: Job, ctx: JobContext) => Promise<JobOutcome>;
 
 const DONE: JobOutcome = { type: "done" };
 
-/** Re-check pending script stages (e.g. CI) for up to ~6 hours. */
-const MAX_PENDING_CHECKS = 200;
+/**
+ * Pending script stages (e.g. CI checks) are re-checked at most this far
+ * apart, so a green check advances the item within ~30 s.
+ */
+export const PENDING_CHECK_CAP_MS = 30_000;
+/** External agent runs are polled at most this far apart. */
+export const AGENT_POLL_CAP_MS = 20_000;
+/** Re-check pending script stages for up to ~6 hours (720 × 30 s). */
+const MAX_PENDING_CHECKS = 720;
 /** Stop polling external agent runs after 24 hours. */
 const MAX_AGENT_RUN_AGE_MS = 24 * 60 * 60 * 1000;
 
-function backoff(step: number, baseMs: number, capMs: number): number {
+export function backoff(step: number, baseMs: number, capMs: number): number {
   return Math.min(capMs, Math.round(baseMs * 1.5 ** step));
 }
 
@@ -75,6 +86,18 @@ async function executeStage(job: Job, ctx: JobContext): Promise<JobOutcome> {
     // Stopped mid-run: the stop already recorded the cancellation.
     if (ctx.signal.aborted || isFlowStoppedError(error)) throw error;
     const message = error instanceof Error ? error.message : String(error);
+    if (isStageHaltedError(error)) {
+      // The stage's failure is already recorded; explain the stop and fail
+      // the job so the item shows under "Failed" instead of looping.
+      await addMessage({
+        processId: item.process_id,
+        workItemId: item.id,
+        role: "system",
+        content: `${message} Run it again when ready.`,
+        authorName: "Worker",
+      });
+      throw error;
+    }
     const stage = (await listStages(item.process_id)).find(
       (s) => s.id === payload.stageId,
     );
@@ -128,7 +151,7 @@ async function executeStage(job: Job, ctx: JobContext): Promise<JobOutcome> {
   }
   return {
     type: "reschedule",
-    delayMs: backoff(checks, 15_000, 120_000),
+    delayMs: backoff(checks, 15_000, PENDING_CHECK_CAP_MS),
     payload: { ...payload, checks },
   };
 }
@@ -158,7 +181,7 @@ async function pollRun(job: Job, ctx: JobContext): Promise<JobOutcome> {
   const polls = (payload.polls ?? 0) + 1;
   return {
     type: "reschedule",
-    delayMs: backoff(polls, 10_000, 60_000),
+    delayMs: backoff(polls, 10_000, AGENT_POLL_CAP_MS),
     payload: { ...payload, polls },
   };
 }

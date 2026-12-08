@@ -1,6 +1,15 @@
 import { invokeAgent } from "@/lib/agents";
 import type { AgentToolName } from "@/lib/agents/types";
-import { FlowStoppedError, isStoppedStatus } from "@/lib/flows/errors";
+import {
+  FlowStoppedError,
+  StageHaltedError,
+  isStoppedStatus,
+} from "@/lib/flows/errors";
+import {
+  MAX_AUTO_REWORK_CYCLES,
+  automaticFailureStreak,
+  reworkLimitReached,
+} from "@/lib/flows/rework";
 import {
   feedbackExcerpt,
   normalizeFeedback,
@@ -173,12 +182,15 @@ export async function runAgentStage(input: {
     summary,
     createdBy: input.actorSub,
     metadata:
-      result.knowledgeIds?.length || pending
+      result.knowledgeIds?.length || pending || result.usage || result.mock
         ? {
             ...(result.knowledgeIds?.length
               ? { knowledgeIds: result.knowledgeIds }
               : {}),
             ...(pending ? { addressedFeedbackEventId: pending.eventId } : {}),
+            // Token/cost metering; mock replies are flagged so stats skip them.
+            ...(result.usage ? { usage: result.usage } : {}),
+            ...(result.mock ? { mock: true } : {}),
           }
         : undefined,
   });
@@ -229,6 +241,20 @@ export async function runScriptStage(input: {
     throw error;
   }
 
+  const stageKey = input.stage.stage_key || input.stage.id;
+  // Pending stages are re-checked every ~30 s; don't repeat an unchanged
+  // "still waiting" note and event each time.
+  if (result.outcome === "pending") {
+    const latest = (await listStageRunEvents(input.item.id)).at(-1);
+    if (
+      latest?.stage_key === stageKey &&
+      latest.outcome === "pending" &&
+      latest.summary === result.summary
+    ) {
+      return { outcome: result.outcome, summary: result.summary };
+    }
+  }
+
   await appendSystemNote({
     processId: input.item.process_id,
     workItemId: input.item.id,
@@ -239,7 +265,7 @@ export async function runScriptStage(input: {
   await addStageRunEvent({
     workItemId: input.item.id,
     processId: input.item.process_id,
-    stageKey: input.stage.stage_key || input.stage.id,
+    stageKey,
     stageType: "script",
     outcome: result.outcome,
     summary: result.summary,
@@ -554,6 +580,23 @@ export async function advanceWorkItem(input: {
   const nextStage = stages.find((s) => s.stage_key === edge.to_stage_key);
   if (!nextStage) {
     throw new Error(`Missing target stage: ${edge.to_stage_key}`);
+  }
+
+  // An automated failure that would re-queue automated work: stop loops.
+  if (input.execute && outcome === "failure" && runsWhenEntered(nextStage)) {
+    if (nextStage.stage_key === stageKey) {
+      // Retrying in place would just fail the same way (and the re-queue is
+      // deduped against this running job, so the item would sit idle).
+      throw new StageHaltedError(
+        `${stage.name} failed: ${summary || "no details"}`,
+      );
+    }
+    const events = await listStageRunEvents(item.id);
+    if (reworkLimitReached(events, stageKey)) {
+      throw new StageHaltedError(
+        `${stage.name} failed ${automaticFailureStreak(events, stageKey)} times in a row, so ${nextStage.name} won't be re-run automatically again (limit ${MAX_AUTO_REWORK_CYCLES}). Latest: ${summary || "no details"}`,
+      );
+    }
   }
 
   const moved = await moveWorkItem(item.id, nextStage.id);

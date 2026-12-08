@@ -98,12 +98,14 @@ export async function runValidatePrChecks(
       summary: checks.summary,
     };
   } catch (error) {
+    // A GitHub API error (network, rate limit, 5xx) says nothing about the
+    // code: re-check later instead of sending the item back to Build.
     const message =
       error instanceof Error ? error.message : "Unknown GitHub error";
     return {
-      ok: false,
-      outcome: "failure",
-      summary: `Validate failed: ${message}`,
+      ok: true,
+      outcome: "pending",
+      summary: `Couldn't read checks from GitHub (${message}); retrying shortly.`,
     };
   }
 }
