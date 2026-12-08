@@ -17,6 +17,7 @@ import { buildConnectorAuthorizeUrl } from "@/lib/connectors/oauth";
 import { defineConnector } from "@/lib/connectors/registry";
 import { fakeContext, fakeFetch, type FakeRoute } from "@/lib/connectors/testing";
 import type { ConnectorFactWrite, OAuth2AuthSpec } from "@/lib/connectors/types";
+import type { FactTable } from "@/lib/facts/value-types";
 
 const PROPERTY = "sc-domain:example.com";
 const RANGE = { start: "2026-11-07", end: "2026-12-04" };
@@ -277,9 +278,47 @@ describe("search console adapter: sync", () => {
     assert.equal(facts.get("gsc_avg_position_28d")?.value, 11.873);
     assert.equal(facts.get("gsc_queries_count_28d")?.value, 12);
     assert.equal(facts.get("gsc_pages_count_28d")?.value, 3);
-    const top = String(facts.get("gsc_top_queries_28d")?.value);
+    // Prompt text keeps today's "; "-joined format.
+    const top = String(facts.get("gsc_top_queries_28d")?.valueText);
     assert.match(top, /^query 0 — 12 clicks, 120 impr, CTR 0\.1, pos 4\.2; query 1 — 11 clicks/);
     assert.equal(top.split("; ").length, 10);
+
+    // Every fact declares its data type.
+    assert.deepEqual(
+      Object.fromEntries(result.facts.map((f) => [f.key, f.valueType])),
+      {
+        gsc_property: "identifier",
+        gsc_clicks_28d: "count",
+        gsc_impressions_28d: "count",
+        gsc_ctr_28d: "ratio",
+        gsc_avg_position_28d: "rank",
+        gsc_queries_count_28d: "count",
+        gsc_pages_count_28d: "count",
+        gsc_top_queries_28d: "table",
+        gsc_top_pages_28d: "table",
+      },
+    );
+
+    // Breakdowns are typed tables with the API's numbers, unrounded.
+    const table = facts.get("gsc_top_queries_28d")?.value as FactTable;
+    assert.deepEqual(
+      table.columns.map((c) => [c.key, c.type]),
+      [
+        ["query", "identifier"],
+        ["clicks", "count"],
+        ["impressions", "count"],
+        ["ctr", "ratio"],
+        ["position", "rank"],
+      ],
+    );
+    assert.equal(table.rows.length, 10);
+    assert.equal(table.complete, true);
+    const { keys: _keys, ...apiRow } = row("query 0", 12);
+    void _keys;
+    assert.deepEqual(table.rows[0], { query: "query 0", ...apiRow });
+    const pagesTable = facts.get("gsc_top_pages_28d")?.value as FactTable;
+    assert.equal(pagesTable.columns[0]!.key, "page");
+    assert.equal(pagesTable.rows.length, 3);
 
     // One totals query + one page per dimension, all final data, all read-only.
     const queries = fetch.calls.filter((c) => c.url.includes("searchAnalytics"));
@@ -315,8 +354,9 @@ describe("search console adapter: sync", () => {
     assert.equal(facts.get("gsc_pages_count_28d")?.value, 0);
     assert.equal(facts.has("gsc_ctr_28d"), false, "no invented CTR");
     assert.equal(facts.has("gsc_avg_position_28d"), false, "no invented position");
-    assert.equal(facts.get("gsc_top_queries_28d")?.value, "None in period");
-    assert.equal(facts.get("gsc_top_pages_28d")?.value, "None in period");
+    assert.equal(facts.get("gsc_top_queries_28d")?.valueText, "None in period");
+    assert.equal(facts.get("gsc_top_pages_28d")?.valueText, "None in period");
+    assert.deepEqual((facts.get("gsc_top_pages_28d")?.value as FactTable).rows, []);
   });
 
   it("paginates until a short page", async () => {
@@ -366,7 +406,10 @@ describe("search console adapter: sync", () => {
     assert.equal(facts.has("gsc_queries_count_28d"), false);
     assert.equal(facts.get("gsc_pages_count_28d")?.value, 4);
     // Top list is still exact (rows come back sorted by clicks).
-    assert.match(String(facts.get("gsc_top_queries_28d")?.value), /^query 0 — 30 clicks/);
+    assert.match(String(facts.get("gsc_top_queries_28d")?.valueText), /^query 0 — 30 clicks/);
+    // The provider capped pagination: the table says so.
+    assert.equal((facts.get("gsc_top_queries_28d")?.value as FactTable).complete, false);
+    assert.deepEqual(validateConnectorFacts(adapter, result.facts), []);
     const queryCalls = fetch.calls.filter(
       (c) => c.url.includes("searchAnalytics") && body(c.init).dimensions?.[0] === "query",
     );

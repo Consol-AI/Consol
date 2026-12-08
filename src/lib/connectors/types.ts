@@ -6,6 +6,11 @@
  * See docs/connectors.md for the developer guide.
  */
 import type { ConnectorErrorCode } from "@/lib/connectors/errors";
+import type {
+  FactTable,
+  FactValueOptions,
+  FactValueType,
+} from "@/lib/facts/value-types";
 
 export type { ConnectorErrorCode } from "@/lib/connectors/errors";
 
@@ -116,7 +121,19 @@ export type ConnectorFactWrite = {
   name: string;
   description?: string;
   unit?: string;
-  value: number | string | boolean;
+  /**
+   * What kind of data `value` is. The sync fails if the value breaks the
+   * type's rules (see src/lib/facts/value-types.ts).
+   */
+  valueType: FactValueType;
+  valueOptions?: FactValueOptions;
+  /** A scalar, or a `FactTable` for `valueType: "table"` breakdowns. */
+  value: number | string | boolean | FactTable;
+  /**
+   * Prompt text to store instead of the generated one, e.g. a table's
+   * `"; "`-joined line. Optional.
+   */
+  valueText?: string;
   /** Inclusive period the value covers (`YYYY-MM-DD`). */
   periodStart: string;
   periodEnd: string;

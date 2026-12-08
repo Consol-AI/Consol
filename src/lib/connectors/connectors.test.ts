@@ -27,7 +27,7 @@ import {
   syncWindowDaysFor,
   userFacingSyncError,
 } from "@/lib/connectors/sync";
-import type { OAuth2AuthSpec } from "@/lib/connectors/types";
+import type { ConnectorFactWrite, OAuth2AuthSpec } from "@/lib/connectors/types";
 
 const HOUR = 60 * 60 * 1000;
 const NOW = new Date("2026-12-07T12:00:00.000Z");
@@ -293,7 +293,13 @@ describe("scopes", () => {
 });
 
 describe("facts validation", () => {
-  const base = { name: "Clicks", value: 1, periodStart: "2026-11-01", periodEnd: "2026-11-28" };
+  const base = {
+    name: "Clicks",
+    valueType: "count" as const,
+    value: 1,
+    periodStart: "2026-11-01",
+    periodEnd: "2026-11-28",
+  };
   it("enforces prefix, key shape, values and periods", () => {
     assert.deepEqual(validateConnectorFacts({ factKeyPrefix: "fk_" }, [{ ...base, key: "fk_clicks" }]), []);
     const problems = validateConnectorFacts({ factKeyPrefix: "fk_" }, [
@@ -304,6 +310,40 @@ describe("facts validation", () => {
       { ...base, key: "fk_date", periodEnd: "2026-02-30" },
     ]);
     assert.equal(problems.length, 5);
+  });
+
+  it("checks each value against its declared type and names the key", () => {
+    const table = (columns: number, rows: number) => ({
+      columns: Array.from({ length: columns }, (_, i) => ({
+        key: `c${i}`,
+        label: `C${i}`,
+        type: i === 0 ? ("identifier" as const) : ("count" as const),
+      })),
+      rows: Array.from({ length: rows }, (_, r) => ({ c0: `row ${r}` })),
+    });
+    const ok = validateConnectorFacts({ factKeyPrefix: "fk_" }, [
+      { ...base, key: "fk_ctr", valueType: "ratio", value: 0.004287 },
+      { ...base, key: "fk_pos", valueType: "rank", value: 8.7 },
+      { ...base, key: "fk_top", valueType: "table", value: table(5, 10) },
+      { ...base, key: "fk_prop", valueType: "identifier", value: "sc-domain:example.com" },
+    ]);
+    assert.deepEqual(ok, []);
+
+    const cases: Array<[string, Partial<ConnectorFactWrite>]> = [
+      ["fk_missing", { valueType: undefined as unknown as "count" }],
+      ["fk_ratio", { valueType: "ratio", value: 1.4 }],
+      ["fk_count", { valueType: "count", value: 2.5 }],
+      ["fk_cols", { valueType: "table", value: table(9, 1) }],
+      ["fk_rows", { valueType: "table", value: table(2, 26) }],
+      ["fk_cur", { valueType: "currency", value: 10 }],
+    ];
+    for (const [key, override] of cases) {
+      const problems = validateConnectorFacts({ factKeyPrefix: "fk_" }, [
+        { ...base, key, ...override } as ConnectorFactWrite,
+      ]);
+      assert.equal(problems.length, 1, `${key}: ${problems.join(" | ")}`);
+      assert.match(problems[0]!, new RegExp(key));
+    }
   });
 });
 

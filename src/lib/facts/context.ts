@@ -2,9 +2,9 @@
  * Prompt section for authoritative figures. Always include every hydrated
  * metric (workspaces rarely have many) so agents don't invent numbers.
  */
-import { formatFactValue } from "@/lib/facts/sources";
 import { listEnabledMetricsWithValues } from "@/lib/facts/store";
 import type { SemanticMetric } from "@/lib/facts/types";
+import { promptTypeLine, typedValueText } from "@/lib/facts/value-types";
 
 export type FactsContext = {
   text: string;
@@ -40,15 +40,17 @@ function formatPeriod(metric: SemanticMetric): string {
 export function formatMetricBlock(metric: SemanticMetric): string {
   const value =
     metric.valueText ||
-    formatFactValue(metric.value, metric.unit) ||
+    typedValueText(metric.valueType, metric.value, metric.unit, metric.valueOptions) ||
     "(no value)";
+  const typeLine = promptTypeLine(metric.valueType, metric.valueOptions);
   const lines = [
     `### ${metric.name} (\`${metric.key}\`)`,
     `- **Value:** ${value}`,
+    typeLine ? `- **Type:** ${typeLine}` : "",
     formatPeriod(metric),
     metric.asOf ? `- **As of:** ${metric.asOf}` : "",
     metric.description ? `- **Meaning:** ${metric.description}` : "",
-    metric.unit && !metric.valueText?.endsWith(metric.unit)
+    metric.unit && !value.endsWith(metric.unit)
       ? `- **Unit:** ${metric.unit}`
       : "",
     metric.hydratedAt ? `- **Hydrated:** ${metric.hydratedAt}` : "",

@@ -58,6 +58,7 @@ const fakeAdapter: ConnectorAdapter = {
           name: "Clicks (28 days)",
           description: "Total clicks in the window.",
           unit: "clicks",
+          valueType: "count",
           value: 4321,
           periodStart: range.start,
           periodEnd: range.end,

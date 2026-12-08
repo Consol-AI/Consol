@@ -83,13 +83,17 @@ export const templateConnector = defineConnector({
       ctx,
       `/summary?start=${range.start}&end=${range.end}`,
     );
-    // Aggregates only (≤ 25 facts). Row-level data does not belong in Facts.
+    // Aggregates only (≤ 25 facts). Row-level data does not belong in Facts;
+    // a top-N breakdown is ONE fact with `valueType: "table"`.
     const facts: ConnectorFactWrite[] = [
       {
         key: "tpl_visits_window",
         name: `Visits (last ${28} days)`,
         description: "TODO: precise definition Forge can rely on.",
         unit: "visits",
+        // TODO: the kind of data (count, ratio, rank, duration, table, …);
+        // see src/lib/facts/value-types.ts. The sync fails on a mismatch.
+        valueType: "count",
         value: summary.visits,
         periodStart: range.start,
         periodEnd: range.end,
@@ -98,6 +102,7 @@ export const templateConnector = defineConnector({
         key: "tpl_conversions_window",
         name: `Conversions (last ${28} days)`,
         unit: "conversions",
+        valueType: "count",
         value: summary.conversions,
         periodStart: range.start,
         periodEnd: range.end,

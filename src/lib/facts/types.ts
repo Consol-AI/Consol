@@ -3,6 +3,19 @@
  * Agents get these as authoritative figures so they don't invent numbers.
  */
 
+import type { FactValueOptions, FactValueType } from "@/lib/facts/value-types";
+
+export type {
+  FactDirection,
+  FactDurationUnit,
+  FactScalarValueType,
+  FactTable,
+  FactTableCell,
+  FactTableColumn,
+  FactValueOptions,
+  FactValueType,
+} from "@/lib/facts/value-types";
+
 /**
  * `connector` facts are written only by the connector framework
  * (src/lib/connectors) and are read-only in the facts UI.
@@ -39,6 +52,9 @@ export type SemanticMetric = {
   tags: string[];
   sourceKind: FactSourceKind;
   sourceConfig: FactSourceConfig;
+  /** What kind of data the value is (count, ratio, table, …). */
+  valueType: FactValueType;
+  valueOptions: FactValueOptions;
   scheduleCron: string | null;
   scheduleTimezone: string;
   enabled: boolean;
@@ -66,6 +82,8 @@ export type SemanticMetricRun = {
   id: string;
   metricId: string;
   status: "ok" | "error";
+  /** Type when the run was written; null for runs from before types. */
+  valueType: FactValueType | null;
   value: unknown | null;
   valueText: string | null;
   asOf: string | null;
@@ -83,6 +101,12 @@ export type FactWriteInput = {
   tags?: string[];
   sourceKind: FactSourceKind;
   sourceConfig?: FactSourceConfig;
+  /**
+   * Required by the facts editor. Programmatic callers may omit it: creates
+   * infer it from the value, updates keep the existing type.
+   */
+  valueType?: FactValueType;
+  valueOptions?: FactValueOptions;
   scheduleCron?: string | null;
   scheduleTimezone?: string;
   enabled?: boolean;

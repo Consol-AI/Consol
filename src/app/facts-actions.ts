@@ -11,6 +11,8 @@ import {
   getMetric,
   hydrateMetric,
   isEditableFactSourceKind,
+  isFactValueType,
+  parseTypedInput,
   updateMetric,
   type FactSourceConfig,
   type FactSourceKind,
@@ -29,29 +31,29 @@ async function viewerOrg() {
 
 export type FactFormState = { error: string | null };
 
-function parseManualValue(raw: string): unknown {
-  const text = raw.trim();
-  if (!text) return undefined;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
-  }
-}
+const OPTION_FIELDS = [
+  "decimals",
+  "direction",
+  "currency",
+  "durationUnit",
+  "trueLabel",
+  "falseLabel",
+] as const;
 
-function parseStaticValue(raw: string): unknown {
-  const text = raw.trim();
-  if (!text) return "";
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return text;
+/** `opt_*` form fields → raw options (the store keeps only valid ones per type). */
+function formValueOptions(formData: FormData): Record<string, string> {
+  const options: Record<string, string> = {};
+  for (const field of OPTION_FIELDS) {
+    const raw = formData.get(`opt_${field}`);
+    if (typeof raw === "string" && raw.trim()) options[field] = raw.trim();
   }
+  return options;
 }
 
 function formSourceConfig(
   formData: FormData,
   kind: FactSourceKind,
+  staticValue: unknown,
 ): FactSourceConfig {
   if (kind === "http") {
     const headers: Record<string, string> = {};
@@ -64,9 +66,7 @@ function formSourceConfig(
       ...(Object.keys(headers).length ? { headers } : {}),
     };
   }
-  if (kind === "static") {
-    return { value: parseStaticValue(String(formData.get("staticValue") ?? "")) };
-  }
+  if (kind === "static") return { value: staticValue };
   return {} as Record<string, never>;
 }
 
@@ -85,7 +85,25 @@ export async function saveFactAction(
   const scheduleTimezone =
     String(formData.get("scheduleTimezone") ?? "").trim() || "UTC";
   const enabled = formData.get("enabled") === "1";
-  const manualValue = parseManualValue(String(formData.get("manualValue") ?? ""));
+
+  const valueTypeRaw = String(formData.get("valueType") ?? "");
+  if (!isFactValueType(valueTypeRaw)) {
+    return { error: "Choose a type for this fact." };
+  }
+  const valueType = valueTypeRaw;
+  // Parse by the chosen type, never by guessing from the text.
+  let manualValue: unknown;
+  let staticValue: unknown;
+  if (sourceKind === "manual") {
+    const parsed = parseTypedInput(valueType, String(formData.get("manualValue") ?? ""));
+    if (!parsed.ok) return { error: `Value: ${parsed.error}.` };
+    manualValue = parsed.value;
+  } else if (sourceKind === "static") {
+    const parsed = parseTypedInput(valueType, String(formData.get("staticValue") ?? ""));
+    if (!parsed.ok) return { error: `Static value: ${parsed.error}.` };
+    if (parsed.value === undefined) return { error: "Static sources need a value." };
+    staticValue = parsed.value;
+  }
 
   try {
     const input = {
@@ -95,7 +113,9 @@ export async function saveFactAction(
       unit: String(formData.get("unit") ?? ""),
       tags: normalizeTags(String(formData.get("tags") ?? "")),
       sourceKind,
-      sourceConfig: formSourceConfig(formData, sourceKind),
+      sourceConfig: formSourceConfig(formData, sourceKind, staticValue),
+      valueType,
+      valueOptions: formValueOptions(formData),
       scheduleCron,
       scheduleTimezone,
       enabled,
@@ -155,6 +175,21 @@ export async function hydrateFactAction(
     return { error: result.run.error || "Hydrate failed.", ok: false };
   }
   return { error: null, ok: true };
+}
+
+/** Queue a sync of the connector behind a group of connector facts. */
+export async function syncConnectorFactsAction(
+  _prev: HydrateFactState,
+  formData: FormData,
+): Promise<HydrateFactState> {
+  const { org } = await viewerOrg();
+  const connectorKey = String(formData.get("connectorKey") ?? "").trim();
+  if (!connectorKey) return { error: "Connector not found.", ok: false };
+  const queued = await syncConnectorNow(org.id, connectorKey).catch(() => ({
+    ok: false as const,
+    error: "Connector not available.",
+  }));
+  return queued.ok ? { error: null, ok: true } : { error: queued.error, ok: false };
 }
 
 export async function hydrateAllFactsAction(): Promise<HydrateFactState> {
