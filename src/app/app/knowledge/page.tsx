@@ -1,12 +1,15 @@
 import Link from "next/link";
 import { BookOpen, Plus, Search, X } from "lucide-react";
 import { ImportNotes } from "@/components/knowledge/import-notes";
+import { buttonVariants } from "@/components/ui/button";
+import { SpacePageHeader } from "@/components/workspace/space-page-header";
 import { requirePageViewer } from "@/lib/auth";
 import { assertOrgAccess, ensureWorkspace } from "@/lib/factory";
 import { formatRelativeTime } from "@/lib/issues/stage-meta";
 import { knowledgeBaseForOrg, PINNED_TAG } from "@/lib/knowledge";
 import { normalizeTags } from "@/lib/knowledge/markdown";
 import { searchDocuments } from "@/lib/knowledge/search";
+import { resolveActiveWorkspace } from "@/lib/workspace";
 import { cn } from "@/lib/utils";
 
 function knowledgeHref(params: { q?: string; tag?: string }): string {
@@ -33,37 +36,49 @@ export default async function KnowledgePage({
   const q = (params.q ?? "").trim().slice(0, 200);
   const tag = normalizeTags(params.tag ?? "")[0];
 
-  const documents = await knowledgeBaseForOrg(org.id).list();
+  const [documents, active] = await Promise.all([
+    knowledgeBaseForOrg(org.id).list(),
+    resolveActiveWorkspace({
+      organizationId: org.id,
+      actorSub: viewer.sub,
+    }),
+  ]);
   const hits = searchDocuments(documents, q, {
     tags: tag ? [tag] : undefined,
     limit: 100,
   });
   const allTags = [...new Set(documents.flatMap((doc) => doc.tags))].sort();
+  const spaceName = active.id ? active.name : org.name;
 
   return (
-    <div className="mx-auto w-full max-w-[760px] space-y-5 px-5 py-6 md:px-8 md:py-8">
-      <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
-            Knowledge
-          </h1>
-          <p className="mt-1 max-w-xl text-[13px] text-[var(--console-muted)]">
-            Markdown notes your agents can use. Agent stages and Forge chat
-            search these notes and pull the relevant ones into their prompt.
-            Tag a note <code className="rounded bg-[var(--console-panel)] px-1 text-[12px]">{PINNED_TAG}</code>{" "}
+    <div className="flex min-h-0 flex-1 flex-col">
+      <SpacePageHeader
+        spaceName={spaceName}
+        crumbs={[{ label: "Knowledge" }]}
+        title="Knowledge"
+        favoriteId="knowledge"
+        description={
+          <>
+            Markdown notes your agents can use. Tag a note{" "}
+            <code className="rounded bg-muted px-1 text-[11px]">
+              {PINNED_TAG}
+            </code>{" "}
             to include it every time.
-          </p>
-        </div>
-        <Link
-          href="/app/knowledge/new"
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-2.5 text-[12px] font-medium text-primary-foreground transition hover:bg-[var(--console-accent-hover)]"
-        >
-          <Plus className="size-3.5" />
-          New note
-        </Link>
-      </div>
+          </>
+        }
+        actions={
+          <Link
+            href="/app/knowledge/new"
+            className={cn(buttonVariants({ size: "sm" }))}
+          >
+            <Plus className="size-3.5" />
+            New note
+          </Link>
+        }
+      />
 
-      <section className="overflow-hidden rounded-xl bg-[var(--console-surface)] shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]">
+      <div className="mx-auto w-full max-w-[760px] space-y-5 px-5 py-5 md:px-7 md:py-6">
+      <section className="overflow-hidden rounded-lg border border-border bg-card">
         <form
           action="/app/knowledge"
           className="flex items-center gap-2 border-b border-[var(--console-line)] px-4 py-2"
@@ -142,12 +157,13 @@ export default async function KnowledgePage({
         )}
       </section>
 
-      <section className="rounded-xl bg-[var(--console-surface)] px-4 py-3 shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]">
-        <h2 className="mb-2 text-[13px] font-semibold text-[var(--console-ink)]">
+      <section className="rounded-lg border border-border bg-card px-4 py-3">
+        <h2 className="mb-2 text-[13px] font-semibold text-foreground">
           Import markdown
         </h2>
         <ImportNotes />
       </section>
+      </div>
     </div>
   );
 }
