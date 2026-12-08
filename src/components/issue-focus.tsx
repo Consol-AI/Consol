@@ -30,7 +30,6 @@ import {
   card,
   scriptVerbs,
 } from "@/components/agent-activity";
-import { AiPanel } from "@/components/ai-panel";
 import { FlowControls } from "@/components/flow-controls";
 import { LiveRefresh } from "@/components/live-refresh";
 import { Markdown } from "@/components/markdown";
@@ -56,7 +55,6 @@ import {
   stageProgressState,
 } from "@/lib/issues/stage-meta";
 import type {
-  Message,
   Stage,
   StageRunEvent,
   StageTransition,
@@ -66,25 +64,20 @@ import type { AgentRun } from "@/lib/integrations/agent-runs-shared";
 import { isActiveAgentRunStatus } from "@/lib/integrations/agent-runs-shared";
 import type { WorkItemExternalLink } from "@/lib/integrations";
 import type { WorkItemJobState } from "@/lib/jobs/queue";
-import type { ModelOption } from "@/lib/models";
 import { cn } from "@/lib/utils";
 
 type Props = {
-  processId: string;
   item: WorkItem;
   stages: Stage[];
   transitions: StageTransition[];
   flowBacked: boolean;
   runEvents: StageRunEvent[];
-  messages: Message[];
   externalLinks?: WorkItemExternalLink[];
   agentRuns?: AgentRun[];
   flowInputs?: { key: string; label: string }[];
   /** Background-work marker from the server render (see /api/work/activity). */
   activity?: { stamp: string; active: boolean };
   jobState?: WorkItemJobState;
-  modelOptions?: ModelOption[];
-  defaultModelRef?: string | null;
 };
 
 function titleCase(value: string): string {
@@ -92,20 +85,16 @@ function titleCase(value: string): string {
 }
 
 export function IssueFocus({
-  processId,
   item,
   stages,
   transitions,
   flowBacked,
   runEvents,
-  messages,
   externalLinks = [],
   agentRuns = [],
   flowInputs = [],
   activity = { stamp: "", active: false },
   jobState = { active: null, failed: null },
-  modelOptions = [],
-  defaultModelRef = null,
 }: Props) {
   const router = useRouter();
   const [title, setTitle] = useState(item.title);
@@ -239,7 +228,7 @@ export function IssueFocus({
   const activityCount = runEvents.length;
 
   return (
-    <div className="space-y-4 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
+    <div className="space-y-4">
       <LiveRefresh workItemId={item.id} active={pollActive} stamp={activity.stamp} />
 
       <header className="animate-rise space-y-2.5">
@@ -309,38 +298,33 @@ export function IssueFocus({
         </div>
       ) : null}
 
-      {/* At xl the grid takes the remaining viewport height and each column
-          scrolls on its own, side by side — no nested scroll areas. Below xl
-          it is a single column and only the page scrolls. */}
-      <div className="grid gap-4 xl:min-h-[28rem] xl:flex-1 xl:grid-cols-[minmax(0,1fr)_21rem] xl:grid-rows-[minmax(0,1fr)]">
-        {/* -m-1/p-1 keeps card rings from being clipped by the scroll box. */}
-        <div className="min-w-0 space-y-4 xl:-m-1 xl:overflow-y-auto xl:overscroll-contain xl:p-1">
-          <NowPanel
-            item={item}
-            current={current}
-            ordered={ordered}
-            flowBacked={flowBacked}
-            outcomes={outcomes}
-            runEvents={runEvents}
-            outputs={outputs}
-            prLinks={prLinks}
-            latestAgentRun={latestAgentRun}
-            agentRunActive={agentRunActive}
-            jobState={jobState}
-            pending={pending}
-            pendingAction={pendingAction}
-            onAdvance={onAdvance}
-            onMove={onMove}
-          />
+      <div className="space-y-4">
+        <NowPanel
+          item={item}
+          current={current}
+          ordered={ordered}
+          flowBacked={flowBacked}
+          outcomes={outcomes}
+          runEvents={runEvents}
+          outputs={outputs}
+          prLinks={prLinks}
+          latestAgentRun={latestAgentRun}
+          agentRunActive={agentRunActive}
+          jobState={jobState}
+          pending={pending}
+          pendingAction={pendingAction}
+          onAdvance={onAdvance}
+          onMove={onMove}
+        />
 
-          <section className={card}>
-            <Tabs
-              value={detailTab}
-              onValueChange={(value) => {
-                if (value != null) setDetailTab(String(value));
-              }}
-              className="gap-0"
-            >
+        <section className={card}>
+          <Tabs
+            value={detailTab}
+            onValueChange={(value) => {
+              if (value != null) setDetailTab(String(value));
+            }}
+            className="gap-0"
+          >
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--console-line)] px-3 py-2">
                 <TabsList
                   variant="line"
@@ -525,26 +509,6 @@ export function IssueFocus({
               </div>
             ) : null}
           </section>
-        </div>
-
-        <aside className={cn(card, "flex min-h-0 flex-col")}>
-          <div className="border-b border-[var(--console-line)] px-4 py-2.5">
-            <p className="text-[13px] font-medium text-[var(--console-ink)]">
-              Discussion
-            </p>
-          </div>
-          <div className="flex min-h-0 flex-1 flex-col">
-            <AiPanel
-              processId={processId}
-              workItemId={item.id}
-              initialMessages={messages}
-              title="Discussion"
-              embedded
-              modelOptions={modelOptions}
-              defaultModelRef={defaultModelRef}
-            />
-          </div>
-        </aside>
       </div>
     </div>
   );

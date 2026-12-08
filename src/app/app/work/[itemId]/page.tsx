@@ -5,7 +5,6 @@ import { requirePageViewer } from "@/lib/auth";
 import {
   assertProcessAccess,
   getWorkItem,
-  listMessages,
   listStageRunEvents,
   listStageTransitions,
   listStages,
@@ -17,10 +16,6 @@ import { getTrigger } from "@/lib/flows/triggers";
 import { listWorkItemExternalLinks } from "@/lib/integrations";
 import { listAgentRunsForWorkItem } from "@/lib/integrations/agent-runs";
 import { workActivity, workItemJobState } from "@/lib/jobs/queue";
-import {
-  getActiveModelRef,
-  listConfiguredModelOptions,
-} from "@/lib/models";
 
 /** `work_items.origin` is JSONB; tolerate strings and non-string values. */
 function parseOrigin(raw: unknown): Record<string, string> | null {
@@ -58,7 +53,6 @@ export default async function WorkItemPage({
   const [
     stages,
     transitions,
-    itemMessages,
     runEvents,
     externalLinks,
     agentRuns,
@@ -67,7 +61,6 @@ export default async function WorkItemPage({
   ] = await Promise.all([
     listStages(process.id),
     listStageTransitions(process.id),
-    listMessages({ workItemId: item.id }),
     listStageRunEvents(item.id),
     listWorkItemExternalLinks(item.id),
     listAgentRunsForWorkItem(item.id),
@@ -91,9 +84,7 @@ export default async function WorkItemPage({
   const triggerName = startedBy?.name ?? origin?.trigger_name ?? null;
 
   return (
-    // At xl the page fits the viewport (like the work list) so only the two
-    // columns inside IssueFocus scroll — never the page around them.
-    <div className="mx-auto w-full max-w-[1100px] space-y-3 px-5 py-5 md:px-8 md:py-6 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
+    <div className="mx-auto w-full max-w-[820px] space-y-3 px-5 py-5 md:px-8 md:py-6">
       <div className="animate-rise flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[12px] text-[var(--console-faint)]">
         <Link
           href="/app/work"
@@ -129,20 +120,16 @@ export default async function WorkItemPage({
         </details>
       ) : null}
       <IssueFocus
-        processId={process.id}
         item={item}
         stages={stages}
         transitions={transitions}
         flowBacked={flowBacked}
         runEvents={runEvents}
-        messages={itemMessages}
         externalLinks={externalLinks}
         agentRuns={agentRuns}
         activity={activity}
         jobState={jobState}
         flowInputs={flow?.inputs ?? []}
-        modelOptions={listConfiguredModelOptions()}
-        defaultModelRef={getActiveModelRef()}
       />
     </div>
   );
