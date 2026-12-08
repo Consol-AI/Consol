@@ -264,6 +264,79 @@ export async function updateWorkItemAction(formData: FormData) {
   revalidateWorkPaths({ itemId });
 }
 
+async function assertMeetingAccess(meetingId: string, actorSub: string) {
+  const { getMeeting } = await import("@/lib/meetings");
+  const meeting = await getMeeting(meetingId);
+  if (!meeting) throw new Error("Meeting not found");
+  const process = await assertProcessAccess(meeting.process_id, actorSub);
+  if (!process) throw new Error("Forbidden");
+  return meeting;
+}
+
+/** Confirm one of the AI-suggested meeting slots. */
+export async function confirmMeetingSlotAction(input: {
+  meetingId: string;
+  slotStart: string;
+}) {
+  const viewer = await requireViewer();
+  await assertMeetingAccess(input.meetingId, viewer.sub);
+  const { confirmMeetingSlot } = await import("@/lib/meetings");
+  const meeting = await confirmMeetingSlot({
+    meetingId: input.meetingId,
+    slotStart: input.slotStart,
+    actorSub: viewer.sub,
+  });
+  revalidateWorkPaths({ itemId: meeting.work_item_id });
+  return meeting;
+}
+
+/** Start the AI meeting immediately (skip waiting for the scheduled slot). */
+export async function startMeetingNowAction(input: { meetingId: string }) {
+  const viewer = await requireViewer();
+  await assertMeetingAccess(input.meetingId, viewer.sub);
+  const { startMeetingNow } = await import("@/lib/meetings");
+  const meeting = await startMeetingNow({
+    meetingId: input.meetingId,
+    actorSub: viewer.sub,
+  });
+  revalidateWorkPaths({ itemId: meeting.work_item_id });
+  return meeting;
+}
+
+/** Persist topic covered/notes while discussing. */
+export async function updateMeetingTopicsAction(input: {
+  meetingId: string;
+  topics: import("@/lib/meetings").MeetingTopic[];
+}) {
+  const viewer = await requireViewer();
+  await assertMeetingAccess(input.meetingId, viewer.sub);
+  const { updateMeetingTopics } = await import("@/lib/meetings");
+  const meeting = await updateMeetingTopics({
+    meetingId: input.meetingId,
+    topics: input.topics,
+  });
+  revalidateWorkPaths({ itemId: meeting.work_item_id });
+  return meeting;
+}
+
+/** Mark the meeting completed before the work-item gate advances. */
+export async function finishMeetingAction(input: {
+  meetingId: string;
+  outcome: "approve" | "reject";
+  feedback?: string;
+}) {
+  const viewer = await requireViewer();
+  await assertMeetingAccess(input.meetingId, viewer.sub);
+  const { completeMeeting } = await import("@/lib/meetings");
+  const meeting = await completeMeeting({
+    meetingId: input.meetingId,
+    outcome: input.outcome,
+    feedback: input.feedback,
+  });
+  revalidateWorkPaths({ itemId: meeting.work_item_id });
+  return meeting;
+}
+
 export type FlowControlResult = {
   ok: boolean;
   summary: string;
