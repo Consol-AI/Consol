@@ -1,6 +1,6 @@
 import { cn } from "@/lib/utils";
 
-/** Consol logo mark: indigo→violet tile with a white core. */
+/** Consol logo mark: ClickUp-style violet tile with a white core. */
 export function BrandMark({
   className,
   glow = false,
@@ -12,8 +12,8 @@ export function BrandMark({
     <span
       aria-hidden
       className={cn(
-        "grid size-6 shrink-0 place-items-center rounded-md bg-gradient-to-br from-indigo-400 to-violet-600",
-        glow && "shadow-[0_0_16px_rgb(129_140_248/0.5)]",
+        "grid size-6 shrink-0 place-items-center rounded-md bg-gradient-to-br from-[#8b7cf0] to-[#6954e8]",
+        glow && "shadow-[0_0_16px_rgb(123_104_238/0.45)]",
         className,
       )}
     >

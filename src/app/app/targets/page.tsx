@@ -40,7 +40,7 @@ export default async function TargetsPage() {
         </div>
         <Link
           href="/app/targets/new"
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--console-ink)] px-2.5 text-[12px] font-medium text-white transition hover:bg-[var(--console-accent)]"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-2.5 text-[12px] font-medium text-primary-foreground transition hover:bg-[var(--console-accent-hover)]"
         >
           <Plus className="size-3.5" />
           New target
@@ -62,7 +62,7 @@ export default async function TargetsPage() {
           </p>
           <Link
             href="/app/targets/new"
-            className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--console-ink)] px-3 text-[12px] font-medium text-white hover:bg-[var(--console-accent)]"
+            className="mt-4 inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-3 text-[12px] font-medium text-primary-foreground hover:bg-[var(--console-accent-hover)]"
           >
             Create a target
           </Link>

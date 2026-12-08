@@ -1014,7 +1014,7 @@ function FlowEditorInner({
             Save draft
           </Button>
           <Button
-            className="h-8 bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
+            className="h-8 bg-primary text-[12px] text-primary-foreground hover:bg-[var(--console-accent-hover)]"
             disabled={Boolean(saving) || readOnly || errorCount > 0}
             title={errorCount > 0 ? "Fix errors to activate" : undefined}
             onClick={() => void save("active")}
@@ -1216,7 +1216,7 @@ function FlowEditorInner({
                 <Button variant="outline" className="h-8 border-[var(--console-line)] bg-white text-[12px]" onClick={rejectProposal}>
                   Reject
                 </Button>
-                <Button className="h-8 bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]" onClick={acceptProposal}>
+                <Button className="h-8 bg-primary text-[12px] text-primary-foreground hover:bg-[var(--console-accent-hover)]" onClick={acceptProposal}>
                   <Check />
                   Accept
                 </Button>

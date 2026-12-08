@@ -56,7 +56,7 @@ export default async function KnowledgePage({
         </div>
         <Link
           href="/app/knowledge/new"
-          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-[var(--console-ink)] px-2.5 text-[12px] font-medium text-white transition hover:bg-[var(--console-accent)]"
+          className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-primary px-2.5 text-[12px] font-medium text-primary-foreground transition hover:bg-[var(--console-accent-hover)]"
         >
           <Plus className="size-3.5" />
           New note
@@ -87,7 +87,7 @@ export default async function KnowledgePage({
                 className={cn(
                   "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] transition",
                   t === tag
-                    ? "bg-[var(--console-ink)] text-white"
+                    ? "bg-primary text-primary-foreground"
                     : "bg-[var(--console-panel)] text-[var(--console-muted)] hover:text-[var(--console-ink)]",
                 )}
               >

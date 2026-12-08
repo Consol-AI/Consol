@@ -64,7 +64,7 @@ export default async function FlowDetailPage({
             </Button>
           </form>
           <Link href={`/app/work/new?flow=${flow.key}`}>
-            <Button className="h-9 gap-1.5 bg-[var(--console-ink)] text-[13px] text-white hover:bg-[var(--console-accent)]">
+            <Button className="h-9 gap-1.5 bg-primary text-[13px] text-primary-foreground hover:bg-[var(--console-accent-hover)]">
               Start in Work
               <ArrowRight className="size-3.5" />
             </Button>

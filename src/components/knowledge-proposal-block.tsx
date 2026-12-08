@@ -299,7 +299,7 @@ export function KnowledgeProposalBlock({ proposal, onChange, onMessage }: Props)
             <Button
               type="button"
               size="sm"
-              className="h-8 gap-1 bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
+              className="h-8 gap-1 bg-primary text-[12px] text-primary-foreground hover:bg-[var(--console-accent-hover)]"
               onClick={save}
               disabled={!canSave || Boolean(busy)}
               title={canSave ? undefined : "Add a title and body first"}

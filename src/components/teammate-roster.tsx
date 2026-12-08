@@ -37,7 +37,7 @@ export function TeammateRoster({ teammates }: { teammates: TeammateRecord[] }) {
         <Link href="/app/teammates/new">
           <Button
             size="sm"
-            className="animate-rise h-8 gap-1.5 rounded-md bg-[var(--console-ink)] px-3 text-[12px] text-white hover:bg-[var(--console-accent)]"
+            className="animate-rise h-8 gap-1.5 rounded-md bg-primary px-3 text-[12px] text-primary-foreground hover:bg-[var(--console-accent-hover)]"
           >
             <Plus className="size-3.5" aria-hidden />
             Create teammate
@@ -63,7 +63,7 @@ export function TeammateRoster({ teammates }: { teammates: TeammateRecord[] }) {
               <Link href="/app/teammates/new" className="mt-5 inline-block">
                 <Button
                   size="sm"
-                  className="h-8 rounded-md bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
+                  className="h-8 rounded-md bg-primary text-[12px] text-primary-foreground hover:bg-[var(--console-accent-hover)]"
                 >
                   Create teammate
                 </Button>

@@ -322,7 +322,7 @@ export function WorkProposalBlock({
             <Button
               type="button"
               size="sm"
-              className="h-8 gap-1 bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
+              className="h-8 gap-1 bg-primary text-[12px] text-primary-foreground hover:bg-[var(--console-accent-hover)]"
               onClick={start}
               disabled={!complete || Boolean(busy)}
               title={complete ? undefined : "Fill in the required fields first"}

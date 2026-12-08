@@ -132,7 +132,7 @@ export function StartWorkFlowWizard({
             className={cn(
               "rounded-full px-2.5 py-1",
               step === id
-                ? "bg-[var(--console-ink)] text-white"
+                ? "bg-primary text-primary-foreground"
                 : "bg-[var(--console-panel)]",
             )}
           >
@@ -243,7 +243,7 @@ export function StartWorkFlowWizard({
               <Button
                 type="button"
                 disabled={!detailsValid()}
-                className="h-9 bg-[var(--console-ink)] text-[13px] text-white hover:bg-[var(--console-accent)]"
+                className="h-9 bg-primary text-[13px] text-primary-foreground hover:bg-[var(--console-accent-hover)]"
                 onClick={() => deriveStrategy()}
               >
                 Continue
@@ -321,7 +321,7 @@ export function StartWorkFlowWizard({
                   <Button
                     type="button"
                     disabled={deriving}
-                    className="h-9 bg-[var(--console-ink)] text-[13px] text-white hover:bg-[var(--console-accent)]"
+                    className="h-9 bg-primary text-[13px] text-primary-foreground hover:bg-[var(--console-accent-hover)]"
                     onClick={() => decide("strategy")}
                   >
                     {strategy.reviewRequired ? "Approve & use strategy" : "Use strategy"}
@@ -396,7 +396,7 @@ export function StartWorkFlowWizard({
               <Button
                 type="submit"
                 disabled={pending}
-                className="h-9 gap-1.5 bg-[var(--console-ink)] text-[13px] text-white hover:bg-[var(--console-accent)]"
+                className="h-9 gap-1.5 bg-primary text-[13px] text-primary-foreground hover:bg-[var(--console-accent-hover)]"
               >
                 {pending ? (
                   <Loader2 className="size-3.5 animate-spin" />

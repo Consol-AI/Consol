@@ -25,14 +25,14 @@ export function HomeQuickStart() {
   return (
     <div className="flex flex-col gap-2.5">
       <form
-        className="flex items-center gap-2 rounded-xl bg-white p-1.5 pl-3 shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)] focus-within:ring-[var(--console-accent)]"
+        className="flex items-center gap-2 rounded-lg border border-border bg-card p-1.5 pl-3 shadow-none focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50"
         onSubmit={(e) => {
           e.preventDefault();
           start(text);
         }}
       >
         <Sparkles
-          className="size-3.5 shrink-0 text-[var(--console-accent)]"
+          className="size-3.5 shrink-0 text-primary"
           aria-hidden
         />
         <Input
@@ -40,13 +40,13 @@ export function HomeQuickStart() {
           onChange={(e) => setText(e.target.value)}
           placeholder="Ask Forge to coordinate a task or decision…"
           aria-label="Ask Forge"
-          className="h-8 border-0 bg-transparent px-0 text-[13px] shadow-none focus-visible:ring-0"
+          className="h-8 border-0 bg-transparent px-0 text-[13px] shadow-none focus-visible:border-transparent focus-visible:ring-0"
         />
         <Button
           type="submit"
           size="sm"
           disabled={!text.trim() || going}
-          className="h-8 shrink-0 gap-1.5 rounded-md bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
+          className="shrink-0"
         >
           Ask
           <ArrowRight className="size-3.5" aria-hidden />
@@ -59,7 +59,7 @@ export function HomeQuickStart() {
             type="button"
             disabled={going}
             onClick={() => start(prompt)}
-            className="rounded-md bg-[var(--console-panel)] px-2.5 py-1 text-left text-[12px] text-[var(--console-ink)] transition hover:bg-[var(--console-line)] disabled:opacity-50"
+            className="rounded-md bg-secondary px-2.5 py-1 text-left text-[12px] text-secondary-foreground transition-colors hover:bg-muted disabled:opacity-50"
           >
             {prompt}
           </button>

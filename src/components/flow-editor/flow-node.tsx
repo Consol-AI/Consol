@@ -45,7 +45,7 @@ export function NodeIconGlyph({
 }
 
 const ACCENTS: Record<string, string> = {
-  Flow: "bg-[var(--console-ink)]",
+  Flow: "bg-primary",
   Steps: "bg-[var(--console-accent)]",
 };
 

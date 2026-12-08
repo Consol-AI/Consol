@@ -135,7 +135,7 @@ export function GithubOauthCard({
               type="button"
               size="sm"
               disabled={!oauthAppConfigured || pending}
-              className="h-8 rounded-md bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
+              className="h-8 rounded-md bg-primary text-[12px] text-primary-foreground hover:bg-[var(--console-accent-hover)]"
               onClick={() => {
                 window.location.href = "/api/connectors/github/oauth/start";
               }}

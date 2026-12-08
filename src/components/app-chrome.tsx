@@ -42,14 +42,26 @@ async function DesktopSidebar() {
           title: s.title,
           last_message_at: s.last_message_at,
         }))}
-        activeWorkspace={
-          active.id ? { id: active.id, name: active.name } : null
+        activeWorkspace={{
+          id: active.id,
+          name: active.id ? active.name : org.name,
+          setupStatus: active.setupStatus,
+        }}
+        workspaces={
+          workspaces.length > 0
+            ? workspaces.map((w) => ({
+                id: w.id,
+                name: w.name,
+                setupStatus: w.setupStatus,
+              }))
+            : [
+                {
+                  id: active.id || "",
+                  name: active.id ? active.name : org.name,
+                  setupStatus: active.setupStatus || "none",
+                },
+              ]
         }
-        workspaces={workspaces.map((w) => ({
-          id: w.id,
-          name: w.name,
-          setupStatus: w.setupStatus,
-        }))}
       />
     </div>
   );
@@ -81,7 +93,7 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
   return (
     // Viewport-height shell: the sidebar stays put and only <main> scrolls,
     // so full-height pages (chat) can size themselves to the screen.
-    <div className="console-shell flex h-dvh overflow-hidden bg-[var(--console-bg)] text-[var(--console-ink)]">
+    <div className="console-shell flex h-dvh overflow-hidden bg-background text-foreground">
       <Suspense fallback={<SidebarSkeleton />}>
         <DesktopSidebar />
       </Suspense>

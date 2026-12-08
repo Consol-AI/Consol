@@ -2,7 +2,7 @@ import Link from "next/link";
 import { Briefcase, Plus } from "lucide-react";
 import { FlowControls } from "@/components/flow-controls";
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   ATTENTION_LABELS,
   ATTENTION_ORDER,
@@ -44,55 +44,60 @@ export function WorkJobsList({ items }: { items: OrganizationWorkItem[] }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
-      <header className="flex flex-wrap items-end justify-between gap-4 px-5 py-5 md:px-8 md:py-6">
+      <header className="sticky top-0 z-10 flex flex-wrap items-center justify-between gap-3 border-b border-border bg-background/90 px-5 py-3 backdrop-blur-md md:px-7">
         <div className="animate-rise min-w-0">
-          <p className="text-[12px] text-[var(--console-faint)]">Workspace</p>
-          <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
-            Work
-          </h1>
-          <p className="mt-1 max-w-xl text-[13px] text-[var(--console-muted)]">
-            Running jobs across the workspace — see where you are needed, then
-            start a flow with the context it requires.
+          <p className="text-[11px] font-medium text-[var(--console-faint)]">
+            Workspace
           </p>
+          <div className="mt-0.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+            <h1 className="text-[18px] font-semibold tracking-tight text-foreground">
+              Work
+            </h1>
+            <p className="max-w-xl text-[12px] text-muted-foreground">
+              Running jobs across the workspace — see where you are needed, then
+              start a flow with the context it requires.
+            </p>
+          </div>
         </div>
-        <Link href="/app/work/new" className="animate-rise">
-          <Button className="h-9 gap-1.5 bg-[var(--console-ink)] text-[13px] text-white hover:bg-[var(--console-accent)]">
-            <Plus className="size-3.5" />
-            Start flow
-          </Button>
+        <Link
+          href="/app/work/new"
+          className={cn(buttonVariants({ size: "sm" }), "animate-rise shrink-0")}
+        >
+          <Plus className="size-3.5" />
+          Start flow
         </Link>
       </header>
 
-      <div className="flex-1 overflow-auto px-5 pb-8 md:px-8">
+      <div className="flex-1 overflow-auto px-5 py-5 md:px-7">
         {items.length === 0 ? (
-          <div className="animate-rise-delay mx-auto flex max-w-[520px] flex-col items-center rounded-xl border border-dashed border-[var(--console-line)] bg-[var(--console-surface)] px-6 py-16 text-center shadow-[var(--console-shadow)]">
-            <span className="flex size-12 items-center justify-center rounded-full bg-[var(--console-panel)] text-[var(--console-faint)] ring-1 ring-[var(--console-line)]">
+          <div className="animate-rise-delay mx-auto flex max-w-[520px] flex-col items-center rounded-lg border border-dashed border-border bg-card px-6 py-16 text-center">
+            <span className="flex size-12 items-center justify-center rounded-full bg-muted text-[var(--console-faint)]">
               <Briefcase className="size-5" aria-hidden />
             </span>
-            <p className="mt-4 text-[14px] font-medium text-[var(--console-ink)]">
+            <p className="mt-4 text-[14px] font-medium text-foreground">
               No running work yet
             </p>
-            <p className="mt-1 max-w-sm text-[13px] text-[var(--console-muted)]">
+            <p className="mt-1 max-w-sm text-[13px] text-muted-foreground">
               Pick a flow, fill in the required details, and Consol will open a
               job you can advance through its stages.
             </p>
             <Link href="/app/work/new" className="mt-5">
-              <Button className="h-9 gap-1.5 bg-[var(--console-ink)] text-[13px] text-white hover:bg-[var(--console-accent)]">
+              <Button size="sm">
                 <Plus className="size-3.5" />
                 Start flow
               </Button>
             </Link>
           </div>
         ) : (
-          <div className="animate-rise-delay mx-auto max-w-[820px] space-y-5">
+          <div className="animate-rise-delay mx-auto max-w-[920px] space-y-4">
             {sections.map((section) => (
               <section
                 key={section.key}
-                className="overflow-hidden rounded-xl bg-[var(--console-surface)] shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]"
+                className="overflow-hidden rounded-lg border border-border bg-card"
               >
-                <header className="flex items-center justify-between border-b border-[var(--console-line)] px-4 py-3">
+                <header className="flex items-center justify-between border-b border-border bg-muted/40 px-4 py-2.5">
                   <div>
-                    <h2 className="text-[13px] font-semibold text-[var(--console-ink)]">
+                    <h2 className="text-[13px] font-semibold text-foreground">
                       {section.label}
                     </h2>
                     <p className="text-[11px] text-[var(--console-faint)]">
@@ -101,43 +106,41 @@ export function WorkJobsList({ items }: { items: OrganizationWorkItem[] }) {
                     </p>
                   </div>
                   {section.key === "needs_you" ? (
-                    <Badge className="h-5 border-transparent bg-[var(--console-accent-soft)] px-1.5 text-[10px] text-[var(--console-accent)]">
+                    <Badge
+                      variant="secondary"
+                      className="bg-accent text-accent-foreground"
+                    >
                       Action needed
                     </Badge>
                   ) : section.key === "failed" ? (
-                    <Badge className="h-5 border-transparent bg-red-50 px-1.5 text-[10px] text-red-700">
-                      Retry or stop
-                    </Badge>
+                    <Badge variant="destructive">Retry or stop</Badge>
                   ) : null}
                 </header>
-                <ul className="divide-y divide-[var(--console-line)]">
+                <ul className="divide-y divide-border">
                   {section.items.map((item) => {
                     const meta = stageMeta(item.stage_type);
                     return (
                       <li
                         key={item.id}
-                        className="flex items-center gap-2 pr-3 transition hover:bg-[var(--console-hover)]"
+                        className="flex items-center gap-2 pr-3 transition-colors hover:bg-muted/70"
                       >
                         <Link
                           href={workItemHref(item)}
-                          className="block min-w-0 flex-1 px-4 py-3.5"
+                          className="block min-w-0 flex-1 px-4 py-2.5"
                         >
-                          <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="flex flex-wrap items-center justify-between gap-3">
                             <div className="min-w-0">
-                              <p className="truncate text-[14px] font-semibold tracking-tight text-[var(--console-ink)]">
+                              <p className="truncate text-[13px] font-medium tracking-tight text-foreground">
                                 {item.title}
                               </p>
-                              <p className="mt-1 text-[12px] text-[var(--console-muted)]">
+                              <p className="mt-0.5 text-[12px] text-muted-foreground">
                                 {item.process_name}
                               </p>
                             </div>
                             <div className="flex flex-wrap items-center gap-2">
                               <Badge
                                 variant="outline"
-                                className={cn(
-                                  "h-5 gap-1 px-1.5 text-[10px]",
-                                  meta.badgeClass,
-                                )}
+                                className={cn("gap-1", meta.badgeClass)}
                               >
                                 {item.stage_name}
                               </Badge>

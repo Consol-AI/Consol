@@ -179,7 +179,7 @@ export function WorkspaceSetupWizard({
               type="submit"
               disabled={confirming}
               className={cn(
-                "inline-flex h-9 items-center rounded-md bg-[var(--console-ink)] px-4 text-[13px] text-white hover:bg-[var(--console-accent)]",
+                "inline-flex h-9 items-center rounded-md bg-primary px-4 text-[13px] text-primary-foreground hover:bg-[var(--console-accent-hover)]",
                 confirming && "opacity-70",
               )}
             >
@@ -272,7 +272,7 @@ export function WorkspaceSetupWizard({
           type="submit"
           disabled={proposing || (!templateKey && !description.trim())}
           className={cn(
-            "inline-flex h-9 w-fit items-center rounded-md bg-[var(--console-ink)] px-4 text-[13px] text-white hover:bg-[var(--console-accent)] disabled:opacity-50",
+            "inline-flex h-9 w-fit items-center rounded-md bg-primary px-4 text-[13px] text-primary-foreground hover:bg-[var(--console-accent-hover)] disabled:opacity-50",
             proposing && "opacity-70",
           )}
         >

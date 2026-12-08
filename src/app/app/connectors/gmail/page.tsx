@@ -23,7 +23,7 @@ export default async function GmailConnectorPage() {
       </p>
       <Link
         href="/app"
-        className="inline-flex h-8 w-fit items-center rounded-md bg-[var(--console-ink)] px-3 text-[12px] text-white hover:bg-[var(--console-accent)]"
+        className="inline-flex h-8 w-fit items-center rounded-md bg-primary px-3 text-[12px] text-primary-foreground hover:bg-[var(--console-accent-hover)]"
       >
         Back to Home
       </Link>
