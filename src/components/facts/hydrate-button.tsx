@@ -5,6 +5,7 @@ import { RefreshCw } from "lucide-react";
 import {
   hydrateAllFactsAction,
   hydrateFactAction,
+  syncConnectorFactsAction,
   type HydrateFactState,
 } from "@/app/facts-actions";
 import { cn } from "@/lib/utils";
@@ -34,6 +35,35 @@ export function HydrateFactButton({
         <p className="max-w-[220px] text-right text-[11px] text-red-600">{state.error}</p>
       ) : state.ok ? (
         <p className="text-[11px] text-[var(--console-muted)]">Updated</p>
+      ) : null}
+    </form>
+  );
+}
+
+/** One "Sync now" for a connector's whole group of facts. */
+export function SyncConnectorButton({
+  connectorKey,
+  className,
+}: {
+  connectorKey: string;
+  className?: string;
+}) {
+  const [state, action, pending] = useActionState(syncConnectorFactsAction, INITIAL);
+  return (
+    <form action={action} className={cn("inline-flex flex-col items-end gap-1", className)}>
+      <input type="hidden" name="connectorKey" value={connectorKey} />
+      <button
+        type="submit"
+        disabled={pending}
+        className="inline-flex h-7 items-center gap-1.5 rounded-lg bg-[var(--console-panel)] px-2.5 text-[12px] font-medium text-[var(--console-ink)] ring-1 ring-[var(--console-line)] transition hover:bg-white disabled:opacity-60"
+      >
+        <RefreshCw className={cn("size-3.5", pending && "animate-spin")} />
+        {pending ? "Queuing…" : "Sync now"}
+      </button>
+      {state.error ? (
+        <p className="max-w-[220px] text-right text-[11px] text-red-600">{state.error}</p>
+      ) : state.ok ? (
+        <p className="text-[11px] text-[var(--console-muted)]">Sync queued</p>
       ) : null}
     </form>
   );

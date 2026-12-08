@@ -31,4 +31,18 @@ export {
   setMetricNextRun,
   updateMetric,
 } from "@/lib/facts/store";
+export {
+  FACT_VALUE_TYPES,
+  FACT_VALUE_TYPE_OPTIONS,
+  factSectionFor,
+  formatFactDisplay,
+  inferValueType,
+  isFactTable,
+  isFactValueType,
+  normalizeValueOptions,
+  parseTypedInput,
+  typedValueText,
+  validateFactValue,
+  valueTypeLabel,
+} from "@/lib/facts/value-types";
 export type * from "@/lib/facts/types";

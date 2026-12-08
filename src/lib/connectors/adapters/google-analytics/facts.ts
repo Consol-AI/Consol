@@ -11,6 +11,7 @@
  */
 import type { ConnectorFactWrite, SyncRange } from "@/lib/connectors/types";
 import type { ReportResult, ReportRow } from "@/lib/connectors/adapters/google-analytics/api";
+import type { FactScalarValueType, FactTable } from "@/lib/facts/value-types";
 
 export const TOP_N = 10;
 const LABEL_MAX = 120;
@@ -65,12 +66,54 @@ function formatRow(row: ReportRow): string {
   return `${label(row.dimensions[0] ?? "")} — ${parts.join(", ")}`;
 }
 
-/** Top rows by sessions, as GA reported them. */
-export function formatTopList(report: ReportResult, n = TOP_N): string {
-  const top = [...report.rows]
+function topReportRows(report: ReportResult, n = TOP_N): ReportRow[] {
+  return [...report.rows]
     .sort((a, b) => (b.metrics.sessions ?? 0) - (a.metrics.sessions ?? 0))
     .slice(0, n);
+}
+
+/** Top rows by sessions, as GA reported them (the fact's prompt text). */
+export function formatTopList(report: ReportResult, n = TOP_N): string {
+  const top = topReportRows(report, n);
   return top.length ? top.map(formatRow).join("; ") : "None in period";
+}
+
+/** A GA metric shown as a table column. */
+type MetricColumn = { metric: string; label: string; type: FactScalarValueType };
+
+const SESSIONS: MetricColumn = { metric: "sessions", label: "Sessions", type: "count" };
+const ENGAGED: MetricColumn = { metric: "engagedSessions", label: "Engaged sessions", type: "count" };
+const ENGAGEMENT_RATE: MetricColumn = { metric: "engagementRate", label: "Engagement rate", type: "ratio" };
+// GA reports key events as a float metric, so not a strict count.
+const KEY_EVENTS: MetricColumn = { metric: "keyEvents", label: "Key events", type: "number" };
+
+/**
+ * Top rows by sessions as a typed table. Metrics GA didn't return are null
+ * ("—"), never 0.
+ */
+export function topTable(
+  report: ReportResult,
+  dimension: { key: string; label: string },
+  metrics: MetricColumn[],
+): FactTable {
+  return {
+    columns: [
+      { key: dimension.key, label: dimension.label, type: "identifier" },
+      ...metrics.map((m) => ({ key: columnKey(m.metric), label: m.label, type: m.type })),
+    ],
+    rows: topReportRows(report).map((row) => {
+      const out: FactTable["rows"][number] = { [dimension.key]: label(row.dimensions[0] ?? "") };
+      for (const m of metrics) out[columnKey(m.metric)] = row.metrics[m.metric] ?? null;
+      return out;
+    }),
+    sortedBy: "sessions",
+    complete: isComplete(report),
+  };
+}
+
+/** `engagedSessions` → `engaged_sessions` (table column keys are snake_case). */
+function columnKey(metric: string): string {
+  return metric.replace(/[A-Z]/g, (c) => `_${c.toLowerCase()}`);
 }
 
 /** The breakdown holds every row GA has for the period. */
@@ -89,6 +132,7 @@ export function buildAnalyticsFacts(data: AnalyticsSyncData): ConnectorFactWrite
     key: "ga4_property",
     name: "Google Analytics property",
     description: "The GA4 property these ga4_ facts were read from.",
+    valueType: "identifier",
     value: `${data.propertyName} (${data.property})`,
     ...period,
   });
@@ -102,12 +146,14 @@ export function buildAnalyticsFacts(data: AnalyticsSyncData): ConnectorFactWrite
     name: string,
     unit: string,
     description: string,
+    valueType: "count" | "number" = "count",
   ) =>
     facts.push({
       key: `ga4_${key}_${w}`,
       name: `${name} (${days})`,
       description: `${description} As reported by Google Analytics.${tz}`,
       unit,
+      valueType,
       value: t[metric] ?? 0,
       ...period,
     });
@@ -117,7 +163,8 @@ export function buildAnalyticsFacts(data: AnalyticsSyncData): ConnectorFactWrite
   count("newUsers", "new_users", "New users", "users", "Users who visited for the first time in the period.");
   count("screenPageViews", "pageviews", "Views", "views", "Page and screen views.");
   count("engagedSessions", "engaged_sessions", "Engaged sessions", "sessions", "Sessions lasting 10s+, with a key event, or with 2+ views.");
-  count("keyEvents", "key_events", "Key events", "events", "Key events (formerly conversions) across all key event types.");
+  // GA's keyEvents is a float metric; a fractional value must not fail the sync.
+  count("keyEvents", "key_events", "Key events", "events", "Key events (formerly conversions) across all key event types.", "number");
 
   if (data.totals.rows.length && sessions > 0) {
     facts.push(
@@ -125,6 +172,7 @@ export function buildAnalyticsFacts(data: AnalyticsSyncData): ConnectorFactWrite
         key: `ga4_engagement_rate_${w}`,
         name: `Engagement rate (${days})`,
         description: "Engaged sessions ÷ sessions as a fraction (0–1), exactly as reported by Google Analytics.",
+        valueType: "ratio",
         value: t.engagementRate ?? 0,
         ...period,
       },
@@ -132,6 +180,7 @@ export function buildAnalyticsFacts(data: AnalyticsSyncData): ConnectorFactWrite
         key: `ga4_bounce_rate_${w}`,
         name: `Bounce rate (${days})`,
         description: "Share of sessions that were not engaged, as a fraction (0–1), exactly as reported by Google Analytics.",
+        valueType: "ratio",
         value: t.bounceRate ?? 0,
         ...period,
       },
@@ -140,6 +189,8 @@ export function buildAnalyticsFacts(data: AnalyticsSyncData): ConnectorFactWrite
         name: `Average session duration (${days})`,
         description: "Average session length in seconds, exactly as reported by Google Analytics.",
         unit: "seconds",
+        valueType: "duration",
+        valueOptions: { durationUnit: "seconds" },
         value: t.averageSessionDuration ?? 0,
         ...period,
       },
@@ -153,6 +204,7 @@ export function buildAnalyticsFacts(data: AnalyticsSyncData): ConnectorFactWrite
       name: `Organic search sessions (${days})`,
       description: `Sessions in GA's default "${ORGANIC_CHANNEL}" channel group.`,
       unit: "sessions",
+      valueType: "count",
       value: organic?.metrics.sessions ?? 0,
       ...period,
     });
@@ -163,21 +215,31 @@ export function buildAnalyticsFacts(data: AnalyticsSyncData): ConnectorFactWrite
       key: `ga4_top_channels_${w}`,
       name: `Top channels by sessions (${days})`,
       description: "Default channel groups by sessions, with engaged sessions and key events, from Google Analytics.",
-      value: formatTopList(data.channels),
+      valueType: "table",
+      value: topTable(data.channels, { key: "channel", label: "Channel" }, [SESSIONS, ENGAGED, KEY_EVENTS]),
+      valueText: formatTopList(data.channels),
       ...period,
     },
     {
       key: `ga4_top_landing_pages_${w}`,
       name: `Top landing pages by sessions (${days})`,
       description: `Top ${TOP_N} landing pages by sessions, with engagement rate and key events, from Google Analytics.`,
-      value: formatTopList(data.landingPages),
+      valueType: "table",
+      value: topTable(
+        data.landingPages,
+        { key: "landing_page", label: "Landing page" },
+        [SESSIONS, ENGAGEMENT_RATE, KEY_EVENTS],
+      ),
+      valueText: formatTopList(data.landingPages),
       ...period,
     },
     {
       key: `ga4_top_sources_${w}`,
       name: `Top sources by sessions (${days})`,
       description: `Top ${TOP_N} source / medium pairs by sessions, with key events, from Google Analytics.`,
-      value: formatTopList(data.sources),
+      valueType: "table",
+      value: topTable(data.sources, { key: "source_medium", label: "Source / medium" }, [SESSIONS, KEY_EVENTS]),
+      valueText: formatTopList(data.sources),
       ...period,
     },
   );

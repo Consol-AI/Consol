@@ -14,6 +14,7 @@ import { validateConnectorFacts } from "@/lib/connectors/facts";
 import { defineConnector } from "@/lib/connectors/registry";
 import { fakeContext, fakeFetch, type FakeRoute } from "@/lib/connectors/testing";
 import type { ConnectorFactWrite, OAuth2AuthSpec } from "@/lib/connectors/types";
+import type { FactTable } from "@/lib/facts/value-types";
 
 const PROPERTY = "properties/123456789";
 const RANGE = { start: "2026-11-09", end: "2026-12-06" };
@@ -134,8 +135,28 @@ describe("google analytics adapter", () => {
         ],
       }),
     ]);
-    assert.doesNotThrow(() => validateConnectorFacts(googleAnalyticsConnector, result.facts));
+    assert.deepEqual(validateConnectorFacts(googleAnalyticsConnector, result.facts), []);
     assert.ok(result.facts.length <= 25);
+    // Every fact declares its data type.
+    assert.deepEqual(
+      Object.fromEntries(result.facts.map((f) => [f.key, f.valueType])),
+      {
+        ga4_property: "identifier",
+        ga4_sessions_28d: "count",
+        ga4_users_28d: "count",
+        ga4_new_users_28d: "count",
+        ga4_pageviews_28d: "count",
+        ga4_engaged_sessions_28d: "count",
+        ga4_key_events_28d: "number",
+        ga4_engagement_rate_28d: "ratio",
+        ga4_bounce_rate_28d: "ratio",
+        ga4_avg_session_duration_28d: "duration",
+        ga4_organic_sessions_28d: "count",
+        ga4_top_channels_28d: "table",
+        ga4_top_landing_pages_28d: "table",
+        ga4_top_sources_28d: "table",
+      },
+    );
     const facts = byKey(result.facts);
     assert.equal(facts.get("ga4_property")?.value, `acme.com (${PROPERTY})`);
     assert.equal(facts.get("ga4_sessions_28d")?.value, 1200);
@@ -144,8 +165,34 @@ describe("google analytics adapter", () => {
     assert.equal(facts.get("ga4_engagement_rate_28d")?.value, 0.5833);
     assert.equal(facts.get("ga4_avg_session_duration_28d")?.value, 87.5);
     assert.equal(facts.get("ga4_organic_sessions_28d")?.value, 500);
-    assert.match(String(facts.get("ga4_top_channels_28d")?.value), /^Organic Search — 500 sessions/);
-    assert.equal(String(facts.get("ga4_top_landing_pages_28d")?.value).split("; ").length, 10);
+    assert.match(String(facts.get("ga4_top_channels_28d")?.valueText), /^Organic Search — 500 sessions/);
+    assert.equal(String(facts.get("ga4_top_landing_pages_28d")?.valueText).split("; ").length, 10);
+    const channels = facts.get("ga4_top_channels_28d")?.value as FactTable;
+    assert.deepEqual(
+      channels.columns.map((c) => [c.key, c.type]),
+      [
+        ["channel", "identifier"],
+        ["sessions", "count"],
+        ["engaged_sessions", "count"],
+        ["key_events", "number"],
+      ],
+    );
+    assert.deepEqual(channels.rows[0], {
+      channel: "Organic Search",
+      sessions: 500,
+      engaged_sessions: 1,
+      key_events: 1,
+    });
+    const landing = facts.get("ga4_top_landing_pages_28d")?.value as FactTable;
+    assert.deepEqual(
+      landing.columns.map((c) => c.type),
+      ["identifier", "count", "ratio", "number"],
+    );
+    assert.equal(landing.rows.length, 10);
+    assert.equal(
+      (facts.get("ga4_top_sources_28d")?.value as FactTable).columns[0]!.key,
+      "source_medium",
+    );
     for (const f of result.facts) {
       assert.equal(f.periodStart, RANGE.start);
       assert.equal(f.periodEnd, RANGE.end);
@@ -169,7 +216,9 @@ describe("google analytics adapter", () => {
     assert.equal(facts.has("ga4_engagement_rate_28d"), false);
     assert.equal(facts.has("ga4_bounce_rate_28d"), false);
     assert.equal(facts.get("ga4_organic_sessions_28d")?.value, 0);
-    assert.equal(facts.get("ga4_top_channels_28d")?.value, "None in period");
+    assert.equal(facts.get("ga4_top_channels_28d")?.valueText, "None in period");
+    assert.deepEqual((facts.get("ga4_top_channels_28d")?.value as FactTable).rows, []);
+    assert.deepEqual(validateConnectorFacts(googleAnalyticsConnector, result.facts), []);
   });
 
   it("skips organic sessions when the channel breakdown is incomplete", async () => {

@@ -1,10 +1,12 @@
 /**
  * Hydrate a semantic metric from its source (static / HTTP / manual no-op).
  */
+import { readJsonPath } from "@/lib/facts/sources";
 import {
-  formatFactValue,
-  readJsonPath,
-} from "@/lib/facts/sources";
+  formatFactDisplay,
+  type FactValueOptions,
+  type FactValueType,
+} from "@/lib/facts/value-types";
 import {
   getMetricById,
   persistHydration,
@@ -181,14 +183,26 @@ export async function hydrateMetric(
   }
 }
 
-/** Human-readable label for lists. */
+/**
+ * One-line, type-formatted label for lists. A failed refresh keeps showing
+ * the last good value (callers add an error badge); "Error: …" only appears
+ * when there has never been a value.
+ */
 export function metricValueLabel(metric: {
+  valueType: FactValueType;
+  valueOptions: FactValueOptions;
   valueText: string | null;
   value: unknown;
   unit: string;
   lastError: string;
 }): string {
+  if (metric.value !== null && metric.value !== undefined) {
+    return (
+      formatFactDisplay(metric.valueType, metric.value, metric.unit, metric.valueOptions) ||
+      metric.valueText ||
+      "—"
+    );
+  }
   if (metric.lastError) return `Error: ${metric.lastError}`;
-  if (metric.valueText) return metric.valueText;
-  return formatFactValue(metric.value, metric.unit) || "—";
+  return metric.valueText || "—";
 }

@@ -33,6 +33,7 @@ describe("template connector", () => {
     });
     assert.deepEqual(validateConnectorFacts(templateConnector, result.facts), []);
     assert.equal(result.facts[0]?.value, 1200);
+    assert.equal(result.facts[0]?.valueType, "count");
     assert.equal(result.facts[0]?.periodStart, range.start);
     assert.equal(result.dataThrough, "2026-12-05");
     // Sync is read-only: one GET, no writes.

@@ -12,6 +12,11 @@ import type {
 import { redact } from "@/lib/connectors/redact";
 import { createId } from "@/lib/id";
 import { persistHydration } from "@/lib/facts/store";
+import {
+  isFactValueType,
+  normalizeValueOptions,
+  validateFactValue,
+} from "@/lib/facts/value-types";
 
 /** Same rule as facts/store.ts KEY_RE. */
 const FACT_KEY_RE = /^[a-z][a-z0-9_]{0,63}$/;
@@ -50,12 +55,13 @@ export function validateConnectorFacts(
     if (seen.has(key)) problems.push(`Fact key "${key}" appears twice.`);
     seen.add(key);
     if (!fact.name?.trim()) problems.push(`Fact "${key}" needs a name.`);
-    const valueType = typeof fact.value;
-    if (
-      !["number", "string", "boolean"].includes(valueType) ||
-      (valueType === "number" && !Number.isFinite(fact.value))
-    ) {
-      problems.push(`Fact "${key}" value must be a finite number, string or boolean.`);
+    if (!isFactValueType(fact.valueType)) {
+      problems.push(`Fact "${key}" needs a valueType (count, ratio, table, …).`);
+    } else {
+      const problem = validateFactValue(fact.valueType, fact.value);
+      if (problem) problems.push(`Fact "${key}": ${problem}.`);
+      const options = normalizeValueOptions(fact.valueType, fact.valueOptions ?? {});
+      if (!options.ok) problems.push(`Fact "${key}": ${options.error}`);
     }
     if (!validDate(fact.periodStart) || !validDate(fact.periodEnd)) {
       problems.push(`Fact "${key}" period must be YYYY-MM-DD dates.`);
@@ -148,15 +154,19 @@ export async function writeConnectorFacts(input: {
   const syncedAt = input.syncedAt.toISOString();
   for (const fact of facts) {
     let metricId = byKey.get(fact.key)?.id;
+    const options = normalizeValueOptions(fact.valueType, fact.valueOptions ?? {});
+    const valueOptions = JSON.stringify(options.ok ? options.options : {});
     if (!metricId) {
       metricId = createId("smt");
       await sql(
         `insert into semantic_metrics (
            id, organization_id, key, name, description, unit, tags,
            source_kind, source_config, enabled,
-           connector_key, connection_id, created_by, updated_by
+           connector_key, connection_id, created_by, updated_by,
+           value_type, value_options
          ) values ($1, $2, $3, $4, $5, $6, $7::jsonb,
-                   'connector', '{}'::jsonb, true, $8, $9, $10, $10)
+                   'connector', '{}'::jsonb, true, $8, $9, $10, $10,
+                   $11, $12::jsonb)
          on conflict (organization_id, key) do nothing`,
         [
           metricId,
@@ -169,12 +179,15 @@ export async function writeConnectorFacts(input: {
           adapter.key,
           input.connectionId,
           `connector:${adapter.key}`,
+          fact.valueType,
+          valueOptions,
         ],
       );
     } else {
-      // Keep name/description/unit in step with the adapter's definitions.
+      // Keep name/description/unit/type in step with the adapter's definitions.
       await sql(
         `update semantic_metrics set name = $2, description = $3, unit = $4,
+           value_type = $5, value_options = $6::jsonb,
            enabled = true, updated_at = now()
          where id = $1`,
         [
@@ -182,6 +195,8 @@ export async function writeConnectorFacts(input: {
           fact.name.trim().slice(0, 200),
           (fact.description ?? "").trim().slice(0, 4000),
           (fact.unit ?? "").trim().slice(0, 40),
+          fact.valueType,
+          valueOptions,
         ],
       );
     }
@@ -189,6 +204,7 @@ export async function writeConnectorFacts(input: {
       metricId,
       status: "ok",
       value: fact.value,
+      valueText: fact.valueText,
       unit: fact.unit ?? "",
       asOf: fact.asOf ? new Date(fact.asOf) : input.syncedAt,
       hydratedBy: `connector:${adapter.key}`,

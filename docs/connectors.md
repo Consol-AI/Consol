@@ -146,17 +146,39 @@ Don't store credentials anywhere else.
 
 ```ts
 { key: "acme_sessions_28d", name: "Sessions (28 days)", unit: "sessions",
-  value: 12345, periodStart: "2026-11-06", periodEnd: "2026-12-03" }
+  valueType: "count", value: 12345,
+  periodStart: "2026-11-06", periodEnd: "2026-12-03" }
 ```
 
 - Keys must match `^[a-z][a-z0-9_]{0,63}$` and start with `factKeyPrefix`.
 - `periodStart` and `periodEnd` are inclusive `YYYY-MM-DD` dates and are
   required. Forge cites them ("1,234 clicks, 2026-11-06 – 2026-12-03, Google
   Search Console").
-- Values are scalars: number, string or boolean.
+- **`valueType` is required** and decides how the value is validated, shown
+  and written into the prompt (`src/lib/facts/value-types.ts`):
+
+  | `valueType` | Value | Use for |
+  |---|---|---|
+  | `count` | integer ≥ 0 | clicks, sessions, users |
+  | `number` | finite number | anything else numeric (options: `decimals`, `direction`) |
+  | `ratio` | 0–1 | CTR, engagement/bounce rate (shown as %) |
+  | `percent` | already 0–100 | |
+  | `currency` | number (`valueOptions.currency` required, ISO 4217) | revenue |
+  | `duration` | number ≥ 0 (`valueOptions.durationUnit`, default seconds) | avg. session duration |
+  | `rank` | ≥ 1, lower is better | average position |
+  | `identifier` | one-line string | the property / account read |
+  | `text` | string ≤ 4000 | |
+  | `boolean` | true / false | |
+  | `table` | `{ columns, rows, sortedBy?, complete? }` | top-N breakdowns |
+
+  A value that breaks its type's rules fails the sync (an adapter bug).
+- **Breakdowns are one `table` fact**, not one fact per row: 1–8 typed columns
+  (the first is the `identifier`/`text` label), at most 25 rows, numbers
+  stored exactly as reported, missing metrics as `null`. Pass `valueText` with
+  a compact `"; "`-joined line for the prompt (e.g. `formatTopList` in the
+  Search Console adapter); otherwise one is generated from the rows.
 - **Write aggregates only, at most 25 per connection.** Every fact goes into
   Forge's prompt. The framework warns above 25 and refuses more than 100.
-  Row-level data (e.g. top queries) doesn't belong in Facts.
 - Facts are stored with `source_kind = 'connector'`, `connector_key`,
   `connection_id`, `period_start`/`period_end`, and provenance
   `{ source, connector, synced_at, period_start, period_end, run_id }`. The
@@ -165,8 +187,8 @@ Don't store credentials anywhere else.
   added to every fact's provenance. Keys must match `^[a-z_]{1,32}$`, values
   are capped at 200 characters and redacted, and tags can't replace the keys
   above.
-- Connector Facts are read-only in the Facts UI. Clicking "Refresh" queues a
-  sync of the connector.
+- Connector Facts are read-only in the Facts UI, grouped under the
+  connector's name. Its "Sync now" button queues a sync of the connector.
 - The framework never overwrites a fact whose key belongs to a hand-made fact
   or another connector. It records a `config` error instead.
 

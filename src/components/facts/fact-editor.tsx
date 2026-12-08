@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useState, type ReactNode } from "react";
 import { Trash2 } from "lucide-react";
 import {
   deleteFactAction,
@@ -12,19 +12,121 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FACT_SOURCE_OPTIONS } from "@/lib/facts/sources";
 import type { FactSourceKind, SemanticMetric } from "@/lib/facts/types";
+import {
+  DURATION_UNITS,
+  editorTextFor,
+  FACT_VALUE_TYPE_OPTIONS,
+  isNumericValueType,
+  parseTypedInput,
+  type FactValueType,
+} from "@/lib/facts/value-types";
 import { cn } from "@/lib/utils";
 
 const INITIAL: FactFormState = { error: null };
 
-function staticValueDefault(metric?: SemanticMetric): string {
-  if (!metric || metric.sourceKind !== "static") return "";
-  const value = (metric.sourceConfig as { value?: unknown }).value;
-  if (typeof value === "string") return value;
-  try {
-    return JSON.stringify(value);
-  } catch {
-    return "";
+const LABEL = "text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--console-faint)]";
+const SELECT =
+  "mt-1 h-8 w-full rounded-lg border border-[var(--console-line)] bg-transparent px-2 text-[13px] text-[var(--console-ink)]";
+
+const DECIMAL_TYPES = new Set<FactValueType>(["number", "ratio", "percent", "currency", "rank"]);
+
+const PLACEHOLDERS: Record<FactValueType, string> = {
+  count: "12450",
+  number: "3.2",
+  ratio: "0.0043 or 0.43%",
+  percent: "42.5",
+  currency: "12400.00",
+  duration: "134",
+  rank: "8.7",
+  identifier: "sc-domain:example.com",
+  text: "Pro plan",
+  boolean: "",
+  table:
+    '{"columns":[{"key":"page","label":"Page","type":"identifier"},{"key":"clicks","label":"Clicks","type":"count"}],"rows":[{"page":"/","clicks":18}]}',
+  json: '{"tier":"pro"}',
+};
+
+/** The value a fact currently holds for the editor (static: its config). */
+function currentValue(metric: SemanticMetric | undefined, kind: FactSourceKind): unknown {
+  if (!metric || metric.sourceKind !== kind) return undefined;
+  if (kind === "static") return (metric.sourceConfig as { value?: unknown }).value;
+  return metric.value;
+}
+
+/** A value input that matches the fact type, with inline validation. */
+function TypedValueInput({
+  name,
+  label,
+  type,
+  options,
+  initial,
+}: {
+  name: string;
+  label: string;
+  type: FactValueType;
+  options: { trueLabel: string; falseLabel: string };
+  initial: unknown;
+}) {
+  const [error, setError] = useState<string | null>(null);
+  const defaultValue = editorTextFor(type, initial);
+  const check = (raw: string) => {
+    const parsed = parseTypedInput(type, raw);
+    setError(parsed.ok ? null : parsed.error);
+  };
+  const common = {
+    name,
+    defaultValue,
+    "aria-invalid": error ? true : undefined,
+  };
+
+  let control: ReactNode;
+  if (type === "boolean") {
+    control = (
+      <select {...common} className={SELECT} onChange={(e) => check(e.target.value)}>
+        <option value="">— No value —</option>
+        <option value="true">{options.trueLabel || "Yes"}</option>
+        <option value="false">{options.falseLabel || "No"}</option>
+      </select>
+    );
+  } else if (type === "text" || type === "json" || type === "table") {
+    control = (
+      <Textarea
+        {...common}
+        placeholder={PLACEHOLDERS[type]}
+        onBlur={(e) => check(e.target.value)}
+        className={cn(
+          "mt-1 text-[13px]",
+          type === "text" ? "min-h-[72px]" : "min-h-[120px] font-mono text-[12px]",
+        )}
+      />
+    );
+  } else {
+    control = (
+      <Input
+        {...common}
+        inputMode={isNumericValueType(type) ? "decimal" : undefined}
+        placeholder={PLACEHOLDERS[type]}
+        onBlur={(e) => check(e.target.value)}
+        className={cn("mt-1 text-[13px]", (isNumericValueType(type) || type === "identifier") && "font-mono")}
+      />
+    );
   }
+
+  return (
+    <label className="block">
+      <span className={LABEL}>{label}</span>
+      {control}
+      {error ? (
+        <span role="alert" className="mt-1 block text-[12px] text-red-600">
+          {error}
+        </span>
+      ) : type === "table" ? (
+        <span className="mt-1 block text-[11px] text-[var(--console-faint)]">
+          JSON with 1–8 typed columns (the first is the row label) and up to 25 rows.
+        </span>
+      ) : null}
+    </label>
+  );
 }
 
 function httpDefaults(metric?: SemanticMetric) {
@@ -50,7 +152,34 @@ export function FactEditor({ metric }: { metric?: SemanticMetric }) {
   const [kind, setKind] = useState<FactSourceKind>(
     metric?.sourceKind ?? "manual",
   );
+  // New facts must pick a type explicitly; existing ones start at theirs.
+  const [valueType, setValueType] = useState<FactValueType | "">(
+    metric?.valueType ?? "",
+  );
+  const sameType = Boolean(metric && valueType === metric.valueType);
+  const opts = sameType ? metric!.valueOptions : {};
+  const [boolLabels, setBoolLabels] = useState({
+    trueLabel: metric?.valueOptions.trueLabel ?? "",
+    falseLabel: metric?.valueOptions.falseLabel ?? "",
+  });
   const http = httpDefaults(metric);
+  const typeOption = FACT_VALUE_TYPE_OPTIONS.find((o) => o.type === valueType);
+  const valueInput = (name: string, label: string, source: FactSourceKind) =>
+    valueType ? (
+      <TypedValueInput
+        // Remount when the type changes so the control and default match it.
+        key={`${source}:${valueType}`}
+        name={name}
+        label={label}
+        type={valueType}
+        options={boolLabels}
+        initial={sameType ? currentValue(metric, source) : undefined}
+      />
+    ) : (
+      <p className="text-[12px] text-[var(--console-muted)]">
+        Choose a type above to enter a value.
+      </p>
+    );
 
   return (
     <div className="space-y-3">
@@ -112,7 +241,7 @@ export function FactEditor({ metric }: { metric?: SemanticMetric }) {
               <Input
                 name="unit"
                 defaultValue={metric?.unit ?? ""}
-                placeholder="users, %, USD…"
+                placeholder="users, clicks, ms… (counts and numbers)"
                 maxLength={40}
                 className="mt-1 text-[13px]"
               />
@@ -157,38 +286,137 @@ export function FactEditor({ metric }: { metric?: SemanticMetric }) {
             {FACT_SOURCE_OPTIONS.find((o) => o.kind === kind)?.description}
           </p>
 
-          {kind === "manual" ? (
+          <div className="grid gap-3 sm:grid-cols-2">
             <label className="block">
-              <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--console-faint)]">
-                Value
-              </span>
-              <Input
-                name="manualValue"
-                defaultValue={
-                  metric?.sourceKind === "manual" && metric.value != null
-                    ? typeof metric.value === "string"
-                      ? metric.value
-                      : JSON.stringify(metric.value)
-                    : ""
-                }
-                placeholder="12450 or &quot;beta&quot;"
-                className="mt-1 font-mono text-[13px]"
-              />
+              <span className={LABEL}>Type</span>
+              <select
+                name="valueType"
+                required
+                value={valueType}
+                onChange={(e) => setValueType(e.target.value as FactValueType | "")}
+                className={SELECT}
+              >
+                <option value="" disabled>
+                  Choose a type…
+                </option>
+                {FACT_VALUE_TYPE_OPTIONS.map((option) => (
+                  <option key={option.type} value={option.type}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              {typeOption ? (
+                <span className="mt-1 block text-[11px] text-[var(--console-faint)]">
+                  {typeOption.description}
+                </span>
+              ) : null}
             </label>
-          ) : null}
 
-          {kind === "static" ? (
-            <label className="block">
-              <span className="text-[11px] font-medium uppercase tracking-[0.06em] text-[var(--console-faint)]">
-                Static value
-              </span>
-              <Input
-                name="staticValue"
-                defaultValue={staticValueDefault(metric)}
-                placeholder="42 or {&quot;tier&quot;:&quot;pro&quot;}"
-                className="mt-1 font-mono text-[13px]"
-              />
-            </label>
+            {valueType === "currency" ? (
+              <label className="block">
+                <span className={LABEL}>Currency code</span>
+                <Input
+                  key="currency"
+                  name="opt_currency"
+                  defaultValue={opts.currency ?? ""}
+                  placeholder="USD, ZAR, EUR…"
+                  maxLength={3}
+                  required
+                  pattern="[A-Za-z]{3}"
+                  className="mt-1 font-mono text-[13px] uppercase"
+                />
+              </label>
+            ) : null}
+
+            {valueType === "duration" ? (
+              <label className="block">
+                <span className={LABEL}>Duration unit</span>
+                <select
+                  key="durationUnit"
+                  name="opt_durationUnit"
+                  defaultValue={opts.durationUnit ?? "seconds"}
+                  className={SELECT}
+                >
+                  {DURATION_UNITS.map((unit) => (
+                    <option key={unit} value={unit}>
+                      {unit}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
+
+            {valueType && DECIMAL_TYPES.has(valueType) ? (
+              <label className="block">
+                <span className={LABEL}>Decimals shown (optional)</span>
+                <Input
+                  key={`decimals:${valueType}`}
+                  name="opt_decimals"
+                  type="number"
+                  min={0}
+                  max={6}
+                  step={1}
+                  defaultValue={opts.decimals ?? ""}
+                  placeholder={valueType === "rank" ? "1" : "2"}
+                  className="mt-1 text-[13px]"
+                />
+              </label>
+            ) : null}
+
+            {valueType === "number" ? (
+              <label className="block">
+                <span className={LABEL}>Direction</span>
+                <select
+                  key="direction"
+                  name="opt_direction"
+                  defaultValue={opts.direction ?? "neutral"}
+                  className={SELECT}
+                >
+                  <option value="neutral">Neutral</option>
+                  <option value="higher_is_better">Higher is better</option>
+                  <option value="lower_is_better">Lower is better</option>
+                </select>
+              </label>
+            ) : null}
+
+            {valueType === "boolean" ? (
+              <>
+                <label className="block">
+                  <span className={LABEL}>Label for yes (optional)</span>
+                  <Input
+                    name="opt_trueLabel"
+                    value={boolLabels.trueLabel}
+                    onChange={(e) => setBoolLabels((l) => ({ ...l, trueLabel: e.target.value }))}
+                    placeholder="Yes"
+                    maxLength={40}
+                    className="mt-1 text-[13px]"
+                  />
+                </label>
+                <label className="block">
+                  <span className={LABEL}>Label for no (optional)</span>
+                  <Input
+                    name="opt_falseLabel"
+                    value={boolLabels.falseLabel}
+                    onChange={(e) => setBoolLabels((l) => ({ ...l, falseLabel: e.target.value }))}
+                    placeholder="No"
+                    maxLength={40}
+                    className="mt-1 text-[13px]"
+                  />
+                </label>
+              </>
+            ) : null}
+          </div>
+
+          {kind === "manual" ? valueInput("manualValue", "Value", "manual") : null}
+
+          {kind === "static" ? valueInput("staticValue", "Static value", "static") : null}
+
+          {kind === "http" && valueType ? (
+            <p className="text-[12px] text-[var(--console-muted)]">
+              The value at the JSON path must be a valid {typeOption?.label.toLowerCase()};
+              otherwise the refresh is recorded as an error and the last good
+              value is kept.
+            </p>
           ) : null}
 
           {kind === "http" ? (

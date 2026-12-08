@@ -1,6 +1,5 @@
 import { sql } from "@/lib/db";
 import {
-  formatFactValue,
   isFactSourceKind,
   normalizeSourceConfig,
 } from "@/lib/facts/sources";
@@ -15,6 +14,17 @@ import type {
   SemanticMetric,
   SemanticMetricRun,
 } from "@/lib/facts/types";
+import {
+  inferValueType,
+  isFactValueType,
+  normalizeValueOptions,
+  readValueOptions,
+  typedValueText,
+  validateFactValue,
+  valueTypeLabel,
+  type FactValueOptions,
+  type FactValueType,
+} from "@/lib/facts/value-types";
 import { createId } from "@/lib/id";
 import { normalizeTags } from "@/lib/knowledge/markdown";
 import {
@@ -46,6 +56,8 @@ type MetricRow = {
   tags: unknown;
   source_kind: string;
   source_config: unknown;
+  value_type?: string | null;
+  value_options?: unknown;
   schedule_cron: string | null;
   schedule_timezone: string;
   enabled: boolean;
@@ -71,6 +83,7 @@ type RunRow = {
   id: string;
   metric_id: string;
   status: string;
+  value_type?: string | null;
   value: unknown;
   value_text: string | null;
   as_of: string | Date | null;
@@ -136,6 +149,10 @@ function toMetric(row: MetricRow): SemanticMetric {
   const kind = (
     isFactSourceKind(row.source_kind) ? row.source_kind : "manual"
   ) as FactSourceKind;
+  const value = parseJson(row.value);
+  const valueType = isFactValueType(row.value_type)
+    ? row.value_type
+    : inferValueType(value, row.unit ?? "");
   return {
     id: row.id,
     organizationId: row.organization_id,
@@ -146,10 +163,12 @@ function toMetric(row: MetricRow): SemanticMetric {
     tags: normalizeTags(stringList(row.tags)),
     sourceKind: kind,
     sourceConfig: (parseJson(row.source_config) ?? {}) as FactSourceConfig,
+    valueType,
+    valueOptions: readValueOptions(valueType, parseJson(row.value_options)),
     scheduleCron: row.schedule_cron,
     scheduleTimezone: row.schedule_timezone || "UTC",
     enabled: Boolean(row.enabled),
-    value: parseJson(row.value),
+    value,
     valueText: row.value_text,
     asOf: iso(row.as_of),
     hydratedAt: iso(row.hydrated_at),
@@ -173,6 +192,7 @@ function toRun(row: RunRow): SemanticMetricRun {
     id: row.id,
     metricId: row.metric_id,
     status: row.status === "ok" ? "ok" : "error",
+    valueType: isFactValueType(row.value_type) ? row.value_type : null,
     value: parseJson(row.value),
     valueText: row.value_text,
     asOf: iso(row.as_of),
@@ -187,7 +207,15 @@ function normalizeKey(raw: string): string {
   return raw.trim().toLowerCase().replace(/[\s-]+/g, "_");
 }
 
-function validateWrite(input: FactWriteInput): {
+/** Throws a FactError naming the type when `value` doesn't match it. */
+function assertTypedValue(type: FactValueType, value: unknown): void {
+  const problem = validateFactValue(type, value);
+  if (problem) {
+    throw new FactError(`${problem} (type: ${valueTypeLabel(type)}).`);
+  }
+}
+
+type ValidatedWrite = {
   key: string;
   name: string;
   description: string;
@@ -195,11 +223,18 @@ function validateWrite(input: FactWriteInput): {
   tags: string[];
   sourceKind: FactSourceKind;
   sourceConfig: FactSourceConfig;
+  valueType: FactValueType;
+  valueOptions: FactValueOptions;
   scheduleCron: string | null;
   scheduleTimezone: string;
   enabled: boolean;
   nextRunAt: Date | null;
-} {
+};
+
+function validateWrite(
+  input: FactWriteInput,
+  existing?: SemanticMetric,
+): ValidatedWrite {
   const key = normalizeKey(input.key);
   const name = input.name.trim().slice(0, 200);
   if (!name) throw new FactError("A fact needs a name.");
@@ -218,19 +253,61 @@ function validateWrite(input: FactWriteInput): {
     input.scheduleTimezone,
   );
   if (!schedule.ok) throw new FactError(schedule.error);
+  const unit = (input.unit ?? "").trim().slice(0, 40);
+
+  if (input.valueType !== undefined && !isFactValueType(input.valueType)) {
+    throw new FactError("Unknown value type.");
+  }
+  const staticValue =
+    input.sourceKind === "static"
+      ? (source.config as { value: unknown }).value
+      : undefined;
+  const valueType: FactValueType =
+    input.valueType ??
+    existing?.valueType ??
+    inferValueType(
+      input.sourceKind === "static" ? staticValue : input.manualValue,
+      unit,
+    );
+  const options = normalizeValueOptions(
+    valueType,
+    input.valueOptions ??
+      (existing && existing.valueType === valueType ? existing.valueOptions : {}),
+  );
+  if (!options.ok) throw new FactError(options.error);
+
+  if (input.sourceKind === "static") {
+    if (staticValue === null || staticValue === undefined || staticValue === "") {
+      throw new FactError("Static sources need a value");
+    }
+    assertTypedValue(valueType, staticValue);
+  }
+  if (input.sourceKind === "manual" && input.manualValue !== undefined) {
+    assertTypedValue(valueType, input.manualValue);
+  }
+
   return {
     key,
     name,
     description: (input.description ?? "").trim().slice(0, 4000),
-    unit: (input.unit ?? "").trim().slice(0, 40),
+    unit,
     tags: normalizeTags(input.tags ?? []),
     sourceKind: input.sourceKind,
     sourceConfig: source.config,
+    valueType,
+    valueOptions: options.options,
     scheduleCron: schedule.schedule.cron || null,
     scheduleTimezone: schedule.schedule.timezone,
     enabled: input.enabled !== false,
     nextRunAt: schedule.nextRunAt,
   };
+}
+
+function textFor(
+  v: Pick<ValidatedWrite, "valueType" | "unit" | "valueOptions">,
+  value: unknown,
+): string | null {
+  return typedValueText(v.valueType, value, v.unit, v.valueOptions) || null;
 }
 
 async function syncScheduleJob(metric: SemanticMetric): Promise<void> {
@@ -327,14 +404,14 @@ export async function createMetric(
   if (v.sourceKind === "static") {
     const staticValue = (v.sourceConfig as { value: unknown }).value;
     value = staticValue;
-    valueText = formatFactValue(staticValue, v.unit) || null;
+    valueText = textFor(v, staticValue);
     asOf = new Date().toISOString();
     hydratedAt = asOf;
     hydratedBy = input.actorSub;
     provenance.source = "static";
   } else if (v.sourceKind === "manual" && input.manualValue !== undefined) {
     value = input.manualValue;
-    valueText = formatFactValue(input.manualValue, v.unit) || null;
+    valueText = textFor(v, input.manualValue);
     asOf = new Date().toISOString();
     hydratedAt = asOf;
     hydratedBy = input.actorSub;
@@ -347,12 +424,12 @@ export async function createMetric(
          id, organization_id, key, name, description, unit, tags,
          source_kind, source_config, schedule_cron, schedule_timezone, enabled,
          value, value_text, as_of, hydrated_at, hydrated_by, provenance,
-         next_run_at, created_by, updated_by
+         next_run_at, created_by, updated_by, value_type, value_options
        ) values (
          $1, $2, $3, $4, $5, $6, $7::jsonb,
          $8, $9::jsonb, $10, $11, $12,
          $13::jsonb, $14, $15::timestamptz, $16::timestamptz, $17, $18::jsonb,
-         $19::timestamptz, $20, $20
+         $19::timestamptz, $20, $20, $21, $22::jsonb
        ) returning *`,
       [
         id,
@@ -375,6 +452,8 @@ export async function createMetric(
         JSON.stringify(provenance),
         v.nextRunAt?.toISOString() ?? null,
         input.actorSub,
+        v.valueType,
+        JSON.stringify(v.valueOptions),
       ],
     );
     const metric = toMetric(row!);
@@ -402,7 +481,7 @@ export async function updateMetric(
       "conflict",
     );
   }
-  const v = validateWrite(input);
+  const v = validateWrite(input, existing);
 
   let value = existing.value;
   let valueText = existing.valueText;
@@ -414,18 +493,30 @@ export async function updateMetric(
   if (v.sourceKind === "static") {
     const staticValue = (v.sourceConfig as { value: unknown }).value;
     value = staticValue;
-    valueText = formatFactValue(staticValue, v.unit) || null;
+    valueText = textFor(v, staticValue);
     asOf = new Date().toISOString();
     hydratedAt = asOf;
     hydratedBy = input.actorSub;
     provenance = { source: "static" };
   } else if (v.sourceKind === "manual" && input.manualValue !== undefined) {
     value = input.manualValue;
-    valueText = formatFactValue(input.manualValue, v.unit) || null;
+    valueText = textFor(v, input.manualValue);
     asOf = new Date().toISOString();
     hydratedAt = asOf;
     hydratedBy = input.actorSub;
     provenance = { source: "manual" };
+  } else if (
+    v.sourceKind === "manual" &&
+    value !== null &&
+    value !== undefined &&
+    (v.valueType !== existing.valueType ||
+      JSON.stringify(v.valueOptions) !== JSON.stringify(existing.valueOptions) ||
+      v.unit !== existing.unit)
+  ) {
+    // Kept value under a new type/options: it must still fit, and its
+    // prompt text follows the new type.
+    assertTypedValue(v.valueType, value);
+    valueText = textFor(v, value);
   }
 
   try {
@@ -438,7 +529,8 @@ export async function updateMetric(
          as_of = $15::timestamptz, hydrated_at = $16::timestamptz,
          hydrated_by = $17, provenance = $18::jsonb,
          next_run_at = $19::timestamptz, updated_by = $20, updated_at = now(),
-         last_error = case when $8 = 'manual' then '' else last_error end
+         last_error = case when $8 = 'manual' then '' else last_error end,
+         value_type = $21, value_options = $22::jsonb
        where organization_id = $1 and id = $2
        returning *`,
       [
@@ -462,6 +554,8 @@ export async function updateMetric(
         JSON.stringify(provenance),
         v.nextRunAt?.toISOString() ?? null,
         input.actorSub,
+        v.valueType,
+        JSON.stringify(v.valueOptions),
       ],
     );
     if (!row) throw new FactError("Fact not found.", "not_found");
@@ -515,6 +609,8 @@ export type PersistHydrationInput = {
   hydratedBy: string;
   /** When ok and scheduled, advance next_run_at from this schedule. */
   reschedule?: { cron: string; timezone: string } | null;
+  /** Prompt text to store instead of the generated one (e.g. a table's line). */
+  valueText?: string;
   /** Connector-sourced values: who wrote it and the period it covers. */
   connector?: {
     key: string;
@@ -524,17 +620,52 @@ export type PersistHydrationInput = {
   };
 };
 
-/** Write a hydrate result + run row; trim history to the latest 50 runs. */
+/**
+ * Write a hydrate result + run row; trim history to the latest 50 runs.
+ * An `ok` value that doesn't match the fact's type is recorded as an error
+ * run and the last good value is kept.
+ */
 export async function persistHydration(
   input: PersistHydrationInput,
 ): Promise<{ metric: SemanticMetric; run: SemanticMetricRun }> {
+  const [meta] = await sql<{
+    value_type: string | null;
+    value_options: unknown;
+    unit: string | null;
+  }>(
+    `select value_type, value_options, unit from semantic_metrics where id = $1`,
+    [input.metricId],
+  );
+  if (!meta) throw new FactError("Fact not found.", "not_found");
+  const unit = input.unit ?? meta.unit ?? "";
+  const valueType: FactValueType = isFactValueType(meta.value_type)
+    ? meta.value_type
+    : inferValueType(input.value, unit);
+  const valueOptions = readValueOptions(valueType, parseJson(meta.value_options));
+
+  let status = input.status;
+  let errorText = input.error ?? "";
+  if (status === "ok") {
+    const problem =
+      input.value === null || input.value === undefined
+        ? "The source returned no value"
+        : validateFactValue(valueType, input.value);
+    if (problem) {
+      status = "error";
+      errorText = `${problem} (type: ${valueTypeLabel(valueType)}). Kept the previous value.`;
+    }
+  }
+  input = { ...input, status };
+
   const asOf = (input.asOf ?? new Date()).toISOString();
   const valueText =
     input.status === "ok"
-      ? formatFactValue(input.value, input.unit ?? "") || null
+      ? input.valueText?.trim() ||
+        typedValueText(valueType, input.value, unit, valueOptions) ||
+        null
       : null;
   const provenance = input.provenance ?? {};
-  const error = (input.error ?? "").slice(0, 2000);
+  const error = errorText.slice(0, 2000);
   const runId = createId("smr");
 
   const updateNextRun = Boolean(input.reschedule?.cron);
@@ -581,9 +712,9 @@ export async function persistHydration(
   const [runRow] = await sql<RunRow>(
     `insert into semantic_metric_runs (
        id, metric_id, status, value, value_text, as_of, error, provenance, hydrated_by,
-       connector_key, connection_id, period_start, period_end
+       connector_key, connection_id, period_start, period_end, value_type
      ) values ($1, $2, $3, $4::jsonb, $5, $6::timestamptz, $7, $8::jsonb, $9,
-               $10, $11, $12::date, $13::date)
+               $10, $11, $12::date, $13::date, $14)
      returning *`,
     [
       runId,
@@ -599,6 +730,7 @@ export async function persistHydration(
       input.connector?.connectionId ?? null,
       input.connector?.periodStart ?? null,
       input.connector?.periodEnd ?? null,
+      valueType,
     ],
   );
 
