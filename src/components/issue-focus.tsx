@@ -234,7 +234,7 @@ export function IssueFocus({
     flowBacked && current ? legalOutcomesForStage(current, transitions) : [];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-5 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
       <LiveRefresh workItemId={item.id} active={pollActive} stamp={activity.stamp} />
 
       <header className="animate-rise space-y-3">
@@ -300,8 +300,12 @@ export function IssueFocus({
         </div>
       ) : null}
 
-      <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_22rem]">
-        <div className="min-w-0 space-y-5">
+      {/* At xl the grid takes the remaining viewport height and each column
+          scrolls on its own, side by side — no nested scroll areas. Below xl
+          it is a single column and only the page scrolls. */}
+      <div className="grid gap-5 xl:min-h-[28rem] xl:flex-1 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-[minmax(0,1fr)]">
+        {/* -m-1/p-1 keeps card rings from being clipped by the scroll box. */}
+        <div className="min-w-0 space-y-5 xl:-m-1 xl:overflow-y-auto xl:overscroll-contain xl:p-1">
           <NowPanel
             item={item}
             current={current}
@@ -482,7 +486,7 @@ export function IssueFocus({
         <aside
           className={cn(
             card,
-            "flex flex-col xl:sticky xl:top-6 xl:h-[calc(100dvh-3rem)] xl:self-start",
+            "flex min-h-0 flex-col",
           )}
         >
           <div className="border-b border-[var(--console-line)] px-4 py-3">

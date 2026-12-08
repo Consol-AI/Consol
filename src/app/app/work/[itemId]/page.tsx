@@ -91,7 +91,9 @@ export default async function WorkItemPage({
   const triggerName = startedBy?.name ?? origin?.trigger_name ?? null;
 
   return (
-    <div className="mx-auto w-full max-w-[1200px] space-y-5 px-5 py-6 md:px-8 md:py-8">
+    // At xl the page fits the viewport (like the work list) so only the two
+    // columns inside IssueFocus scroll — never the page around them.
+    <div className="mx-auto w-full max-w-[1200px] space-y-5 px-5 py-6 md:px-8 md:py-8 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
       <div className="animate-rise text-[12px] text-[var(--console-faint)]">
         <Link
           href="/app/work"
