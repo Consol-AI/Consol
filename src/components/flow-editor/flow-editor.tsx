@@ -940,7 +940,7 @@ function FlowEditorInner({
   // ---- render --------------------------------------------------------------
 
   return (
-    <div className="flex h-dvh min-h-[560px] flex-col">
+    <div className="flex min-h-[560px] flex-1 flex-col">
       <header className="flex flex-wrap items-center gap-3 border-b border-[var(--console-line)] bg-[var(--console-surface)] px-4 py-2.5">
         <Link
           href="/app/flows"

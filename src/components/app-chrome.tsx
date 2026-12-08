@@ -79,15 +79,19 @@ async function MobileChrome() {
  */
 export function AppChrome({ children }: { children: React.ReactNode }) {
   return (
-    <div className="console-shell flex min-h-screen bg-[var(--console-bg)] text-[var(--console-ink)]">
+    // Viewport-height shell: the sidebar stays put and only <main> scrolls,
+    // so full-height pages (chat) can size themselves to the screen.
+    <div className="console-shell flex h-dvh overflow-hidden bg-[var(--console-bg)] text-[var(--console-ink)]">
       <Suspense fallback={<SidebarSkeleton />}>
         <DesktopSidebar />
       </Suspense>
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col">
         <Suspense fallback={<MobileBarSkeleton />}>
           <MobileChrome />
         </Suspense>
-        {children}
+        <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          {children}
+        </main>
       </div>
     </div>
   );
