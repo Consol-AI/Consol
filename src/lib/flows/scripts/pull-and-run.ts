@@ -290,6 +290,7 @@ async function runCommand(
       timeout: timeoutMs,
       maxBuffer: 1024 * 1024,
       env: process.env,
+      windowsHide: true,
     });
     return { ok: true, stdout: String(stdout ?? ""), stderr: String(stderr ?? "") };
   } catch (err) {

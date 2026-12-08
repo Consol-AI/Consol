@@ -19,7 +19,11 @@ export function dataDir(...parts: string[]): string {
 }
 
 export async function git(args: string[], cwd?: string): Promise<string> {
-  const { stdout } = await exec("git", args, { cwd, timeout: 300_000 });
+  const { stdout } = await exec("git", args, {
+    cwd,
+    timeout: 300_000,
+    windowsHide: true,
+  });
   return stdout.trim();
 }
 
@@ -30,6 +34,7 @@ export async function ensureClone(repo: CodingAgentRepo): Promise<string> {
     await mkdir(path.dirname(dir), { recursive: true });
     await exec("gh", ["repo", "clone", `${repo.owner}/${repo.repo}`, dir], {
       timeout: 600_000,
+      windowsHide: true,
     });
   }
   await git(

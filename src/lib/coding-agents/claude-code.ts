@@ -117,6 +117,8 @@ export const claudeCodeAgent: CodingAgentProvider = {
       cwd: repoDir,
       detached: true,
       stdio: "ignore",
+      // No console window on Windows; the runner logs to agent.log.
+      windowsHide: true,
       env: process.env,
     });
     child.unref();
