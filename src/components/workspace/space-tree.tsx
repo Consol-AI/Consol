@@ -130,7 +130,9 @@ function SpaceBranch({
     const leaf = getSpaceLeaf(id);
     const Icon = LEAF_ICONS[id];
     const badge =
-      id === "targets" && counts?.targets != null ? counts.targets : null;
+      id === "targets" && counts?.targets
+        ? counts.targets
+        : null;
     return (
       <TreeLink
         key={leaf.href}
