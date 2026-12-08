@@ -34,6 +34,11 @@ export type ConnectorDefinition = {
   href: string;
   /** What flows can do once connected. */
   capabilities: string[];
+  /**
+   * When false, the connector is configured elsewhere (e.g. Cursor on the
+   * Models page) and is left out of the Connectors catalog.
+   */
+  listed?: boolean;
 };
 
 /** Display order of the catalog sections. */
@@ -97,8 +102,9 @@ export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [
       "Launch Cursor Cloud Agents to implement approved specs and open pull requests.",
     category: "coding-agents",
     available: true,
-    href: "/app/connectors/cursor",
+    href: "/app/models#cursor",
     capabilities: ["Cloud Agents", "Pull requests"],
+    listed: false,
   },
   {
     key: "linear",
@@ -168,9 +174,14 @@ export function getConnector(key: string): ConnectorDefinition | undefined {
   return CONNECTOR_DEFINITIONS.find((c) => c.key === key);
 }
 
-/** Connectors grouped by category, in display order; empty groups omitted. */
+/**
+ * Connectors grouped by category, in display order; empty groups omitted.
+ * Defaults to the connectors listed on the Connectors page.
+ */
 export function listConnectorsByCategory(
-  connectors: ConnectorDefinition[] = CONNECTOR_DEFINITIONS,
+  connectors: ConnectorDefinition[] = CONNECTOR_DEFINITIONS.filter(
+    (c) => c.listed !== false,
+  ),
 ): { category: ConnectorCategory; connectors: ConnectorDefinition[] }[] {
   return CONNECTOR_CATEGORIES.map((category) => ({
     category,
