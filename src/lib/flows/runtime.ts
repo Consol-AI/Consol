@@ -20,7 +20,7 @@ import {
   normalizeHttpMethod,
 } from "@/lib/flows/http";
 import { runFlowScript } from "@/lib/flows/scripts";
-import { runsWhenEntered } from "@/lib/flows/stage-config";
+import { isMeetingStage, runsWhenEntered } from "@/lib/flows/stage-config";
 import { cancelAgentRunsForWorkItem } from "@/lib/flows/stop";
 import { resolveRepo } from "@/lib/integrations/local";
 import { enqueueStageExecution } from "@/lib/jobs/enqueue";
@@ -498,19 +498,28 @@ export async function advanceWorkItem(input: {
       throw new Error("Human gates require approve or reject");
     }
     const config = stageConfig(stage);
+    const meeting = isMeetingStage({ stage_type: "human", config });
     const feedback = normalizeFeedback(input.feedback);
     const gateEdge = resolveTransition(transitions, stageKey, outcome);
     let metadata: Record<string, unknown> | undefined;
     let note: string;
     if (outcome === "approve") {
-      summary = `Approved by ${input.actorSub}: ${asString(config.approves, stage.name)}`;
+      summary = meeting
+        ? `Go-ahead from ${input.actorSub}: ${asString(config.approves, stage.name)}`
+        : `Approved by ${input.actorSub}: ${asString(config.approves, stage.name)}`;
       note = summary;
     } else if (feedback) {
-      summary = `Changes requested by ${input.actorSub}: ${feedbackExcerpt(feedback)}`;
+      summary = meeting
+        ? `Keep working (${input.actorSub}): ${feedbackExcerpt(feedback)}`
+        : `Changes requested by ${input.actorSub}: ${feedbackExcerpt(feedback)}`;
       metadata = { feedback, targetStageKey: gateEdge?.to_stage_key ?? null };
-      note = `**Changes requested on ${stage.name}:**\n\n${feedback}`;
+      note = meeting
+        ? `**Meeting feedback on ${stage.name}:**\n\n${feedback}`
+        : `**Changes requested on ${stage.name}:**\n\n${feedback}`;
     } else {
-      summary = `Changes requested by ${input.actorSub}: returned for more work`;
+      summary = meeting
+        ? `Keep working (${input.actorSub}): returned for more work`
+        : `Changes requested by ${input.actorSub}: returned for more work`;
       metadata = { targetStageKey: gateEdge?.to_stage_key ?? null };
       note = summary;
     }
@@ -528,7 +537,7 @@ export async function advanceWorkItem(input: {
       processId: process.id,
       workItemId: item.id,
       content: note,
-      authorName: "Human gate",
+      authorName: meeting ? "AI meeting" : "Human gate",
     });
   } else if (outcome === "skip") {
     if (!resolveTransition(transitions, stageKey, "skip")) {

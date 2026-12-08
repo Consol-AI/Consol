@@ -12,6 +12,19 @@ export function parseStageConfig(
   return raw;
 }
 
+/** True when a human stage is framed as an AI meeting (present + feedback). */
+export function isMeetingStage(stage: {
+  stage_type?: string;
+  type?: string;
+  config?: Record<string, unknown> | string | null;
+  kind?: string;
+}): boolean {
+  if (stage.kind === "meeting") return true;
+  const type = stage.stage_type ?? stage.type;
+  if (type !== "human") return false;
+  return parseStageConfig(stage.config).kind === "meeting";
+}
+
 /**
  * Agent, script, and HTTP stages normally start as soon as a work item
  * arrives. An optional stage waits until someone runs it or skips it.

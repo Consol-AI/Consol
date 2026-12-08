@@ -82,6 +82,8 @@ function stageRowConfig(stage: FlowStage): Record<string, unknown> {
     return {
       responsible: stage.responsible,
       approves: stage.approves,
+      ...(stage.kind === "meeting" ? { kind: "meeting" } : {}),
+      ...(stage.agenda ? { agenda: stage.agenda } : {}),
     };
   }
   if (stage.type === "http") {

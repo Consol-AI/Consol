@@ -14,7 +14,9 @@ export function FlowPreview({ flow }: { flow: FlowDefinition }) {
       <div className="overflow-x-auto pb-1">
         <ol className="flex min-w-min gap-2">
           {flow.stages.map((stage, index) => {
-            const meta = stageMeta(stage.type);
+            const meta = stageMeta(stage.type, {
+              kind: stage.type === "human" ? stage.kind : undefined,
+            });
             const Icon = meta.icon;
             const isEntry = stage.id === flow.entry;
             return (
@@ -118,7 +120,16 @@ export function FlowPreview({ flow }: { flow: FlowDefinition }) {
                           {stage.responsible}
                         </span>
                         {" · "}
+                        {stage.kind === "meeting" ? "Go ahead: " : null}
                         {stage.approves}
+                        {stage.kind === "meeting" && stage.agenda ? (
+                          <>
+                            <br />
+                            <span className="text-[var(--console-muted)]">
+                              Agenda: {stage.agenda}
+                            </span>
+                          </>
+                        ) : null}
                       </p>
                     ) : null}
                     {stage.type === "agent" ? (

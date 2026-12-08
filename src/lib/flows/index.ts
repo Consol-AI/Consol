@@ -1,3 +1,4 @@
+import { aiMeetingFlow } from "@/lib/flows/ai-meeting";
 import { contentSeoFlow } from "@/lib/flows/content-seo";
 import { dataAnalysisFlow, designFlow } from "@/lib/flows/legacy-linear";
 import { partnerOutreachFlow } from "@/lib/flows/partner-outreach";
@@ -9,6 +10,7 @@ import type { FlowDefinition } from "@/lib/flows/types";
 export const FLOW_DEFINITIONS: FlowDefinition[] = [
   productManagementFlow,
   softwareDeliveryFlow,
+  aiMeetingFlow,
   designFlow,
   dataAnalysisFlow,
   contentSeoFlow,

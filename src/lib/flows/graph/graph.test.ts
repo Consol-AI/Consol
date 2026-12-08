@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
+import { aiMeetingFlow } from "@/lib/flows/ai-meeting";
 import { productManagementFlow } from "@/lib/flows/product-management";
 import { softwareDeliveryFlow } from "@/lib/flows/software-delivery";
 import { normalizeTransitions, type FlowDefinition } from "@/lib/flows/types";
@@ -322,7 +323,44 @@ describe("compileGraph", () => {
     assert.throws(() => compileGraph(graph, meta, nodeRegistry), /first step/);
   });
 
-  for (const template of [softwareDeliveryFlow, productManagementFlow]) {
+  it("compiles an AI meeting node to a human stage with kind meeting", () => {
+    const graph: FlowGraph = {
+      schemaVersion: 2,
+      nodes: [
+        node("brief", "stage.agent", {
+          name: "Prepare",
+          rolePrompt: "Brief the meeting.",
+          agentKey: "forge",
+          allowedTools: ["read_work_item"],
+        }),
+        node("meet", "stage.meeting", {
+          name: "Review meeting",
+          responsible: "You",
+          approves: "Ready to ship",
+          agenda: "Present and decide",
+        }),
+      ],
+      edges: [
+        edge("brief", "done", "meet"),
+        // approve left unconnected → ends the flow
+        edge("meet", "reject", "brief"),
+      ],
+      entry: "brief",
+    };
+    assert.deepEqual(errors(graph), []);
+    const flow = compileGraph(graph, meta, nodeRegistry);
+    const meet = flow.stages.find((stage) => stage.id === "meet");
+    assert.equal(meet?.type, "human");
+    if (meet?.type !== "human") throw new Error("expected human stage");
+    assert.equal(meet.kind, "meeting");
+    assert.equal(meet.agenda, "Present and decide");
+    assert.deepEqual(flow.transitions.meet, [
+      { next: "done", when: "approve" },
+      { next: "brief", when: "reject" },
+    ]);
+  });
+
+  for (const template of [softwareDeliveryFlow, productManagementFlow, aiMeetingFlow]) {
     it(`round-trips the ${template.key} template through the graph format`, () => {
       const graph = graphFromFlowDefinition(template, nodeRegistry);
       assert.equal(graph.nodes.some((n) => nodeRegistry.get(n.type)?.deprecated), false);
@@ -334,6 +372,18 @@ describe("compileGraph", () => {
         template.stages.map((s) => s.id),
       );
       for (const stage of template.stages) {
+        if (stage.type === "human" && stage.kind === "meeting") {
+          assert.equal(
+            graph.nodes.find((n) => n.id === stage.id)?.type,
+            "stage.meeting",
+          );
+          const compiledStage = compiled.stages.find((s) => s.id === stage.id);
+          assert.equal(compiledStage?.type, "human");
+          if (compiledStage?.type === "human") {
+            assert.equal(compiledStage.kind, "meeting");
+            assert.equal(compiledStage.agenda, stage.agenda);
+          }
+        }
         const expected = normalizeTransitions(template.transitions, stage.id).map(
           (t) => `${t.when === "done" ? "default" : t.when}->${t.next}`,
         );

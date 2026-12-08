@@ -106,7 +106,13 @@ function stageConfig(stage: FlowStage): Record<string, unknown> {
     };
   }
   if (stage.type === "human") {
-    return { ...base, responsible: stage.responsible, approves: stage.approves };
+    return {
+      ...base,
+      responsible: stage.responsible,
+      approves: stage.approves,
+      ...(stage.kind === "meeting" ? { kind: "meeting" } : {}),
+      ...(stage.agenda ? { agenda: stage.agenda } : {}),
+    };
   }
   if (stage.type === "http") {
     return {
@@ -140,7 +146,11 @@ export function graphFromFlowDefinition(
   const edges: GraphEdge[] = [];
 
   for (const stage of flow.stages) {
-    const spec = registry.get(`stage.${stage.type}`);
+    const nodeType =
+      stage.type === "human" && stage.kind === "meeting"
+        ? "stage.meeting"
+        : `stage.${stage.type}`;
+    const spec = registry.get(nodeType);
     if (!spec) continue;
     const node: GraphNode = {
       id: stage.id,

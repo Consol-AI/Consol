@@ -75,10 +75,14 @@ export function checkStrategyInvariants(
   const violations: string[] = [];
   const derivedById = new Map(derived.nodes.map((n) => [n.id, n]));
 
-  for (const gate of base.nodes.filter((n) => n.type === "stage.human")) {
-    if (derivedById.get(gate.id)?.type !== "stage.human") {
+  const isApprovalGate = (type: string) =>
+    type === "stage.human" || type === "stage.meeting";
+  for (const gate of base.nodes.filter((n) => isApprovalGate(n.type))) {
+    const kept = derivedById.get(gate.id);
+    if (!kept || !isApprovalGate(kept.type)) {
+      const label = gate.type === "stage.meeting" ? "AI meeting" : "human gate";
       violations.push(
-        `Keep the human gate "${gate.id}" (${configText(gate, "name") || "approval"}); approvals can't be removed.`,
+        `Keep the ${label} "${gate.id}" (${configText(gate, "name") || "approval"}); approvals can't be removed.`,
       );
     }
   }
@@ -221,15 +225,17 @@ function strategyInstructions(base: FlowGraph, limit: number): string {
   const scripts = base.nodes
     .filter((n) => n.type === "stage.script")
     .map((n) => configText(n, "path"));
-  const gates = base.nodes.filter((n) => n.type === "stage.human").map((n) => n.id);
+  const gates = base.nodes
+    .filter((n) => n.type === "stage.human" || n.type === "stage.meeting")
+    .map((n) => n.id);
   return [
     "You are tailoring an existing flow to ONE specific job (a strategy), not designing a new flow.",
     "Strategy rules:",
     "- Prefer the current steps. Tailor agent role prompts to this job; add, remove or reorder steps only when the job clearly needs it.",
     "- Keep the ids of steps you keep.",
     gates.length
-      ? `- Keep every human gate: ${gates.join(", ")} (same ids). You may add more.`
-      : "- You may add human gates where a person should decide.",
+      ? `- Keep every human gate / AI meeting: ${gates.join(", ")} (same ids). You may add more.`
+      : "- You may add human gates or AI meetings where a person should decide.",
     scripts.length
       ? `- Script steps may only use these scripts: ${[...new Set(scripts)].join(", ")}.`
       : "- Don't add script steps.",

@@ -406,7 +406,7 @@ function structureIssues(
           issues.push({
             severity: "error",
             code: "cycle",
-            message: `${spec?.label ?? "This step"} can't loop back — only human gates and scripts may route work to an earlier step`,
+            message: `${spec?.label ?? "This step"} can't loop back — only human gates, AI meetings, and scripts may route work to an earlier step`,
             edgeId: edge.id,
           });
         }

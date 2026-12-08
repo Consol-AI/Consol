@@ -256,6 +256,80 @@ export const humanNode: NodeTypeSpec = {
   }),
 };
 
+/**
+ * Same runtime as a human gate (approve / reject + feedback), framed as an
+ * AI meeting: present work, collect feedback, keep working until go-ahead.
+ */
+export const meetingNode: NodeTypeSpec = {
+  type: "stage.meeting",
+  version: 1,
+  label: "AI meeting",
+  category: "Steps",
+  icon: "users",
+  description:
+    "AI presents progress and asks for feedback. Go ahead finishes; keep working loops back with notes.",
+  role: "step",
+  allowCycles: true,
+  inputs: [inPort],
+  outputs: [
+    {
+      id: "approve",
+      label: "Go ahead",
+      dataType: WORK_PORT,
+      outcome: "approve",
+      max: 1,
+    },
+    {
+      id: "reject",
+      label: "Keep working",
+      dataType: WORK_PORT,
+      outcome: "reject",
+      max: 1,
+    },
+  ],
+  fields: [
+    NAME_FIELD,
+    DESCRIPTION_FIELD,
+    {
+      key: "responsible",
+      label: "Attendee",
+      kind: "string",
+      required: true,
+      placeholder: "Who joins the meeting, e.g. You",
+    },
+    {
+      key: "approves",
+      label: "Go ahead when",
+      kind: "string",
+      required: true,
+      placeholder: "What go-ahead means",
+    },
+    {
+      key: "agenda",
+      label: "Agenda",
+      kind: "text",
+      placeholder: "Present progress, gather feedback, decide go-ahead vs keep working",
+    },
+  ],
+  defaults: {
+    name: "Review meeting",
+    description: "",
+    responsible: "You",
+    approves: "Go ahead — ready to continue",
+    agenda: "Present progress, gather feedback, decide go-ahead vs keep working",
+  },
+  toStage: ({ node, name }) => ({
+    id: node.id,
+    type: "human",
+    kind: "meeting",
+    name,
+    description: text(node.config, "description") || undefined,
+    responsible: text(node.config, "responsible"),
+    approves: text(node.config, "approves"),
+    agenda: text(node.config, "agenda") || undefined,
+  }),
+};
+
 export const scriptNode: NodeTypeSpec = {
   type: "stage.script",
   version: 1,
@@ -431,6 +505,7 @@ export const BUILTIN_NODE_TYPES: NodeTypeSpec[] = [
   startNode,
   agentNode,
   humanNode,
+  meetingNode,
   scriptNode,
   httpNode,
   doneNode,
