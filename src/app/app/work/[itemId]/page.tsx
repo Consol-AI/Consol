@@ -93,32 +93,39 @@ export default async function WorkItemPage({
   return (
     // At xl the page fits the viewport (like the work list) so only the two
     // columns inside IssueFocus scroll — never the page around them.
-    <div className="mx-auto w-full max-w-[1200px] space-y-5 px-5 py-6 md:px-8 md:py-8 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
-      <div className="animate-rise text-[12px] text-[var(--console-faint)]">
+    <div className="mx-auto w-full max-w-[1100px] space-y-3 px-5 py-5 md:px-8 md:py-6 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
+      <div className="animate-rise flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[12px] text-[var(--console-faint)]">
         <Link
           href="/app/work"
           className="transition hover:text-[var(--console-accent)]"
         >
           Work
         </Link>
-        <span className="mx-1.5">/</span>
+        <span aria-hidden>/</span>
         <span className="text-[var(--console-muted)]">{process.name}</span>
         {origin?.source === "trigger" ? (
-          <span
-            className="ml-2 inline-flex items-center rounded-md bg-[var(--console-accent-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--console-accent)]"
-            title={origin.trigger_id}
-          >
-            Started by {origin.kind === "schedule" ? "schedule" : "API"} trigger
+          <span className="text-[var(--console-faint)]" title={origin.trigger_id}>
+            · via {origin.kind === "schedule" ? "schedule" : "API"}
             {triggerName ? ` “${triggerName}”` : ""}
           </span>
         ) : null}
       </div>
       {strategy ? (
-        <details className="animate-rise rounded-xl bg-[var(--console-surface)] p-4 shadow-[var(--console-shadow)] ring-1 ring-[var(--console-line)]">
-          <summary className="cursor-pointer text-[12px] font-medium uppercase tracking-[0.06em] text-[var(--console-faint)]">
-            {strategy.status === "fallback" ? "Strategy · standard steps used" : "Strategy"}
+        <details className="animate-rise group">
+          <summary className="cursor-pointer list-none text-[12px] text-[var(--console-faint)] transition hover:text-[var(--console-muted)] [&::-webkit-details-marker]:hidden">
+            <span className="inline-flex items-center gap-1 text-[var(--console-muted)] group-open:text-[var(--console-ink)]">
+              {strategy.status === "fallback"
+                ? "Strategy · standard steps"
+                : "Strategy"}
+              <span
+                className="text-[10px] text-[var(--console-faint)] transition group-open:rotate-90"
+                aria-hidden
+              >
+                ›
+              </span>
+            </span>
           </summary>
-          <StrategySummary strategy={strategyView(strategy)} className="mt-3" />
+          <StrategySummary strategy={strategyView(strategy)} className="mt-2" />
         </details>
       ) : null}
       <IssueFocus

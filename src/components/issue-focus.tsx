@@ -36,6 +36,7 @@ import { LiveRefresh } from "@/components/live-refresh";
 import { Markdown } from "@/components/markdown";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import {
   feedbackExcerpt,
@@ -110,6 +111,7 @@ export function IssueFocus({
   const [title, setTitle] = useState(item.title);
   const [body, setBody] = useState(item.body);
   const [editing, setEditing] = useState(false);
+  const [detailTab, setDetailTab] = useState("brief");
   const [pending, startTransition] = useTransition();
   const [pendingAction, setPendingAction] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -233,14 +235,17 @@ export function IssueFocus({
   const outcomes =
     flowBacked && current ? legalOutcomesForStage(current, transitions) : [];
 
+  const draftCount = outputs.length;
+  const activityCount = runEvents.length;
+
   return (
-    <div className="space-y-5 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
+    <div className="space-y-4 xl:flex xl:min-h-0 xl:flex-1 xl:flex-col">
       <LiveRefresh workItemId={item.id} active={pollActive} stamp={activity.stamp} />
 
-      <header className="animate-rise space-y-3">
+      <header className="animate-rise space-y-2.5">
         <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="min-w-0">
-            <h1 className="text-[24px] font-semibold tracking-tight text-[var(--console-ink)]">
+          <div className="min-w-0 flex-1">
+            <h1 className="text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
               {item.title}
             </h1>
             <p className="mt-1 text-[12px] text-[var(--console-faint)]">
@@ -249,31 +254,35 @@ export function IssueFocus({
                     item.stopped_by ? ` by ${item.stopped_by}` : ""
                   }`
                 : `Updated ${formatRelativeTime(item.updated_at)}`}
+              {prLinks[0] ? (
+                <>
+                  <span className="mx-1.5 text-[var(--console-line)]">·</span>
+                  <a
+                    href={prLinks[0].url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-[var(--console-muted)] transition hover:text-[var(--console-accent)]"
+                  >
+                    <GitPullRequest className="size-3" />
+                    {prLinks[0].external_id
+                      ? `#${prLinks[0].external_id}`
+                      : "Pull request"}
+                    <ExternalLink className="size-2.5" />
+                  </a>
+                </>
+              ) : null}
             </p>
           </div>
-          <div className="flex flex-wrap items-center gap-1.5">
-            {prLinks[0] ? (
-              <a
-                href={prLinks[0].url}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-white px-3 text-[12px] font-medium text-[var(--console-ink)] ring-1 ring-[var(--console-line)] transition hover:text-[var(--console-accent)] hover:ring-[var(--console-accent)]"
-              >
-                <GitPullRequest className="size-3.5" />
-                {prLinks[0].external_id ? `PR #${prLinks[0].external_id}` : "Pull request"}
-                <ExternalLink className="size-3 text-[var(--console-faint)]" />
-              </a>
-            ) : null}
-            <FlowControls
-              itemId={item.id}
-              status={item.status}
-              afterDeleteHref="/app/work"
-              onResult={(result) => {
-                setError(result.error ?? null);
-                setNotice(result.notice ?? null);
-              }}
-            />
-          </div>
+          <FlowControls
+            itemId={item.id}
+            status={item.status}
+            afterDeleteHref="/app/work"
+            compact
+            onResult={(result) => {
+              setError(result.error ?? null);
+              setNotice(result.notice ?? null);
+            }}
+          />
         </div>
         <StageStepper
           ordered={ordered}
@@ -290,7 +299,7 @@ export function IssueFocus({
       {error || notice ? (
         <div
           className={cn(
-            "rounded-lg px-3.5 py-2.5 text-[12px]",
+            "rounded-lg px-3.5 py-2 text-[12px]",
             error
               ? "bg-red-50 text-red-700"
               : "bg-[var(--console-accent-soft)] text-[var(--console-accent)]",
@@ -303,9 +312,9 @@ export function IssueFocus({
       {/* At xl the grid takes the remaining viewport height and each column
           scrolls on its own, side by side — no nested scroll areas. Below xl
           it is a single column and only the page scrolls. */}
-      <div className="grid gap-5 xl:min-h-[28rem] xl:flex-1 xl:grid-cols-[minmax(0,1fr)_22rem] xl:grid-rows-[minmax(0,1fr)]">
+      <div className="grid gap-4 xl:min-h-[28rem] xl:flex-1 xl:grid-cols-[minmax(0,1fr)_21rem] xl:grid-rows-[minmax(0,1fr)]">
         {/* -m-1/p-1 keeps card rings from being clipped by the scroll box. */}
-        <div className="min-w-0 space-y-5 xl:-m-1 xl:overflow-y-auto xl:overscroll-contain xl:p-1">
+        <div className="min-w-0 space-y-4 xl:-m-1 xl:overflow-y-auto xl:overscroll-contain xl:p-1">
           <NowPanel
             item={item}
             current={current}
@@ -325,172 +334,202 @@ export function IssueFocus({
           />
 
           <section className={card}>
-            <header className="flex items-center justify-between gap-2 border-b border-[var(--console-line)] px-4 py-3">
-              <h2 className="text-[13px] font-semibold text-[var(--console-ink)]">
-                Brief
-              </h2>
-              {!editing ? (
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => setEditing(true)}
-                  className="h-7 gap-1.5 text-[12px] text-[var(--console-muted)]"
+            <Tabs
+              value={detailTab}
+              onValueChange={(value) => {
+                if (value != null) setDetailTab(String(value));
+              }}
+              className="gap-0"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--console-line)] px-3 py-2">
+                <TabsList
+                  variant="line"
+                  className="h-auto gap-0 rounded-none bg-transparent p-0"
                 >
-                  <Pencil className="size-3" />
-                  Edit
-                </Button>
-              ) : null}
-            </header>
-            {editing ? (
-              <div className="space-y-3 p-4">
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-medium text-[var(--console-muted)]">
-                    Title
-                  </label>
-                  <Input
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    className="h-9 border-[var(--console-line)] bg-white text-[13px] shadow-none focus-visible:border-[var(--console-accent)] focus-visible:ring-[var(--console-accent-ring)]"
-                  />
-                </div>
-                <div className="space-y-1.5">
-                  <label className="text-[11px] font-medium text-[var(--console-muted)]">
-                    Context (markdown — includes agent drafts)
-                  </label>
-                  <Textarea
-                    value={body}
-                    onChange={(e) => setBody(e.target.value)}
-                    className="min-h-64 border-[var(--console-line)] bg-white font-mono text-[12px] shadow-none focus-visible:border-[var(--console-accent)] focus-visible:ring-[var(--console-accent-ring)]"
-                  />
-                </div>
-                <div className="flex gap-2">
-                  <Button
-                    type="button"
-                    onClick={save}
-                    disabled={pending}
-                    className="h-8 gap-1.5 bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
+                  <TabsTrigger
+                    value="brief"
+                    className="h-8 rounded-none px-2.5 text-[12px] text-[var(--console-faint)] data-active:text-[var(--console-ink)] after:bg-[var(--console-ink)]"
                   >
-                    {pendingAction === "save" ? (
-                      <Loader2 className="size-3.5 animate-spin" />
+                    Brief
+                  </TabsTrigger>
+                  {draftCount > 0 ? (
+                    <TabsTrigger
+                      value="drafts"
+                      className="h-8 rounded-none px-2.5 text-[12px] text-[var(--console-faint)] data-active:text-[var(--console-ink)] after:bg-[var(--console-ink)]"
+                    >
+                      Drafts
+                      <span className="text-[11px] text-[var(--console-faint)]">
+                        {draftCount}
+                      </span>
+                    </TabsTrigger>
+                  ) : null}
+                  <TabsTrigger
+                    value="activity"
+                    className="h-8 rounded-none px-2.5 text-[12px] text-[var(--console-faint)] data-active:text-[var(--console-ink)] after:bg-[var(--console-ink)]"
+                  >
+                    Activity
+                    {activityCount > 0 ? (
+                      <span className="text-[11px] text-[var(--console-faint)]">
+                        {activityCount}
+                      </span>
                     ) : null}
-                    Save
-                  </Button>
+                  </TabsTrigger>
+                </TabsList>
+                {!editing && detailTab === "brief" ? (
                   <Button
                     type="button"
+                    size="sm"
                     variant="ghost"
                     onClick={() => {
-                      setEditing(false);
-                      setTitle(item.title);
-                      setBody(item.body);
+                      setDetailTab("brief");
+                      setEditing(true);
                     }}
-                    className="h-8 text-[12px] text-[var(--console-muted)]"
+                    className="h-7 gap-1.5 text-[12px] text-[var(--console-muted)]"
                   >
-                    Cancel
+                    <Pencil className="size-3" />
+                    Edit
                   </Button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4 p-4">
-                {inputEntries.length ? (
-                  <dl className="grid gap-3 sm:grid-cols-2">
-                    {inputEntries.map((entry) => (
-                      <div key={entry.label} className="min-w-0">
-                        <dt className="text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--console-faint)]">
-                          {entry.label}
-                        </dt>
-                        <dd className="mt-0.5 whitespace-pre-wrap text-[13px] text-[var(--console-ink)]">
-                          {entry.value}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
-                ) : null}
-                {brief ? (
-                  <Markdown>{brief}</Markdown>
-                ) : !inputEntries.length ? (
-                  <p className="text-[13px] text-[var(--console-faint)]">
-                    No brief yet.
-                  </p>
                 ) : null}
               </div>
-            )}
-          </section>
 
-          {outputs.length > 0 ? (
-            <section className={card}>
-              <header className="border-b border-[var(--console-line)] px-4 py-3">
-                <h2 className="text-[13px] font-semibold text-[var(--console-ink)]">
-                  Agent drafts
-                </h2>
-              </header>
-              <ul className="divide-y divide-[var(--console-line)]">
-                {[...outputs].reverse().map((output, i) => (
-                  <li key={`${output.heading}-${i}`}>
-                    <details className="group">
-                      <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-[13px] text-[var(--console-ink)] hover:bg-[var(--console-hover)]">
-                        <ChevronRight className="size-3.5 text-[var(--console-faint)] transition group-open:rotate-90" />
-                        <Bot className="size-3.5 text-[var(--console-accent)]" />
-                        <span className="font-medium">{output.heading}</span>
-                        {i === 0 ? (
-                          <span className="text-[11px] text-[var(--console-faint)]">
-                            latest
-                          </span>
+              <TabsContent value="brief" className="outline-none">
+                {editing ? (
+                  <div className="space-y-3 p-4">
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-medium text-[var(--console-muted)]">
+                        Title
+                      </label>
+                      <Input
+                        value={title}
+                        onChange={(e) => setTitle(e.target.value)}
+                        className="h-9 border-[var(--console-line)] bg-white text-[13px] shadow-none focus-visible:border-[var(--console-accent)] focus-visible:ring-[var(--console-accent-ring)]"
+                      />
+                    </div>
+                    <div className="space-y-1.5">
+                      <label className="text-[11px] font-medium text-[var(--console-muted)]">
+                        Context (markdown — includes agent drafts)
+                      </label>
+                      <Textarea
+                        value={body}
+                        onChange={(e) => setBody(e.target.value)}
+                        className="min-h-56 border-[var(--console-line)] bg-white font-mono text-[12px] shadow-none focus-visible:border-[var(--console-accent)] focus-visible:ring-[var(--console-accent-ring)]"
+                      />
+                    </div>
+                    <div className="flex gap-2">
+                      <Button
+                        type="button"
+                        onClick={save}
+                        disabled={pending}
+                        className="h-8 gap-1.5 bg-[var(--console-ink)] text-[12px] text-white hover:bg-[var(--console-accent)]"
+                      >
+                        {pendingAction === "save" ? (
+                          <Loader2 className="size-3.5 animate-spin" />
                         ) : null}
-                      </summary>
-                      <div className="px-4 pt-1 pb-4 pl-10">
-                        <Markdown>{output.content}</Markdown>
-                      </div>
-                    </details>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
+                        Save
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        onClick={() => {
+                          setEditing(false);
+                          setTitle(item.title);
+                          setBody(item.body);
+                        }}
+                        className="h-8 text-[12px] text-[var(--console-muted)]"
+                      >
+                        Cancel
+                      </Button>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="space-y-4 p-4">
+                    {inputEntries.length ? (
+                      <dl className="grid gap-3 sm:grid-cols-2">
+                        {inputEntries.map((entry) => (
+                          <div key={entry.label} className="min-w-0">
+                            <dt className="text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--console-faint)]">
+                              {entry.label}
+                            </dt>
+                            <dd className="mt-0.5 whitespace-pre-wrap text-[13px] text-[var(--console-ink)]">
+                              {entry.value}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    ) : null}
+                    {brief ? (
+                      <Markdown>{brief}</Markdown>
+                    ) : !inputEntries.length ? (
+                      <p className="text-[13px] text-[var(--console-faint)]">
+                        No brief yet.
+                      </p>
+                    ) : null}
+                  </div>
+                )}
+              </TabsContent>
 
-          <ActivityList runEvents={runEvents} />
+              {draftCount > 0 ? (
+                <TabsContent value="drafts" className="outline-none">
+                  <ul className="divide-y divide-[var(--console-line)]">
+                    {[...outputs].reverse().map((output, i) => (
+                      <li key={`${output.heading}-${i}`}>
+                        <details className="group" open={i === 0}>
+                          <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2.5 text-[13px] text-[var(--console-ink)] hover:bg-[var(--console-hover)]">
+                            <ChevronRight className="size-3.5 text-[var(--console-faint)] transition group-open:rotate-90" />
+                            <Bot className="size-3.5 text-[var(--console-accent)]" />
+                            <span className="font-medium">{output.heading}</span>
+                            {i === 0 ? (
+                              <span className="text-[11px] text-[var(--console-faint)]">
+                                latest
+                              </span>
+                            ) : null}
+                          </summary>
+                          <div className="px-4 pt-1 pb-4 pl-10">
+                            <Markdown>{output.content}</Markdown>
+                          </div>
+                        </details>
+                      </li>
+                    ))}
+                  </ul>
+                </TabsContent>
+              ) : null}
 
-          {externalLinks.length > 0 ? (
-            <section className={card}>
-              <header className="border-b border-[var(--console-line)] px-4 py-3">
-                <h2 className="text-[13px] font-semibold text-[var(--console-ink)]">
-                  Linked artifacts
-                </h2>
-              </header>
-              <ul className="divide-y divide-[var(--console-line)]">
-                {externalLinks.map((link) => (
-                  <li key={link.id} className="px-4 py-2.5">
-                    <a
-                      href={link.url}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="group flex items-center gap-2.5"
-                    >
-                      <GitPullRequest className="size-3.5 shrink-0 text-[var(--console-ink)]" />
-                      <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-[var(--console-ink)] group-hover:text-[var(--console-accent)]">
-                        {link.title ||
-                          (link.external_id ? `PR #${link.external_id}` : link.link_type)}
-                      </span>
-                      <span className="shrink-0 text-[11px] text-[var(--console-faint)]">
-                        {link.provider} · {link.link_type}
-                      </span>
-                      <ExternalLink className="size-3 shrink-0 text-[var(--console-faint)]" />
-                    </a>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
+              <TabsContent value="activity" className="px-4 py-3 outline-none">
+                <ActivityList runEvents={runEvents} embedded />
+              </TabsContent>
+            </Tabs>
+
+            {externalLinks.length > 0 ? (
+              <div className="border-t border-[var(--console-line)] px-4 py-2.5">
+                <ul className="flex flex-wrap gap-x-4 gap-y-1.5">
+                  {externalLinks.map((link) => (
+                    <li key={link.id}>
+                      <a
+                        href={link.url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1.5 text-[12px] text-[var(--console-muted)] transition hover:text-[var(--console-accent)]"
+                      >
+                        <GitPullRequest className="size-3 shrink-0" />
+                        <span className="truncate">
+                          {link.title ||
+                            (link.external_id
+                              ? `PR #${link.external_id}`
+                              : link.link_type)}
+                        </span>
+                        <ExternalLink className="size-2.5 shrink-0 text-[var(--console-faint)]" />
+                      </a>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            ) : null}
+          </section>
         </div>
 
-        <aside
-          className={cn(
-            card,
-            "flex min-h-0 flex-col",
-          )}
-        >
-          <div className="border-b border-[var(--console-line)] px-4 py-3">
-            <p className="text-[13px] font-semibold text-[var(--console-ink)]">
+        <aside className={cn(card, "flex min-h-0 flex-col")}>
+          <div className="border-b border-[var(--console-line)] px-4 py-2.5">
+            <p className="text-[13px] font-medium text-[var(--console-ink)]">
               Discussion
             </p>
           </div>
@@ -523,44 +562,45 @@ function StageStepper({
   needsYou: boolean;
 }) {
   return (
-    <ol className="flex items-center gap-1 overflow-x-auto pb-1">
+    <ol className="flex items-center gap-0 overflow-x-auto pb-0.5">
       {ordered.map((stage, index) => {
         const state = stageProgressState(ordered, item.stage_id, item.status, stage);
         const isCurrent = state === "current";
         return (
-          <li key={stage.id} className="flex shrink-0 items-center gap-1">
+          <li key={stage.id} className="flex shrink-0 items-center">
             {index > 0 ? (
               <span
                 className={cn(
-                  "h-px w-4",
+                  "mx-1 h-px w-3 sm:w-4",
                   state === "upcoming"
                     ? "bg-[var(--console-line)]"
-                    : "bg-[var(--console-accent)]/40",
+                    : "bg-[var(--console-accent)]/35",
                 )}
+                aria-hidden
               />
             ) : null}
             <span
               title={stage.description || stage.name}
               className={cn(
-                "inline-flex h-7 items-center gap-1.5 rounded-full px-2.5 text-[12px] font-medium",
+                "inline-flex items-center gap-1 text-[12px]",
                 state === "past" && "text-[var(--console-muted)]",
                 state === "upcoming" && "text-[var(--console-faint)]",
                 isCurrent &&
                   (needsYou
-                    ? "bg-amber-100 text-amber-900 ring-1 ring-amber-300"
-                    : "bg-[var(--console-accent-soft)] text-[var(--console-accent)] ring-1 ring-[var(--console-accent)]/30"),
+                    ? "font-medium text-amber-800"
+                    : "font-medium text-[var(--console-accent)]"),
               )}
             >
               {state === "past" ? (
-                <CheckCircle2 className="size-3.5 text-[var(--console-accent)]" />
+                <CheckCircle2 className="size-3 text-[var(--console-accent)]/70" />
               ) : isCurrent && working ? (
-                <Loader2 className="size-3.5 animate-spin" />
+                <Loader2 className="size-3 animate-spin" />
               ) : isCurrent && needsYou ? (
-                <ShieldCheck className="size-3.5" />
+                <ShieldCheck className="size-3" />
               ) : (
                 <span
                   className={cn(
-                    "size-1.5 rounded-full",
+                    "size-1 rounded-full",
                     isCurrent ? "bg-current" : "bg-[var(--console-line)]",
                   )}
                 />
@@ -613,37 +653,43 @@ function NowPanel(props: NowPanelProps) {
 
   if (item.status === "done") {
     return (
-      <section className={cn(card, "ring-emerald-200")}>
-        <div className="flex items-center gap-3 bg-emerald-50 px-5 py-4">
-          <CheckCircle2 className="size-5 text-emerald-600" />
-          <div>
-            <p className="text-[14px] font-semibold text-emerald-900">Done</p>
-            <p className="text-[12px] text-emerald-800/80">
-              Finished {formatRelativeTime(item.updated_at)}.
-            </p>
-          </div>
+      <section className={cn(card, "px-4 py-3")}>
+        <div className="flex flex-wrap items-center gap-2">
+          <CheckCircle2 className="size-4 text-emerald-600" />
+          <p className="text-[13px] font-medium text-[var(--console-ink)]">
+            Done
+          </p>
+          <p className="text-[12px] text-[var(--console-faint)]">
+            Finished {formatRelativeTime(item.updated_at)}
+          </p>
         </div>
-        <PrList links={props.prLinks} />
+        {props.prLinks.length ? (
+          <div className="mt-2.5">
+            <PrList links={props.prLinks} bare />
+          </div>
+        ) : null}
       </section>
     );
   }
 
   if (item.status === "stopped") {
     return (
-      <section className={card}>
-        <div className="flex items-center gap-3 bg-[var(--console-panel)] px-5 py-4">
-          <Square className="size-5 text-[var(--console-muted)]" />
-          <div>
-            <p className="text-[14px] font-semibold text-[var(--console-ink)]">
-              Stopped{current ? ` at ${current.name}` : ""}
-            </p>
-            <p className="text-[12px] text-[var(--console-muted)]">
-              Work in progress was cancelled
-              {item.stopped_at ? ` ${formatRelativeTime(item.stopped_at)}` : ""}.
-            </p>
-          </div>
+      <section className={cn(card, "px-4 py-3")}>
+        <div className="flex flex-wrap items-center gap-2">
+          <Square className="size-3.5 text-[var(--console-muted)]" />
+          <p className="text-[13px] font-medium text-[var(--console-ink)]">
+            Stopped{current ? ` at ${current.name}` : ""}
+          </p>
+          <p className="text-[12px] text-[var(--console-faint)]">
+            Cancelled
+            {item.stopped_at ? ` ${formatRelativeTime(item.stopped_at)}` : ""}
+          </p>
         </div>
-        <PrList links={props.prLinks} />
+        {props.prLinks.length ? (
+          <div className="mt-2.5">
+            <PrList links={props.prLinks} bare />
+          </div>
+        ) : null}
       </section>
     );
   }
@@ -727,10 +773,10 @@ function NowPanel(props: NowPanelProps) {
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-0.5 size-5 shrink-0 text-red-600" />
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-red-700">
+              <p className="text-[11px] font-medium text-red-700">
                 Stalled · {formatRelativeTime(jobState.failed.at)}
               </p>
-              <p className="mt-0.5 text-[16px] font-semibold text-red-950">
+              <p className="mt-0.5 text-[15px] font-semibold text-red-950">
                 {current.name} failed
               </p>
               {jobState.failed.error ? (
@@ -768,17 +814,17 @@ function NowPanel(props: NowPanelProps) {
   const lastFailed = lastRun?.outcome === "failure";
   return (
     <section className={cn(card, lastFailed && "ring-red-200")}>
-      <div className="flex flex-wrap items-center gap-3 px-5 py-4">
+      <div className="flex flex-wrap items-center gap-3 px-4 py-3.5">
         <div className="min-w-0 flex-1">
           <p
             className={cn(
-              "text-[11px] font-medium uppercase tracking-[0.1em]",
+              "text-[11px] font-medium",
               lastFailed ? "text-red-700" : "text-[var(--console-faint)]",
             )}
           >
             {lastFailed ? "Last attempt failed" : canSkip ? "Optional" : "Up next"}
           </p>
-          <p className="mt-0.5 text-[16px] font-semibold text-[var(--console-ink)]">
+          <p className="mt-0.5 text-[15px] font-semibold text-[var(--console-ink)]">
             {current.name}
           </p>
           {current.description ? (
@@ -950,13 +996,13 @@ function HumanGatePanel(
 
   return (
     <section className={cn(card, "ring-amber-300")}>
-      <div className="flex flex-wrap items-center gap-3 border-b border-amber-200 bg-amber-50 px-5 py-4">
-        <ShieldCheck className="size-5 shrink-0 text-amber-700" />
+      <div className="flex flex-wrap items-center gap-3 border-b border-amber-200/80 bg-amber-50/80 px-4 py-3.5">
+        <ShieldCheck className="size-4 shrink-0 text-amber-700" />
         <div className="min-w-0 flex-1">
-          <p className="text-[11px] font-medium uppercase tracking-[0.1em] text-amber-800">
+          <p className="text-[11px] font-medium text-amber-800">
             Needs your review
           </p>
-          <p className="mt-0.5 text-[16px] font-semibold text-[var(--console-ink)]">
+          <p className="mt-0.5 text-[15px] font-semibold text-[var(--console-ink)]">
             {current.name}
           </p>
           <p className="text-[12px] text-amber-900/80">
