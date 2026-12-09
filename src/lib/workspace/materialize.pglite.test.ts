@@ -89,6 +89,10 @@ describe("workspace materialize (PGlite)", { skip }, () => {
     });
     assert.equal(result.profile.setupStatus, "ready");
     assert.equal(result.activatedPackIds.length, 2);
+    assert.ok(result.enabledConnectors.some((c) => c.key === "github"));
+    assert.ok(
+      result.enabledConnectors.some((c) => c.key === "google-analytics"),
+    );
 
     const profile = await getWorkspaceProfileById(WS);
     assert.equal(profile?.setupStatus, "ready");
@@ -98,6 +102,12 @@ describe("workspace materialize (PGlite)", { skip }, () => {
     const activated = await listActivatedPacks(WS);
     assert.ok(activated.some((r) => r.packId === "ship-product-changes"));
     assert.ok(activated.some((r) => r.packId === "know-if-working"));
+
+    const { listWorkspaceConnectors } = await import(
+      "@/lib/workspace/connectors"
+    );
+    const connectors = await listWorkspaceConnectors(WS);
+    assert.ok(connectors.some((c) => c.key === "github"));
 
     const notes = await knowledgeBaseForOrg(ORG).list({ tags: ["pack"] });
     assert.ok(notes.length >= 1);

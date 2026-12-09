@@ -63,7 +63,7 @@ export function WorkspaceSwitcher({
         <SpaceAvatar name={activeName} hue={avatarHue} className="size-6 text-[11px]" />
         <span className="min-w-0 flex-1 truncate">
           <span className="block text-[10px] font-medium uppercase tracking-[0.06em] text-[var(--console-faint)]">
-            Space
+            Project
           </span>
           <span
             className="block truncate text-[12px] font-semibold text-foreground"
@@ -138,7 +138,7 @@ export function WorkspaceSwitcher({
               >
                 <Input
                   name="name"
-                  placeholder="Space name"
+                  placeholder="Project name"
                   autoFocus
                   maxLength={80}
                   className="h-8"
@@ -175,7 +175,7 @@ export function WorkspaceSwitcher({
                 className="flex w-full items-center gap-1.5 rounded-md px-2 py-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
               >
                 <Plus className="size-3.5" aria-hidden />
-                New Space
+                New project
               </button>
             )}
           </div>

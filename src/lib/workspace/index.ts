@@ -26,6 +26,19 @@ export {
   proposeWorkspaceSetup,
 } from "@/lib/workspace/propose";
 export {
+  recommendAgentsForPacks,
+  recommendConnectorsForPacks,
+  type RecommendedAgent,
+  type RecommendedConnector,
+} from "@/lib/workspace/recommendations";
+export {
+  disableWorkspaceConnector,
+  enableRecommendedConnectors,
+  enableWorkspaceConnector,
+  listWorkspaceConnectors,
+  type WorkspaceConnector,
+} from "@/lib/workspace/connectors";
+export {
   getWorkspaceTemplate,
   listWorkspaceTemplates,
   WORKSPACE_TEMPLATES,

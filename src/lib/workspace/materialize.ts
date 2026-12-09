@@ -1,5 +1,6 @@
 import { activatePack } from "@/lib/packs/activate";
 import { getPack } from "@/lib/packs/registry";
+import { enableRecommendedConnectors } from "@/lib/workspace/connectors";
 import { getWorkspaceTemplate } from "@/lib/workspace/templates";
 import { markWorkspaceReady } from "@/lib/workspace/profile";
 import type {
@@ -7,15 +8,18 @@ import type {
   WorkspaceProfile,
   WorkspaceSetupProposal,
 } from "@/lib/workspace/types";
+import type { RecommendedConnector } from "@/lib/workspace/recommendations";
 
 export type MaterializeResult = {
   profile: WorkspaceProfile;
   activatedPackIds: string[];
   createdTeammateSlugs: string[];
+  enabledConnectors: RecommendedConnector[];
 };
 
 /**
- * Confirm a setup proposal: activate selected packs, mark workspace ready.
+ * Confirm a setup proposal: activate selected packs, attach recommended
+ * project connectors, mark workspace ready.
  * Idempotent pack activation; always writes the ready profile.
  */
 export async function materializeWorkspaceSetup(input: {
@@ -45,6 +49,13 @@ export async function materializeWorkspaceSetup(input: {
     createdTeammateSlugs.push(...result.createdTeammateSlugs);
   }
 
+  const enabledConnectors = await enableRecommendedConnectors({
+    workspaceId: input.workspaceId,
+    organizationId: input.organizationId,
+    actorSub: input.actorSub,
+    packIds,
+  });
+
   const objectives: WorkspaceObjective[] = input.proposal.objectives.map(
     (o, i) => ({
       ...o,
@@ -65,5 +76,6 @@ export async function materializeWorkspaceSetup(input: {
     profile,
     activatedPackIds,
     createdTeammateSlugs: [...new Set(createdTeammateSlugs)],
+    enabledConnectors,
   };
 }

@@ -50,41 +50,41 @@
 
 :root {
   /*
-   * ClickUp × shadcn: violet primary, soft gray canvas, denser radius.
-   * --console-* aliases keep existing app surfaces in sync with shadcn tokens.
+   * Project-first shell: quiet zinc canvas (Claude Projects calm), not
+   * ClickUp violet density. --console-* aliases keep existing surfaces synced.
    */
-  --background: #f7f8fc;
-  --foreground: #292d34;
+  --background: #fafafa;
+  --foreground: #18181b;
   --card: #ffffff;
-  --card-foreground: #292d34;
+  --card-foreground: #18181b;
   --popover: #ffffff;
-  --popover-foreground: #292d34;
-  --primary: #7b68ee;
-  --primary-foreground: #ffffff;
-  --secondary: #f0f1f5;
-  --secondary-foreground: #292d34;
-  --muted: #f0f1f5;
-  --muted-foreground: #6b7280;
-  --accent: #efecff;
-  --accent-foreground: #5b4cdb;
+  --popover-foreground: #18181b;
+  --primary: #27272a;
+  --primary-foreground: #fafafa;
+  --secondary: #f4f4f5;
+  --secondary-foreground: #18181b;
+  --muted: #f4f4f5;
+  --muted-foreground: #71717a;
+  --accent: #f4f4f5;
+  --accent-foreground: #18181b;
   --destructive: oklch(0.577 0.245 27.325);
-  --border: #e4e6ef;
-  --input: #e4e6ef;
-  --ring: #7b68ee;
-  --chart-1: #7b68ee;
+  --border: #e4e4e7;
+  --input: #e4e4e7;
+  --ring: #a1a1aa;
+  --chart-1: #52525b;
   --chart-2: #22c55e;
   --chart-3: #f59e0b;
-  --chart-4: #6b7280;
-  --chart-5: #ec4899;
-  --radius: 0.5rem;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #292d34;
-  --sidebar-primary: #7b68ee;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #efecff;
-  --sidebar-accent-foreground: #5b4cdb;
-  --sidebar-border: #e4e6ef;
-  --sidebar-ring: #7b68ee;
+  --chart-4: #71717a;
+  --chart-5: #0d9488;
+  --radius: 0.625rem;
+  --sidebar: #f4f4f5;
+  --sidebar-foreground: #18181b;
+  --sidebar-primary: #27272a;
+  --sidebar-primary-foreground: #fafafa;
+  --sidebar-accent: #e4e4e7;
+  --sidebar-accent-foreground: #18181b;
+  --sidebar-border: #e4e4e7;
+  --sidebar-ring: #a1a1aa;
 
   --console-bg: var(--background);
   --console-sidebar: var(--sidebar);
@@ -93,21 +93,21 @@
   --console-line: var(--border);
   --console-ink: var(--foreground);
   --console-muted: var(--muted-foreground);
-  --console-faint: #9aa0ad;
+  --console-faint: #a1a1aa;
   --console-accent: var(--primary);
-  --console-accent-hover: #6954e8;
+  --console-accent-hover: #3f3f46;
   --console-accent-soft: var(--accent);
-  --console-accent-ring: rgb(123 104 238 / 0.22);
+  --console-accent-ring: rgb(39 39 42 / 0.16);
   --console-hover: var(--muted);
   --console-agent: var(--accent);
-  --console-shadow: 0 1px 2px rgb(41 45 52 / 0.04);
+  --console-shadow: 0 1px 2px rgb(24 24 27 / 0.04);
 
   /* Chat surfaces (src/components/chat). Append-only; only chat reads these. */
-  --chat-shadow-bubble: 0 1px 2px rgb(41 45 52 / 0.04),
-    0 2px 8px -2px rgb(41 45 52 / 0.06);
-  --chat-shadow-composer: 0 1px 2px rgb(41 45 52 / 0.04),
-    0 8px 24px -8px rgb(41 45 52 / 0.1);
-  --chat-shadow-float: 0 4px 16px -4px rgb(41 45 52 / 0.14);
+  --chat-shadow-bubble: 0 1px 2px rgb(24 24 27 / 0.04),
+    0 2px 8px -2px rgb(24 24 27 / 0.06);
+  --chat-shadow-composer: 0 1px 2px rgb(24 24 27 / 0.04),
+    0 8px 24px -8px rgb(24 24 27 / 0.1);
+  --chat-shadow-float: 0 4px 16px -4px rgb(24 24 27 / 0.14);
   --chat-ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 

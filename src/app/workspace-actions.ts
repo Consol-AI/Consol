@@ -1,5 +1,6 @@
 "use server";
 
+import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { requireViewer } from "@/lib/auth";
 import { ensureWorkspace } from "@/lib/factory";
@@ -7,6 +8,8 @@ import { createId } from "@/lib/id";
 import { getPack, listPacks } from "@/lib/packs/registry";
 import {
   createWorkspaceProfile,
+  disableWorkspaceConnector,
+  enableWorkspaceConnector,
   getWorkspaceProfileById,
   listWorkspaceProfiles,
   materializeWorkspaceSetup,
@@ -249,7 +252,7 @@ export async function createWorkspaceAction(
     const created = await createWorkspaceProfile({
       organizationId: org.id,
       actorSub: viewer.sub,
-      name: name || "New space",
+      name: name || "New project",
     });
     await writeActiveWorkspaceId(created.id);
     redirect("/app/workspace/setup");
@@ -257,6 +260,81 @@ export async function createWorkspaceAction(
     if (isRedirectError(error)) throw error;
     const message =
       error instanceof Error ? error.message : "Could not create workspace.";
+    return { error: message };
+  }
+}
+
+/** Attach an org connector to the active project. */
+export async function enableProjectConnectorAction(
+  _prev: WorkspaceActionState,
+  formData: FormData,
+): Promise<WorkspaceActionState> {
+  let viewer;
+  try {
+    viewer = await requireViewer();
+  } catch {
+    return { error: "Sign in required." };
+  }
+
+  const connectorKey = String(formData.get("connectorKey") ?? "").trim();
+  if (!connectorKey) return { error: "Pick a connector." };
+
+  const org = await ensureWorkspace(viewer);
+  const active = await resolveActiveWorkspace({
+    organizationId: org.id,
+    actorSub: viewer.sub,
+  });
+  if (!active.id) return { error: "Create a project first." };
+
+  try {
+    const row = await enableWorkspaceConnector({
+      workspaceId: active.id,
+      organizationId: org.id,
+      connectorKey,
+      actorSub: viewer.sub,
+    });
+    if (!row) return { error: "Unknown connector." };
+    revalidatePath("/app/workspace");
+    return {};
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Could not add connector.";
+    return { error: message };
+  }
+}
+
+/** Remove a connector from the active project (org OAuth stays). */
+export async function disableProjectConnectorAction(
+  _prev: WorkspaceActionState,
+  formData: FormData,
+): Promise<WorkspaceActionState> {
+  let viewer;
+  try {
+    viewer = await requireViewer();
+  } catch {
+    return { error: "Sign in required." };
+  }
+
+  const connectorKey = String(formData.get("connectorKey") ?? "").trim();
+  if (!connectorKey) return { error: "Pick a connector." };
+
+  const org = await ensureWorkspace(viewer);
+  const active = await resolveActiveWorkspace({
+    organizationId: org.id,
+    actorSub: viewer.sub,
+  });
+  if (!active.id) return { error: "Create a project first." };
+
+  try {
+    await disableWorkspaceConnector({
+      workspaceId: active.id,
+      connectorKey,
+    });
+    revalidatePath("/app/workspace");
+    return {};
+  } catch (error) {
+    const message =
+      error instanceof Error ? error.message : "Could not remove connector.";
     return { error: message };
   }
 }

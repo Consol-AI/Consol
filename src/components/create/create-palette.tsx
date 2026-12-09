@@ -26,11 +26,11 @@ type CreateItem = {
 type CreateGroup = {
   label: string;
   items: CreateItem[];
-  /** Extra Organize tile for creating a Space (needs a form). */
+  /** Extra Organize tile for creating a Project (needs a form). */
   includeSpace?: boolean;
 };
 
-/** ClickUp-style create shelf, mapped onto Consol surfaces. */
+/** Create shelf mapped onto Consol project surfaces. */
 export const CREATE_GROUPS: CreateGroup[] = [
   {
     label: "Collaborate",
