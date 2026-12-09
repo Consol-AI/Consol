@@ -122,6 +122,7 @@ describe("isPublicPath", () => {
       "/api/auth/logout",
       "/_next/static/chunk.js",
       "/api/triggers/ftr_1/run",
+      "/api/discord/interactions",
     ]) {
       assert.equal(isPublicPath(path), true, path);
     }
@@ -131,6 +132,11 @@ describe("isPublicPath", () => {
     for (const path of ["/api/triggers", "/api/triggersx/1/run", "/app/triggers/1"]) {
       assert.equal(isPublicPath(path), false, path);
     }
+  });
+
+  it("only exempts Discord under /api/discord/", () => {
+    assert.equal(isPublicPath("/api/discordx/interactions"), false);
+    assert.equal(isPublicPath("/app/discord"), false);
   });
 
   it("protects the app and every other API route", () => {
