@@ -6,15 +6,11 @@ import {
 } from "@/lib/integrations/catalog";
 
 describe("connector catalog", () => {
-  it("leaves Cursor and the coding-agents group out of the Connectors listing", () => {
+  it("lists GitHub and leaves coding-agents out of Connectors", () => {
     const groups = listConnectorsByCategory();
     const keys = groups.flatMap((g) => g.connectors.map((c) => c.key));
-    assert.ok(!keys.includes("cursor"));
     assert.ok(!groups.some((g) => g.category.key === "coding-agents"));
     assert.ok(keys.includes("github"));
-  });
-
-  it("points Cursor at the Models page", () => {
-    assert.equal(getConnector("cursor")?.href, "/app/models#cursor");
+    assert.equal(getConnector("github")?.available, true);
   });
 });

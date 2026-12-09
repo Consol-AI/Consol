@@ -1,7 +1,6 @@
 /**
  * A coding agent takes a work item prompt + repo and (eventually) opens a PR.
- * Providers are interchangeable: the Build stage picks one by key
- * (stage config `agent`, default "cursor").
+ * Consol is the sole provider (stage config `agent`, default "consol" / "auto").
  */
 
 export type CodingAgentRepo = {

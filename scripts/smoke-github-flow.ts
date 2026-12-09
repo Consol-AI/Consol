@@ -3,11 +3,9 @@
  * Run: npx tsx scripts/smoke-github-flow.ts
  */
 process.env.CONSOL_GITHUB_DRY_RUN = "1";
-process.env.CONSOL_CURSOR_DRY_RUN = "1";
+process.env.CONSOL_SANDBOX_DRY_RUN = "1";
 delete process.env.DATABASE_URL;
 delete process.env.GITHUB_TOKEN;
-delete process.env.CURSOR_API_KEY;
-
 import { createId } from "../src/lib/id";
 import { sql } from "../src/lib/db";
 import {

@@ -16,20 +16,20 @@ export type ChatTurn = { role: "user" | "assistant"; content: string };
  * `null` ("unknown"), never 0.
  */
 export type ModelUsage = {
-  /** Ref of the model that actually answered (the fallback, after failover). */
+  /** Ref of the model that actually answered (e.g. gateway:anthropic/…). */
   modelRef: string;
   inputTokens: number | null;
   outputTokens: number | null;
   cacheReadTokens: number | null;
   cacheWriteTokens: number | null;
-  /** Cost the provider reported, if any (Claude CLI). */
+  /** Cost the provider reported, if any. */
   costUsd: number | null;
   costSource: "provider" | "unknown";
   durationMs: number;
 };
 
 export interface TextModel {
-  /** Model ref "<provider>:<model>", e.g. "anthropic:claude-opus-5-5". */
+  /** Model ref "gateway:<provider/model>". */
   ref: string;
   generate(input: {
     system: string;
@@ -38,8 +38,8 @@ export interface TextModel {
     /** Cancels the call (e.g. the flow was stopped). */
     abortSignal?: AbortSignal;
     /**
-     * A checked-out repo the model may read (Read/Glob/Grep). Only providers
-     * that can run file tools (claude-cli, grok-cli) use it; the rest ignore it.
+     * A checked-out repo the model may read. Ignored by Gateway text models;
+     * coding builds use the Consol harness + sandbox instead.
      */
     workspace?: ModelWorkspace;
     /** Called once with the call's token usage when the call succeeds. */

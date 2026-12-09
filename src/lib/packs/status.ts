@@ -20,8 +20,6 @@ async function connectedProviders(
       .map((row) => row.provider),
   );
   if (githubToken || localCli.github) connected.add("github");
-  if (localCli.cursor) connected.add("cursor");
-  if (process.env.CURSOR_API_KEY?.trim()) connected.add("cursor");
   return connected;
 }
 

@@ -18,7 +18,7 @@ export type { ResolvedRepo } from "@/lib/integrations/local";
 export {
   clearLocalCliProbeCache,
   connectorKeyForLocalCli,
-  cursorCliPath,
+  invalidateLocalCliProbes,
   localCliConnectedConnectors,
   localCliDetectionEnabled,
   probeLocalClis,
@@ -80,17 +80,3 @@ export {
   agentRunMetadata,
 } from "@/lib/integrations/agent-runs-shared";
 export type { AgentRun } from "@/lib/integrations/agent-runs-shared";
-export {
-  createCursorAgent,
-  cursorDryRunMode,
-  cursorEnvApiKey,
-  getCursorAgent,
-  getCursorRun,
-} from "@/lib/integrations/cursor/client";
-export {
-  clearCursorApiKey,
-  cursorConnectionConfigured,
-  getCursorApiKey,
-  getPublicCursorConnection,
-  saveCursorApiKey,
-} from "@/lib/integrations/cursor/credentials";

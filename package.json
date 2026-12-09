@@ -20,15 +20,13 @@
     "smoke:worker": "tsx scripts/smoke-worker.ts",
     "smoke:stop": "tsx scripts/smoke-stop.ts",
     "smoke:sessions": "tsx scripts/smoke-sessions.ts",
-    "smoke:auth": "tsx scripts/smoke-auth.ts",
-    "smoke:model-failover": "tsx scripts/smoke-model-failover.ts",
-    "smoke:sandbox": "tsx scripts/smoke-sandbox.ts"
+    "smoke:auth": "tsx scripts/smoke-auth.ts"
   },
   "dependencies": {
-    "@ai-sdk/openai": "^4.0.121",
-    "@anthropic-ai/sdk": "^1.14.0",
+    "@ai-sdk/gateway": "^4.0.165",
     "@base-ui/react": "^1.9.0",
     "@electric-sql/pglite": "^0.5.16",
+    "@vercel/sandbox": "^5.2.0",
     "@xyflow/react": "^13.0.3",
     "ai": "^7.0.177",
     "class-variance-authority": "^0.7.1",

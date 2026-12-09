@@ -80,7 +80,7 @@ export function commandLine(args: readonly string[]): string {
  * `cmd.exe`. `windowsHide` defaults to true so no console window opens on
  * Windows, even when the parent process has no console of its own.
  *
- * Keep in sync with `spawnExecutable` in scripts/local-agent-runner.mjs.
+ * Generic executable resolution for local CLI probes.
  */
 export function spawnTarget(
   bin: string,

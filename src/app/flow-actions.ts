@@ -332,7 +332,7 @@ export async function draftCustomFlowAction(input: {
     return {
       ok: false,
       error:
-        "No model is configured. Set ANTHROPIC_API_KEY (or another provider) to draft flows from a description.",
+        "No model is configured. Set AI_GATEWAY_API_KEY to draft flows from a description.",
     };
   }
 

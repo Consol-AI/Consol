@@ -456,41 +456,6 @@ export async function disconnectGithubOauthAction() {
   revalidatePath("/app/connectors/github");
 }
 
-export async function saveCursorApiKeyAction(formData: FormData) {
-  const viewer = await requireViewer();
-  const org = await ensureWorkspace(viewer);
-  if (!(await assertOrgAccess(org.id, viewer.sub))) {
-    throw new Error("Forbidden");
-  }
-  const apiKey = String(formData.get("apiKey") ?? "").trim();
-  if (!apiKey) throw new Error("Cursor API key is required");
-
-  const { saveCursorApiKey } = await import(
-    "@/lib/integrations/cursor/credentials"
-  );
-  await saveCursorApiKey({
-    organizationId: org.id,
-    apiKey,
-    createdBy: viewer.sub,
-  });
-  revalidatePath("/app/connectors");
-  revalidatePath("/app/models");
-}
-
-export async function clearCursorApiKeyAction() {
-  const viewer = await requireViewer();
-  const org = await ensureWorkspace(viewer);
-  if (!(await assertOrgAccess(org.id, viewer.sub))) {
-    throw new Error("Forbidden");
-  }
-  const { clearCursorApiKey } = await import(
-    "@/lib/integrations/cursor/credentials"
-  );
-  await clearCursorApiKey(org.id);
-  revalidatePath("/app/connectors");
-  revalidatePath("/app/models");
-}
-
 export async function saveModelPreferenceAction(formData: FormData) {
   await requireViewer();
   const modelRef = String(formData.get("modelRef") ?? "").trim();
@@ -501,7 +466,7 @@ export async function saveModelPreferenceAction(formData: FormData) {
   );
   if (!isModelRefConfigured(modelRef)) {
     throw new Error(
-      `Model ${modelRef} is not configured. Check the provider API key.`,
+      `Model ${modelRef} is not configured. Set AI_GATEWAY_API_KEY.`,
     );
   }
   await writeModelPreference(modelRef);
@@ -518,8 +483,7 @@ export async function clearModelPreferenceAction() {
 }
 
 /**
- * Re-probe local CLIs (claude, agent, gh). Sign-in happens in a terminal,
- * outside the app, and probe results are otherwise cached per process.
+ * Re-probe local CLIs (`gh`). Sign-in happens in a terminal outside the app.
  */
 export async function refreshLocalCliStatusAction() {
   await requireViewer();
