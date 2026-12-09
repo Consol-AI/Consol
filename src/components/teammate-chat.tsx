@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
 import { Bot } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -20,12 +20,12 @@ type ChatMessage = {
 export function TeammateChat({
   teammate,
   starterPrompt,
-  autoSendTask = false,
+  fromPersonaTask = false,
 }: {
   teammate: TeammateRecord;
   starterPrompt: string;
-  /** When opened from a persona task request, send the task once. */
-  autoSendTask?: boolean;
+  /** Opened from a persona task request — prompt is the task brief. */
+  fromPersonaTask?: boolean;
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState(starterPrompt);
@@ -36,7 +36,6 @@ export function TeammateChat({
   );
   const [pending, startTransition] = useTransition();
   const [pinKey, setPinKey] = useState(0);
-  const autoSent = useRef(false);
 
   function send(contentOverride?: string) {
     const content = (contentOverride ?? draft).trim();
@@ -89,15 +88,6 @@ export function TeammateChat({
     });
   }
 
-  useEffect(() => {
-    if (!autoSendTask || autoSent.current) return;
-    if (!starterPrompt.trim()) return;
-    autoSent.current = true;
-    send(starterPrompt);
-    // Intentionally once on mount for persona task handoff.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoSendTask, starterPrompt]);
-
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex items-start justify-between gap-4 border-b border-[var(--console-line)] px-5 py-4 md:px-8">
@@ -142,12 +132,14 @@ export function TeammateChat({
           {messages.length === 0 ? (
             <div className="rounded-2xl bg-[var(--console-surface)] px-5 py-5 shadow-[var(--chat-shadow-bubble)] ring-1 ring-[var(--console-line)]">
               <p className="text-[13px] font-medium text-[var(--console-ink)]">
-                First message
+                {fromPersonaTask ? "Persona task ready" : "First message"}
               </p>
               <p className="mt-1 text-[12px] leading-relaxed text-[var(--console-muted)]">
-                {teammate.presetId
-                  ? "Send a starter task for this role, or edit the draft below."
-                  : "Brief this blank teammate: job, sources, output, and approval stops."}
+                {fromPersonaTask
+                  ? "Review the task brief in the composer (skills + requirements included), then send it."
+                  : teammate.presetId
+                    ? "Send a starter task for this role, or edit the draft below."
+                    : "Brief this blank teammate: job, sources, output, and approval stops."}
               </p>
               <Button
                 type="button"
@@ -157,7 +149,7 @@ export function TeammateChat({
                 onClick={() => send(starterPrompt)}
                 disabled={pending}
               >
-                Send starter prompt
+                {fromPersonaTask ? "Send task" : "Send starter prompt"}
               </Button>
             </div>
           ) : null}
