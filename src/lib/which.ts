@@ -109,7 +109,12 @@ export function spawnExecutable(
   options: SpawnOptions,
 ): ChildProcessWithoutNullStreams {
   const target = spawnTarget(bin, args, options);
-  return spawn(target.file, target.args, target.options) as ChildProcessWithoutNullStreams;
+  // Dynamic bin paths would otherwise make Turbopack/Vercel trace the whole repo.
+  return spawn(
+    /*turbopackIgnore: true*/ target.file,
+    target.args,
+    target.options,
+  ) as ChildProcessWithoutNullStreams;
 }
 
 /**

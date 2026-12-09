@@ -16,18 +16,6 @@ export {
 } from "@/lib/integrations/local";
 export type { ResolvedRepo } from "@/lib/integrations/local";
 export {
-  clearLocalCliProbeCache,
-  connectorKeyForLocalCli,
-  invalidateLocalCliProbes,
-  localCliConnectedConnectors,
-  localCliDetectionEnabled,
-  probeLocalClis,
-} from "@/lib/integrations/local-clis";
-export type {
-  LocalCliKey,
-  LocalCliProbe,
-} from "@/lib/integrations/local-clis";
-export {
   createGithubPullRequest,
   getGithubCheckSummary,
   getGithubPullRequest,
