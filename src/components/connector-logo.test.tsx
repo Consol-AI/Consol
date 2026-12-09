@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ConnectorLogo, ConnectorLogoTile } from "@/components/connector-logo";
+import type { ConnectorKey } from "@/lib/integrations/catalog";
 
 const GMAIL_COLOURS = ["#4285F4", "#34A853", "#FBBC04", "#EA4335", "#C5221F"];
 
@@ -17,9 +18,19 @@ describe("ConnectorLogo", () => {
     assert.doesNotMatch(html, /currentColor/);
   });
 
-  it("falls back to the cable icon for connectors without a logo", () => {
+  it("renders the Google Calendar mark", () => {
     const html = renderToStaticMarkup(
       <ConnectorLogo connectorKey="google-calendar" />,
+    );
+    assert.match(html, /viewBox="0 0 24 24"/);
+    assert.match(html, /fill="#4285F4"/);
+    assert.match(html, /M18\.316 5\.684H24v12\.632h-5\.684/);
+    assert.doesNotMatch(html, /lucide-cable/);
+  });
+
+  it("falls back to the cable icon for connectors without a logo", () => {
+    const html = renderToStaticMarkup(
+      <ConnectorLogo connectorKey={"unknown" as ConnectorKey} />,
     );
     assert.match(html, /lucide-cable/);
     for (const colour of GMAIL_COLOURS) {
