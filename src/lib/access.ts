@@ -99,6 +99,8 @@ export const PUBLIC_PATH_PREFIXES: readonly string[] = [
   // Flow triggers called by other systems. Each handler checks its own bearer
   // token (or signature) and answers every failure with the same 401.
   "/api/triggers/",
+  // Discord Interactions — verified with Ed25519, not a Consol session.
+  "/api/discord/",
   "/_next/",
 ];
 
