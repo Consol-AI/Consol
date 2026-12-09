@@ -3,21 +3,21 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import {
-  BookOpen,
-  Cable,
-  Crosshair,
-  Database,
-  GitBranch,
-  Plus,
-  Target,
-  Users,
   AlertTriangle,
   ArrowRight,
+  BookOpen,
+  Bot,
+  Cable,
+  Crosshair,
+  Plus,
+  Target,
 } from "lucide-react";
 import { TargetProgressBar } from "@/components/targets/target-progress-bar";
 import type { TargetWithProgress } from "@/lib/targets";
 import {
   addWorkspacePackAction,
+  disableProjectConnectorAction,
+  enableProjectConnectorAction,
   type WorkspaceActionState,
 } from "@/app/workspace-actions";
 import {
@@ -26,6 +26,11 @@ import {
 } from "@/components/workspace/workspace-switcher";
 import type { PackStatus } from "@/lib/packs/types";
 import type { WorkspaceProfile } from "@/lib/workspace/types";
+import type { WorkspaceConnector } from "@/lib/workspace/connectors";
+import type {
+  RecommendedAgent,
+  RecommendedConnector,
+} from "@/lib/workspace/recommendations";
 import { cn } from "@/lib/utils";
 
 const initial: WorkspaceActionState = {};
@@ -69,48 +74,94 @@ function AddPackButton({
   );
 }
 
+function ConnectorToggle({
+  connectorKey,
+  attached,
+}: {
+  connectorKey: string;
+  attached: boolean;
+}) {
+  const [state, action, pending] = useActionState(
+    attached ? disableProjectConnectorAction : enableProjectConnectorAction,
+    initial,
+  );
+  return (
+    <form action={action}>
+      <input type="hidden" name="connectorKey" value={connectorKey} />
+      <button
+        type="submit"
+        disabled={pending}
+        className={cn(
+          "inline-flex h-7 items-center rounded-md px-2.5 text-[11px] ring-1 transition",
+          attached
+            ? "bg-white text-[var(--console-muted)] ring-[var(--console-line)] hover:bg-[var(--console-hover)]"
+            : "bg-primary text-primary-foreground ring-transparent hover:bg-[var(--console-accent-hover)]",
+          pending && "opacity-70",
+        )}
+      >
+        {pending ? "…" : attached ? "Remove" : "Add to project"}
+      </button>
+      {state.error ? (
+        <p className="mt-1 text-[11px] text-red-600">{state.error}</p>
+      ) : null}
+    </form>
+  );
+}
+
 export function WorkspaceHub({
   orgName,
   profile,
   packStatuses,
   targets = [],
   workspaces = [],
+  projectConnectors = [],
+  recommendedAgents = [],
+  recommendedConnectors = [],
 }: {
   orgName: string;
   profile: WorkspaceProfile;
   packStatuses: PackStatus[];
   targets?: TargetWithProgress[];
   workspaces?: WorkspaceOption[];
+  projectConnectors?: WorkspaceConnector[];
+  recommendedAgents?: RecommendedAgent[];
+  recommendedConnectors?: RecommendedConnector[];
 }) {
-  const shortcuts = [
-    { href: "/app/targets", label: "Targets", icon: Crosshair },
-    { href: "/app/teammates", label: "Teammates", icon: Users },
-    { href: "/app/flows", label: "Flows", icon: GitBranch },
-    { href: "/app/knowledge", label: "Knowledge", icon: BookOpen },
-    { href: "/app/facts", label: "Facts", icon: Database },
-    { href: "/app/connectors", label: "Connectors", icon: Cable },
-  ];
+  const attachedKeys = new Set(projectConnectors.map((c) => c.key));
+  const connectorRows =
+    recommendedConnectors.length > 0
+      ? recommendedConnectors.map((c) => ({
+          key: c.key,
+          name: c.name,
+          description: c.description,
+          href: c.href,
+          required: c.required,
+          attached: attachedKeys.has(c.key),
+        }))
+      : projectConnectors.map((c) => ({
+          key: c.key,
+          name: c.name,
+          description: c.description,
+          href: c.href,
+          required: false,
+          attached: true,
+        }));
 
   return (
-    <div className="mx-auto flex w-full max-w-[1120px] flex-col gap-6 px-5 py-6 md:px-8 md:py-8">
-      <header className="flex flex-wrap items-end justify-between gap-4">
+    <div className="mx-auto flex w-full max-w-[720px] flex-col gap-8 px-5 py-8 md:px-8 md:py-10">
+      <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-[12px] text-[var(--console-faint)]">{orgName}</p>
           <h1
-            className="mt-0.5 text-[22px] font-semibold tracking-tight text-[var(--console-ink)]"
+            className="mt-1 text-[28px] font-semibold tracking-tight text-[var(--console-ink)]"
             data-testid="workspace-hub-title"
           >
             {profile.name}
           </h1>
-          <p className="mt-1 max-w-2xl text-[13px] text-[var(--console-muted)]">
+          <p className="mt-2 max-w-xl text-[14px] leading-relaxed text-[var(--console-muted)]">
             {profile.description ||
-              "Control center for objectives, capability packs, and the factory surfaces they install."}
+              "Describe goals for this project, then attach the connectors and agents that move them."}
           </p>
-          {profile.templateKey ? (
-            <p className="mt-1 text-[11px] text-[var(--console-faint)]">
-              Template: {profile.templateKey}
-            </p>
-          ) : null}
         </div>
         <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
           {workspaces.length > 0 ? (
@@ -126,16 +177,52 @@ export function WorkspaceHub({
             href="/app/workspace/setup"
             className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-white px-3 text-[12px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] hover:bg-[var(--console-hover)]"
           >
-            Re-run setup
+            Update goals
           </Link>
         </div>
       </header>
 
-      <section className="rounded-xl bg-[var(--console-surface)] px-5 py-5 ring-1 ring-[var(--console-line)]">
+      <section>
+        <div className="flex items-center gap-2">
+          <Target className="size-4 text-[var(--console-ink)]" aria-hidden />
+          <h2 className="text-[15px] font-semibold text-[var(--console-ink)]">
+            Goals
+          </h2>
+        </div>
+        {profile.objectives.length === 0 ? (
+          <p className="mt-3 text-[13px] text-[var(--console-muted)]">
+            No goals yet.{" "}
+            <Link href="/app/workspace/setup" className="underline">
+              Set goals
+            </Link>{" "}
+            and Consol will recommend agents and connectors.
+          </p>
+        ) : (
+          <ol className="mt-3 space-y-2">
+            {profile.objectives.map((o) => (
+              <li
+                key={o.id}
+                className="border-b border-[var(--console-line)] py-3 last:border-b-0"
+              >
+                <p className="text-[14px] font-medium text-[var(--console-ink)]">
+                  {o.priority}. {o.title}
+                </p>
+                {o.successSignal ? (
+                  <p className="mt-1 text-[13px] text-[var(--console-muted)]">
+                    Success: {o.successSignal}
+                  </p>
+                ) : null}
+              </li>
+            ))}
+          </ol>
+        )}
+      </section>
+
+      <section>
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Crosshair
-              className="size-4 text-[var(--console-accent)]"
+              className="size-4 text-[var(--console-ink)]"
               aria-hidden
             />
             <h2 className="text-[15px] font-semibold text-[var(--console-ink)]">
@@ -144,27 +231,23 @@ export function WorkspaceHub({
           </div>
           <Link
             href="/app/targets/new"
-            className="inline-flex items-center gap-1 text-[12px] text-[var(--console-accent)] hover:underline"
+            className="inline-flex items-center gap-1 text-[12px] text-[var(--console-ink)] underline-offset-2 hover:underline"
           >
             <Plus className="size-3.5" aria-hidden />
-            New
+            Add target
           </Link>
         </div>
         {targets.length === 0 ? (
-          <p className="mt-2 text-[12px] text-[var(--console-muted)]">
-            No measurable targets yet.{" "}
-            <Link href="/app/targets/new" className="underline">
-              Set one
-            </Link>{" "}
-            (e.g. get to 100 users) and propose objectives that move toward it.
+          <p className="mt-3 text-[13px] text-[var(--console-muted)]">
+            Measurable outcomes for this project — e.g. get to 100 users.
           </p>
         ) : (
-          <ul className="mt-3 space-y-2">
+          <ul className="mt-3 space-y-3">
             {targets.slice(0, 4).map((t) => (
               <li key={t.id}>
                 <Link
                   href={`/app/targets/${t.id}`}
-                  className="block rounded-md bg-white px-3 py-2.5 ring-1 ring-[var(--console-line)] transition hover:ring-[var(--console-accent)]"
+                  className="block rounded-lg bg-white px-3 py-3 ring-1 ring-[var(--console-line)] transition hover:ring-zinc-400"
                 >
                   <p className="text-[13px] font-medium text-[var(--console-ink)]">
                     {t.title}
@@ -182,70 +265,137 @@ export function WorkspaceHub({
             ))}
           </ul>
         )}
-        {targets.length > 4 ? (
-          <Link
-            href="/app/targets"
-            className="mt-2 inline-block text-[12px] text-[var(--console-accent)] hover:underline"
-          >
-            View all targets
-          </Link>
-        ) : null}
       </section>
 
-      <section className="rounded-xl bg-[var(--console-surface)] px-5 py-5 ring-1 ring-[var(--console-line)]">
-        <div className="flex items-center gap-2">
-          <Target className="size-4 text-[var(--console-accent)]" aria-hidden />
-          <h2 className="text-[15px] font-semibold text-[var(--console-ink)]">
-            Objectives
-          </h2>
+      <section>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Bot className="size-4 text-[var(--console-ink)]" aria-hidden />
+            <h2 className="text-[15px] font-semibold text-[var(--console-ink)]">
+              Recommended agents
+            </h2>
+          </div>
+          <Link
+            href="/app/teammates"
+            className="text-[12px] text-[var(--console-ink)] underline-offset-2 hover:underline"
+          >
+            All agents
+          </Link>
         </div>
-        {profile.objectives.length === 0 ? (
-          <p className="mt-2 text-[12px] text-[var(--console-muted)]">
-            No objectives yet.{" "}
-            <Link href="/app/workspace/setup" className="underline">
-              Update setup
-            </Link>{" "}
-            to add some.
+        {recommendedAgents.length === 0 ? (
+          <p className="mt-3 text-[13px] text-[var(--console-muted)]">
+            Activate a capability below and Consol will pair specialist agents.
           </p>
         ) : (
-          <ol className="mt-3 space-y-2">
-            {profile.objectives.map((o) => (
+          <ul className="mt-3 space-y-2">
+            {recommendedAgents.map((agent) => (
               <li
-                key={o.id}
-                className="rounded-md bg-white px-3 py-2.5 ring-1 ring-[var(--console-line)]"
+                key={agent.presetId}
+                className="flex items-start justify-between gap-3 border-b border-[var(--console-line)] py-3 last:border-b-0"
               >
-                <p className="text-[13px] font-medium text-[var(--console-ink)]">
-                  {o.priority}. {o.title}
-                </p>
-                {o.successSignal ? (
-                  <p className="mt-0.5 text-[12px] text-[var(--console-muted)]">
-                    Success: {o.successSignal}
+                <div>
+                  <p className="text-[13px] font-medium text-[var(--console-ink)]">
+                    {agent.label}
                   </p>
-                ) : null}
+                  <p className="mt-0.5 text-[12px] text-[var(--console-muted)]">
+                    {agent.role} — {agent.description}
+                  </p>
+                </div>
+                <Link
+                  href="/app/teammates"
+                  className="shrink-0 text-[12px] text-[var(--console-ink)] underline-offset-2 hover:underline"
+                >
+                  Open
+                </Link>
               </li>
             ))}
-          </ol>
+          </ul>
         )}
       </section>
 
-      <section className="rounded-xl bg-[var(--console-surface)] px-5 py-5 ring-1 ring-[var(--console-line)]">
+      <section>
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Cable className="size-4 text-[var(--console-ink)]" aria-hidden />
+            <h2 className="text-[15px] font-semibold text-[var(--console-ink)]">
+              Project connectors
+            </h2>
+          </div>
+          <Link
+            href="/app/connectors"
+            className="text-[12px] text-[var(--console-ink)] underline-offset-2 hover:underline"
+          >
+            Catalog
+          </Link>
+        </div>
+        <p className="mt-1 text-[12px] text-[var(--console-muted)]">
+          Attach tools to this project. Org OAuth stays shared; these bindings
+          are project-specific.
+        </p>
+        {connectorRows.length === 0 ? (
+          <p className="mt-3 text-[13px] text-[var(--console-muted)]">
+            No connectors recommended yet. Add a capability or pick from the
+            catalog.
+          </p>
+        ) : (
+          <ul className="mt-3 space-y-2">
+            {connectorRows.map((c) => (
+              <li
+                key={c.key}
+                className="flex items-start justify-between gap-3 border-b border-[var(--console-line)] py-3 last:border-b-0"
+              >
+                <div className="min-w-0">
+                  <p className="text-[13px] font-medium text-[var(--console-ink)]">
+                    {c.name}
+                    {c.required ? (
+                      <span className="ml-2 text-[11px] font-normal text-[var(--console-faint)]">
+                        required
+                      </span>
+                    ) : null}
+                    {c.attached ? (
+                      <span className="ml-2 text-[11px] font-normal text-emerald-700">
+                        on project
+                      </span>
+                    ) : null}
+                  </p>
+                  <p className="mt-0.5 text-[12px] text-[var(--console-muted)]">
+                    {c.description}
+                  </p>
+                  <Link
+                    href={c.href}
+                    className="mt-1 inline-block text-[11px] text-[var(--console-ink)] underline-offset-2 hover:underline"
+                  >
+                    Configure
+                  </Link>
+                </div>
+                <ConnectorToggle
+                  connectorKey={c.key}
+                  attached={c.attached}
+                />
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section>
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-[15px] font-semibold text-[var(--console-ink)]">
-            Capability packs
+            Capabilities
           </h2>
           <Link
             href="/app#capability-packs"
-            className="inline-flex items-center gap-1 text-[12px] text-[var(--console-accent)] hover:underline"
+            className="inline-flex items-center gap-1 text-[12px] text-[var(--console-ink)] underline-offset-2 hover:underline"
           >
             <Plus className="size-3.5" aria-hidden />
             From Home
           </Link>
         </div>
-        <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+        <ul className="mt-3 space-y-3">
           {packStatuses.map((status) => (
             <li
               key={status.pack.id}
-              className="flex flex-col gap-2 rounded-md bg-white px-3 py-3 ring-1 ring-[var(--console-line)]"
+              className="flex flex-col gap-2 rounded-lg bg-white px-3 py-3 ring-1 ring-[var(--console-line)]"
               data-testid={`hub-pack-${status.pack.id}`}
             >
               <div>
@@ -261,11 +411,14 @@ export function WorkspaceHub({
               </div>
               {status.blocked && status.missingConnectors.length > 0 ? (
                 <p className="flex items-start gap-1.5 text-[11px] text-amber-800">
-                  <AlertTriangle className="mt-0.5 size-3 shrink-0" aria-hidden />
+                  <AlertTriangle
+                    className="mt-0.5 size-3 shrink-0"
+                    aria-hidden
+                  />
                   <span>
                     Needs{" "}
-                    {status.missingConnectors.map((c) => c.name).join(", ")}
-                    . Drafts still work.
+                    {status.missingConnectors.map((c) => c.name).join(", ")}.
+                    Drafts still work.
                   </span>
                 </p>
               ) : null}
@@ -278,28 +431,14 @@ export function WorkspaceHub({
         </ul>
       </section>
 
-      <section className="rounded-xl bg-[var(--console-surface)] px-5 py-5 ring-1 ring-[var(--console-line)]">
-        <h2 className="text-[15px] font-semibold text-[var(--console-ink)]">
-          Factory shortcuts
-        </h2>
-        <ul className="mt-3 grid gap-2 sm:grid-cols-3 md:grid-cols-6">
-          {shortcuts.map((s) => (
-            <li key={s.href}>
-              <Link
-                href={s.href}
-                className="flex flex-col items-start gap-1.5 rounded-md bg-white px-3 py-3 ring-1 ring-[var(--console-line)] transition hover:ring-[var(--console-accent)]"
-              >
-                <s.icon
-                  className="size-4 text-[var(--console-accent)]"
-                  aria-hidden
-                />
-                <span className="text-[12px] font-medium text-[var(--console-ink)]">
-                  {s.label}
-                </span>
-              </Link>
-            </li>
-          ))}
-        </ul>
+      <section className="border-t border-[var(--console-line)] pt-6">
+        <Link
+          href="/app/knowledge"
+          className="inline-flex items-center gap-2 text-[13px] text-[var(--console-muted)] hover:text-[var(--console-ink)]"
+        >
+          <BookOpen className="size-4" aria-hidden />
+          Knowledge for this project
+        </Link>
       </section>
     </div>
   );

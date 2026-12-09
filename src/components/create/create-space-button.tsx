@@ -12,7 +12,7 @@ import { cn } from "@/lib/utils";
 
 const initial: WorkspaceActionState = {};
 
-/** Circular "Space" tile on the New create shelf. */
+/** Circular "Project" tile on the New create shelf. */
 export function CreateSpaceButton({ className }: { className?: string }) {
   const [open, setOpen] = useState(false);
   const [state, action, pending] = useActionState(
@@ -30,10 +30,10 @@ export function CreateSpaceButton({ className }: { className?: string }) {
           className,
         )}
       >
-        <span className="grid size-12 place-items-center rounded-full bg-[#c026d3] text-white transition-transform group-hover:scale-[1.04]">
+        <span className="grid size-12 place-items-center rounded-full bg-zinc-800 text-white transition-transform group-hover:scale-[1.04]">
           <FolderPlus className="size-5" aria-hidden />
         </span>
-        <span className="text-[12px] font-medium text-foreground">Space</span>
+        <span className="text-[12px] font-medium text-foreground">Project</span>
       </button>
     );
   }
@@ -45,7 +45,7 @@ export function CreateSpaceButton({ className }: { className?: string }) {
     >
       <Input
         name="name"
-        placeholder="Space name"
+        placeholder="Project name"
         autoFocus
         maxLength={80}
         className="h-8"

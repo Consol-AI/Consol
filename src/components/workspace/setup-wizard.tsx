@@ -7,6 +7,10 @@ import {
   type WorkspaceActionState,
 } from "@/app/workspace-actions";
 import type { WorkspaceSetupProposal } from "@/lib/workspace/types";
+import {
+  recommendAgentsForPacks,
+  recommendConnectorsForPacks,
+} from "@/lib/workspace/recommendations";
 import { cn } from "@/lib/utils";
 
 type TemplateOption = {
@@ -27,7 +31,7 @@ export function WorkspaceSetupWizard({
   templates,
   packs,
   initialProposal = null,
-  workspaceName = "Workspace",
+  workspaceName = "Project",
 }: {
   templates: TemplateOption[];
   packs: PackOption[];
@@ -62,6 +66,19 @@ export function WorkspaceSetupWizard({
     [reviewProposal],
   );
 
+  const selectedPackIds = useMemo(
+    () => reviewProposal?.packIds ?? [],
+    [reviewProposal],
+  );
+  const recommendedAgents = useMemo(
+    () => recommendAgentsForPacks(selectedPackIds),
+    [selectedPackIds],
+  );
+  const recommendedConnectors = useMemo(
+    () => recommendConnectorsForPacks(selectedPackIds),
+    [selectedPackIds],
+  );
+
   if (reviewProposal) {
     return (
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-5 py-8 md:px-8">
@@ -70,11 +87,11 @@ export function WorkspaceSetupWizard({
             {workspaceName} · setup
           </p>
           <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
-            Confirm what we will create
+            Confirm goals & recommendations
           </h1>
           <p className="mt-1 text-[13px] text-[var(--console-muted)]">
-            Nothing is created until you confirm. Edit packs and description,
-            then materialize teammates, flows, playbooks, and Facts.
+            Nothing is created until you confirm. Consol will activate packs,
+            attach project connectors, and seed the matching agents.
           </p>
           {reviewProposal.rationale ? (
             <p className="mt-3 rounded-md bg-[var(--console-hover)] px-3 py-2 text-[12px] text-[var(--console-muted)]">
@@ -94,13 +111,13 @@ export function WorkspaceSetupWizard({
 
           <label className="flex flex-col gap-1.5">
             <span className="text-[12px] font-medium text-[var(--console-ink)]">
-              Description
+              Goals / description
             </span>
             <textarea
               name="description"
               defaultValue={reviewProposal.description}
               rows={4}
-              className="rounded-md bg-white px-3 py-2 text-[13px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] outline-none focus:ring-[var(--console-accent)]"
+              className="rounded-md bg-white px-3 py-2 text-[13px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] outline-none focus:ring-zinc-400"
             />
           </label>
 
@@ -138,7 +155,7 @@ export function WorkspaceSetupWizard({
                 const checked = reviewProposal.packIds.includes(pack.id);
                 return (
                   <li key={pack.id}>
-                    <label className="flex cursor-pointer gap-3 rounded-md bg-white px-3 py-2.5 ring-1 ring-[var(--console-line)] hover:ring-[var(--console-accent)]">
+                    <label className="flex cursor-pointer gap-3 rounded-md bg-white px-3 py-2.5 ring-1 ring-[var(--console-line)] hover:ring-zinc-400">
                       <input
                         type="checkbox"
                         name="packId"
@@ -160,6 +177,55 @@ export function WorkspaceSetupWizard({
               })}
             </ul>
           </fieldset>
+
+          {recommendedAgents.length > 0 ? (
+            <div>
+              <p className="text-[12px] font-medium text-[var(--console-ink)]">
+                Recommended agents
+              </p>
+              <ul className="mt-2 space-y-1.5">
+                {recommendedAgents.map((agent) => (
+                  <li
+                    key={agent.presetId}
+                    className="rounded-md bg-[var(--console-hover)] px-3 py-2 text-[12px] text-[var(--console-muted)]"
+                  >
+                    <span className="font-medium text-[var(--console-ink)]">
+                      {agent.label}
+                    </span>
+                    {" — "}
+                    {agent.description}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+
+          {recommendedConnectors.length > 0 ? (
+            <div>
+              <p className="text-[12px] font-medium text-[var(--console-ink)]">
+                Recommended connectors
+              </p>
+              <p className="mt-1 text-[11px] text-[var(--console-faint)]">
+                Attached to this project on confirm. Connect OAuth from the
+                catalog when you are ready.
+              </p>
+              <ul className="mt-2 space-y-1.5">
+                {recommendedConnectors.map((c) => (
+                  <li
+                    key={c.key}
+                    className="rounded-md bg-[var(--console-hover)] px-3 py-2 text-[12px] text-[var(--console-muted)]"
+                  >
+                    <span className="font-medium text-[var(--console-ink)]">
+                      {c.name}
+                    </span>
+                    {c.required ? " · required" : " · suggested"}
+                    {" — "}
+                    {c.description}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
 
           {(confirmState.error || proposeState.error) && (
             <p className="text-[12px] text-red-600" role="alert">
@@ -183,7 +249,7 @@ export function WorkspaceSetupWizard({
                 confirming && "opacity-70",
               )}
             >
-              {confirming ? "Setting up…" : "Confirm & set up workspace"}
+              {confirming ? "Setting up…" : "Confirm & set up project"}
             </button>
           </div>
         </form>
@@ -198,11 +264,11 @@ export function WorkspaceSetupWizard({
           {workspaceName} · setup
         </p>
         <h1 className="mt-0.5 text-[22px] font-semibold tracking-tight text-[var(--console-ink)]">
-          Set up your workspace
+          Set up your project
         </h1>
         <p className="mt-1 text-[13px] text-[var(--console-muted)]">
-          Pick a template or describe your business. Consol proposes packs,
-          objectives, and playbooks — you confirm before anything is created.
+          Pick a template or describe your goals. Consol recommends agents and
+          connectors — you confirm before anything is created.
         </p>
       </header>
 
@@ -222,8 +288,8 @@ export function WorkspaceSetupWizard({
                   className={cn(
                     "flex cursor-pointer gap-3 rounded-md bg-white px-3 py-3 ring-1 transition",
                     templateKey === t.key
-                      ? "ring-[var(--console-accent)]"
-                      : "ring-[var(--console-line)] hover:ring-[var(--console-accent)]",
+                      ? "ring-zinc-900"
+                      : "ring-[var(--console-line)] hover:ring-zinc-400",
                   )}
                 >
                   <input
@@ -250,15 +316,15 @@ export function WorkspaceSetupWizard({
 
         <label className="flex flex-col gap-1.5">
           <span className="text-[12px] font-medium text-[var(--console-ink)]">
-            Or describe your business
+            Or describe your goals
           </span>
           <textarea
             name="description"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={4}
-            placeholder="e.g. League Sports — a South Africa sports discovery site for venues to watch and play…"
-            className="rounded-md bg-white px-3 py-2 text-[13px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] outline-none focus:ring-[var(--console-accent)]"
+            placeholder="e.g. Grow organic traffic for our listing marketplace and ship product changes weekly…"
+            className="rounded-md bg-white px-3 py-2 text-[13px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] outline-none focus:ring-zinc-400"
           />
         </label>
 

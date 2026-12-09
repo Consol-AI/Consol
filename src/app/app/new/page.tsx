@@ -5,8 +5,7 @@ import { ensureWorkspace } from "@/lib/factory";
 import { resolveActiveWorkspace } from "@/lib/workspace";
 
 /**
- * ClickUp-style "New" surface: create shelf + Forge launcher for the
- * active Space.
+ * Create shelf + Forge launcher for the active project.
  */
 export default async function NewPage() {
   const viewer = await requirePageViewer();
@@ -26,8 +25,8 @@ export default async function NewPage() {
           New
         </h1>
         <p className="mt-1 max-w-2xl text-[13px] text-muted-foreground">
-          Start work inside the active Space — jobs, sessions, notes, agents —
-          or organize a new Space for a separate product line.
+          Start work inside the active project — jobs, sessions, notes, agents —
+          or create another project for a separate product line.
         </p>
       </header>
 
@@ -39,7 +38,7 @@ export default async function NewPage() {
         </h2>
         <p className="mt-1 text-[12px] text-muted-foreground">
           Describe what you need in plain words. Forge opens a session in this
-          Space and proposes the next steps.
+          project and proposes the next steps.
         </p>
         <div className="mt-4">
           <HomeQuickStart />

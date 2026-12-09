@@ -3,7 +3,8 @@ import { cn } from "@/lib/utils";
 export function spaceHue(name: string) {
   let hash = 0;
   for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return 210 + (hash % 120);
+  // Keep avatars in a quiet slate/teal band — not neon violet.
+  return 190 + (hash % 50);
 }
 
 export function SpaceAvatar({
@@ -15,7 +16,7 @@ export function SpaceAvatar({
   hue?: number;
   className?: string;
 }) {
-  const letter = (name.trim()[0] || "S").toUpperCase();
+  const letter = (name.trim()[0] || "P").toUpperCase();
   const resolved = hue ?? spaceHue(name);
   return (
     <span
@@ -25,7 +26,7 @@ export function SpaceAvatar({
         className,
       )}
       style={{
-        background: `linear-gradient(145deg, hsl(${resolved} 72% 62%), hsl(${(resolved + 28) % 360} 68% 48%))`,
+        background: `linear-gradient(145deg, hsl(${resolved} 18% 42%), hsl(${(resolved + 12) % 360} 22% 28%))`,
       }}
     >
       {letter}

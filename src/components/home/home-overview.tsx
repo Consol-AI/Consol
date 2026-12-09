@@ -100,14 +100,14 @@ export function HomeOverview({
                 href="/app/workspace"
                 className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
               >
-                Workspace
+                Project
               </Link>
             ) : (
               <Link
                 href="/app/workspace/setup"
                 className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
               >
-                Set up workspace
+                Set up project
               </Link>
             )}
             <Link
@@ -597,8 +597,8 @@ function Onboarding({ workspaceReady }: { workspaceReady: boolean }) {
         {
           href: "/app/workspace",
           icon: Workflow,
-          title: "Open your workspace hub",
-          body: "Targets, objectives, active packs, and shortcuts to teammates, flows, and Facts.",
+          title: "Open your project",
+          body: "Goals, targets, recommended agents and project connectors in one quiet place.",
         },
         {
           href: "/app#capability-packs",
@@ -610,15 +610,15 @@ function Onboarding({ workspaceReady }: { workspaceReady: boolean }) {
           href: "/app/connectors",
           icon: Plug,
           title: "Connect your tools",
-          body: "Link GitHub and email so packs can do real work.",
+          body: "Link GitHub and email, then attach them to the project that needs them.",
         },
       ]
     : [
         {
           href: "/app/workspace/setup",
           icon: Workflow,
-          title: "Set up your workspace",
-          body: "Template or description → review packs and objectives → confirm.",
+          title: "Set up your project",
+          body: "Describe goals → review recommended agents and connectors → confirm.",
         },
         {
           href: "/app/sessions/new",
@@ -630,7 +630,7 @@ function Onboarding({ workspaceReady }: { workspaceReady: boolean }) {
           href: "/app/connectors",
           icon: Plug,
           title: "Connect your tools",
-          body: "Link GitHub and email so packs can do real work.",
+          body: "Link GitHub and email, then attach them to the project that needs them.",
         },
       ];
   return (
@@ -639,12 +639,12 @@ function Onboarding({ workspaceReady }: { workspaceReady: boolean }) {
       data-testid="home-onboarding"
     >
       <h2 className="text-[15px] font-semibold text-foreground">
-        Welcome to your factory
+        Welcome to Consol
       </h2>
       <p className="mt-1 text-[12px] text-muted-foreground">
         {workspaceReady
-          ? "You do not need to know SEO, engineering, or analytics up front. Start from an outcome or the workspace hub."
-          : "First set up your workspace so Consol can pair the right packs and playbooks — then run the business from Home."}
+          ? "Start from project goals, or pick an outcome and Consol pairs the agents and connectors."
+          : "First set up a project with your goals so Consol can recommend agents and connectors — then work from Home."}
       </p>
       <ul className="mt-4 grid gap-3 md:grid-cols-3">
         {steps.map((step) => (

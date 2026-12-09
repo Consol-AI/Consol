@@ -6,12 +6,10 @@ import { useActionState, useState } from "react";
 import {
   BookOpen,
   Briefcase,
+  Cable,
   ChevronDown,
   ChevronRight,
   Crosshair,
-  Database,
-  Folder,
-  GitBranch,
   LayoutDashboard,
   Plus,
   Users,
@@ -33,52 +31,30 @@ import { cn } from "@/lib/utils";
 
 const initial: WorkspaceActionState = {};
 
-type SpaceLeaf = {
+type ProjectLeaf = {
   href: string;
   label: string;
   icon: typeof Briefcase;
   match?: (pathname: string) => boolean;
 };
 
-type SpaceFolder = {
-  id: string;
-  label: string;
-  children: SpaceLeaf[];
-};
-
-/** Content that lives inside a Space — ClickUp-style folders + lists. */
-const SPACE_FOLDERS: SpaceFolder[] = [
-  {
-    id: "delivery",
-    label: "Delivery",
-    children: [
-      { href: "/app/work", label: "Work", icon: Briefcase },
-      { href: "/app/flows", label: "Flows", icon: GitBranch },
-    ],
-  },
-  {
-    id: "strategy",
-    label: "Strategy",
-    children: [
-      { href: "/app/targets", label: "Targets", icon: Crosshair },
-      { href: "/app/facts", label: "Facts", icon: Database },
-    ],
-  },
-];
-
-const SPACE_ROOT_LEAVES: SpaceLeaf[] = [
+/** Flat project contents — Claude Projects calm, not nested ClickUp folders. */
+const PROJECT_LEAVES: ProjectLeaf[] = [
   {
     href: "/app/workspace",
-    label: "Overview",
+    label: "Project",
     icon: LayoutDashboard,
     match: (pathname) =>
       pathname === "/app/workspace" || pathname.startsWith("/app/workspace/"),
   },
+  { href: "/app/targets", label: "Targets", icon: Crosshair },
+  { href: "/app/connectors", label: "Connectors", icon: Cable },
+  { href: "/app/teammates", label: "Agents", icon: Users },
   { href: "/app/knowledge", label: "Knowledge", icon: BookOpen },
-  { href: "/app/teammates", label: "Teammates", icon: Users },
+  { href: "/app/work", label: "Work", icon: Briefcase },
 ];
 
-function leafActive(pathname: string, leaf: SpaceLeaf) {
+function leafActive(pathname: string, leaf: ProjectLeaf) {
   if (leaf.match) return leaf.match(pathname);
   return pathname === leaf.href || pathname.startsWith(`${leaf.href}/`);
 }
@@ -88,23 +64,18 @@ function TreeLink({
   label,
   icon: Icon,
   active,
-  depth = 0,
 }: {
   href: string;
   label: string;
   icon: typeof Briefcase;
   active: boolean;
-  depth?: number;
 }) {
   return (
     <Link
       href={href}
       prefetch
       className={cn(
-        "flex items-center gap-2 rounded-md py-[6px] pr-2 text-[12.5px] transition-colors",
-        depth === 0 && "pl-2",
-        depth === 1 && "pl-7",
-        depth === 2 && "pl-10",
+        "flex items-center gap-2 rounded-md py-[6px] pl-7 pr-2 text-[12.5px] transition-colors",
         active
           ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
           : "text-muted-foreground hover:bg-muted hover:text-foreground",
@@ -113,7 +84,7 @@ function TreeLink({
       <Icon
         className={cn(
           "size-3.5 shrink-0",
-          active ? "text-primary" : "opacity-70",
+          active ? "text-foreground" : "opacity-70",
         )}
         aria-hidden
       />
@@ -123,7 +94,7 @@ function TreeLink({
   );
 }
 
-function SpaceBranch({
+function ProjectBranch({
   space,
   active,
   defaultOpen,
@@ -133,13 +104,8 @@ function SpaceBranch({
   defaultOpen: boolean;
 }) {
   const pathname = usePathname();
-  // null = follow active/defaultOpen; once the user toggles, keep their choice.
   const [userOpen, setUserOpen] = useState<boolean | null>(null);
   const open = userOpen ?? (active || defaultOpen);
-  const [foldersOpen, setFoldersOpen] = useState<Record<string, boolean>>({
-    delivery: true,
-    strategy: true,
-  });
   const [, switchAction, switching] = useActionState(
     switchWorkspaceAction,
     initial,
@@ -207,98 +173,25 @@ function SpaceBranch({
         <div className="mb-1 ml-[11px] border-l border-border pl-1">
           {!active && space.id && space.id !== "draft" ? (
             <p className="px-2 py-1 text-[11px] text-[var(--console-faint)]">
-              Switch into this space to browse its lists.
+              Switch into this project to browse it.
             </p>
+          ) : space.setupStatus !== "ready" ? (
+            <TreeLink
+              href="/app/workspace/setup"
+              label="Finish setup"
+              icon={LayoutDashboard}
+              active={pathname.startsWith("/app/workspace/setup")}
+            />
           ) : (
-            <>
-              {space.setupStatus !== "ready" ? (
-                <TreeLink
-                  href="/app/workspace/setup"
-                  label="Finish setup"
-                  icon={LayoutDashboard}
-                  active={pathname.startsWith("/app/workspace/setup")}
-                  depth={1}
-                />
-              ) : (
-                SPACE_ROOT_LEAVES.slice(0, 1).map((leaf) => (
-                  <TreeLink
-                    key={leaf.href}
-                    href={leaf.href}
-                    label={leaf.label}
-                    icon={leaf.icon}
-                    active={leafActive(pathname, leaf)}
-                    depth={1}
-                  />
-                ))
-              )}
-              {SPACE_FOLDERS.map((folder) => {
-                const folderOpen = foldersOpen[folder.id] ?? true;
-                const childActive = folder.children.some((c) =>
-                  leafActive(pathname, c),
-                );
-                return (
-                  <div key={folder.id} className="flex flex-col gap-0.5">
-                    <button
-                      type="button"
-                      aria-expanded={folderOpen}
-                      onClick={() =>
-                        setFoldersOpen((prev) => ({
-                          ...prev,
-                          [folder.id]: !folderOpen,
-                        }))
-                      }
-                      className={cn(
-                        "flex items-center gap-2 rounded-md py-[6px] pl-7 pr-2 text-[12.5px] transition-colors",
-                        childActive
-                          ? "text-foreground"
-                          : "text-muted-foreground hover:bg-muted hover:text-foreground",
-                      )}
-                    >
-                      {folderOpen ? (
-                        <ChevronDown
-                          className="size-3 shrink-0 opacity-70"
-                          aria-hidden
-                        />
-                      ) : (
-                        <ChevronRight
-                          className="size-3 shrink-0 opacity-70"
-                          aria-hidden
-                        />
-                      )}
-                      <Folder
-                        className="size-3.5 shrink-0 opacity-70"
-                        aria-hidden
-                      />
-                      <span className="min-w-0 flex-1 truncate text-left">
-                        {folder.label}
-                      </span>
-                    </button>
-                    {folderOpen
-                      ? folder.children.map((leaf) => (
-                          <TreeLink
-                            key={leaf.href}
-                            href={leaf.href}
-                            label={leaf.label}
-                            icon={leaf.icon}
-                            active={leafActive(pathname, leaf)}
-                            depth={2}
-                          />
-                        ))
-                      : null}
-                  </div>
-                );
-              })}
-              {SPACE_ROOT_LEAVES.slice(1).map((leaf) => (
-                <TreeLink
-                  key={leaf.href}
-                  href={leaf.href}
-                  label={leaf.label}
-                  icon={leaf.icon}
-                  active={leafActive(pathname, leaf)}
-                  depth={1}
-                />
-              ))}
-            </>
+            PROJECT_LEAVES.map((leaf) => (
+              <TreeLink
+                key={leaf.href}
+                href={leaf.href}
+                label={leaf.label}
+                icon={leaf.icon}
+                active={leafActive(pathname, leaf)}
+              />
+            ))
           )}
         </div>
       ) : null}
@@ -306,7 +199,7 @@ function SpaceBranch({
   );
 }
 
-export function SpaceTree({
+export function ProjectTree({
   activeId,
   spaces,
 }: {
@@ -323,18 +216,18 @@ export function SpaceTree({
     spaces.length > 0
       ? spaces
       : activeId
-        ? [{ id: activeId, name: "Space", setupStatus: "ready" }]
+        ? [{ id: activeId, name: "Project", setupStatus: "ready" }]
         : [];
 
   return (
     <div className="flex min-h-0 flex-col gap-1">
       <div className="mb-0.5 flex items-center justify-between px-2">
         <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[var(--console-faint)]">
-          Spaces
+          Projects
         </p>
         <button
           type="button"
-          aria-label="New space"
+          aria-label="New project"
           onClick={() => setCreating(true)}
           className="flex size-5 items-center justify-center rounded text-[var(--console-faint)] hover:bg-muted hover:text-foreground"
         >
@@ -344,7 +237,7 @@ export function SpaceTree({
 
       <div className="flex flex-col gap-0.5">
         {list.map((space) => (
-          <SpaceBranch
+          <ProjectBranch
             key={space.id}
             space={space}
             active={space.id === activeId}
@@ -360,7 +253,7 @@ export function SpaceTree({
         >
           <Input
             name="name"
-            placeholder="Space name"
+            placeholder="Project name"
             autoFocus
             maxLength={80}
             className="h-8"
@@ -372,7 +265,7 @@ export function SpaceTree({
               disabled={createPending}
               className="flex-1"
             >
-              {createPending ? "Creating…" : "Create space"}
+              {createPending ? "Creating…" : "Create project"}
             </Button>
             <Button
               type="button"
@@ -395,9 +288,12 @@ export function SpaceTree({
           className="mt-0.5 flex items-center gap-2 rounded-md px-2 py-1.5 text-[12px] text-muted-foreground transition-colors hover:bg-muted hover:text-foreground"
         >
           <Plus className="size-3.5" aria-hidden />
-          New Space
+          New project
         </button>
       )}
     </div>
   );
 }
+
+/** @deprecated Prefer ProjectTree — kept for any lingering imports. */
+export const SpaceTree = ProjectTree;
