@@ -8,7 +8,7 @@ Consol is a **product factory** for cross-functional teams: one shared workspace
 2. Open **Work** to see running jobs (where you are needed) and **start a flow** with required input context.
 3. Browse **Flows** to preview process templates (stages, owners, inputs, transitions) before starting or attaching them — or build your own: **New flow** (or **Customize** on a template) opens a canvas editor where you drag in nodes, connect outcomes, and edit settings, or describe the flow and let the model draft it. Every save is a version; **Save & activate** makes it startable from Work. Node types live in one registry (`src/lib/flows/graph/registry.ts`) — add an entry there to get a new palette item, config form, validation, and AI drafting support.
 4. Start process flow templates (PM, software delivery, design, data analysis) — typed stages (`agent` / `human` / `script` / `http`) with transitions.
-5. Open **Connectors** to see how GitHub, Cursor, and Google Search Console are wired up.
+5. Open **Connectors** to see how GitHub, Cursor, Google, and Discord are wired up.
 6. Advance **work items** through the flow (run agents, open PRs, approve human gates, run scripts).
 7. Chat with **Forge AI** in a session (started from Home or **Sessions**), on a process, or on a specific item.
 8. **Create teammate agents** (preset or blank) — each one is a Consol specialist and a deployable Agent SDK project under `agents/<slug>/`.
@@ -216,6 +216,25 @@ This is a **separate OAuth App** from Connectors → GitHub (`GITHUB_CLIENT_ID`,
 | `CONSOL_CLAUDE_BIN` | Optional absolute path to the `claude` CLI |
 | `CONSOL_GROK_BIN` | Optional absolute path to the `grok` CLI (also discovers `~/.grok/bin/grok`) |
 | `CONSOL_CURSOR_BIN` | Optional absolute path to the Cursor CLI (`agent` / `cursor-agent`) |
+| `DISCORD_PUBLIC_KEY` | Discord application public key (Interactions signature verification) |
+| `DISCORD_APPLICATION_ID` | Discord application id |
+| `DISCORD_BOT_TOKEN` | Bot token (register commands / invite; not required for inbound Interactions) |
+| `DISCORD_GUILD_ID` | Optional guild id for instant command registration |
+| `CONSOL_DISCORD_ORG_ID` | Workspace org the bot acts in |
+| `CONSOL_DISCORD_ACTOR_SUB` | Membership `user_sub` used for Forge sessions from Discord |
+| `CONSOL_DISCORD_ACTOR_NAME` | Display name for the actor (default `Discord`) |
+| `CONSOL_PUBLIC_URL` | Public Consol origin for session links in Discord replies |
+
+### Discord bot
+
+Teammates can talk to **Forge** from Discord with `/consol ask`. Setup: **Connectors → Discord**, or:
+
+1. Create a Discord application + bot; copy public key, application id, and bot token.
+2. Set Interactions Endpoint URL to `https://<host>/api/discord/interactions`.
+3. Set the env vars above (`CONSOL_DISCORD_ORG_ID` + `CONSOL_DISCORD_ACTOR_SUB` must match a real membership).
+4. Run `npm run discord:register` (prints an invite URL).
+
+Work and knowledge proposals still confirm in the Consol UI. Needs a long-lived Node host (e.g. Railway) so deferred replies can finish after the 3s Discord ack.
 
 ### Building Consol with Consol
 

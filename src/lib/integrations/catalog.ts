@@ -5,6 +5,7 @@ export type ConnectorKey =
   | "linear"
   | "jira"
   | "slack"
+  | "discord"
   | "gmail"
   | "search-console"
   | "google-analytics"
@@ -140,6 +141,20 @@ export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [
     available: false,
     href: "/app/connectors/slack",
     capabilities: ["Stage notifications", "Approval reminders"],
+  },
+  {
+    key: "discord",
+    name: "Discord",
+    description:
+      "Talk to Forge from Discord with /consol — ask questions, draft work, open sessions in Consol.",
+    category: "communication",
+    available: true,
+    href: "/app/connectors/discord",
+    capabilities: [
+      "Slash command /consol",
+      "Forge chat replies",
+      "Work & knowledge proposals (confirm in Consol)",
+    ],
   },
   {
     key: "gmail",

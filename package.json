@@ -22,7 +22,8 @@
     "smoke:sessions": "tsx scripts/smoke-sessions.ts",
     "smoke:auth": "tsx scripts/smoke-auth.ts",
     "smoke:model-failover": "tsx scripts/smoke-model-failover.ts",
-    "smoke:sandbox": "tsx scripts/smoke-sandbox.ts"
+    "smoke:sandbox": "tsx scripts/smoke-sandbox.ts",
+    "discord:register": "node scripts/discord-register-commands.mjs"
   },
   "dependencies": {
     "@ai-sdk/openai": "^4.0.121",
