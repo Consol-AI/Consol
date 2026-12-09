@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   MessageSquare,
   MoreHorizontal,
+  Users,
 } from "lucide-react";
 import { CreateSpaceButton } from "@/components/create/create-space-button";
 import { cn } from "@/lib/utils";
@@ -39,6 +40,12 @@ export const CREATE_GROUPS: CreateGroup[] = [
         label: "Work",
         icon: CheckSquare,
         tone: "bg-zinc-900 text-white",
+      },
+      {
+        href: "/app/meetings/new",
+        label: "Meeting",
+        icon: Users,
+        tone: "bg-teal-700 text-white",
       },
       {
         href: "/app/sessions/new",

@@ -203,6 +203,18 @@ export function StartWorkFlowWizard({
             <p className="text-[13px] text-[var(--console-muted)]">
               {flow.name} — provide the context this flow needs to start.
             </p>
+            {flow.key === "ai-meeting" ? (
+              <p className="rounded-lg border border-teal-200 bg-teal-50/70 px-3.5 py-2.5 text-[12px] text-teal-950">
+                Want to skip setup and discuss right away?{" "}
+                <Link
+                  href="/app/meetings/new"
+                  className="font-medium underline-offset-2 hover:underline"
+                >
+                  Start an AI meeting now
+                </Link>
+                .
+              </p>
+            ) : null}
             <div className="space-y-3.5">
               {flow.inputs.map((field) => (
                 <label key={field.key} className="block space-y-1.5">
