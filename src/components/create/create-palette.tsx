@@ -95,8 +95,8 @@ export const CREATE_GROUPS: CreateGroup[] = [
         tone: "bg-orange-500 text-white",
       },
       {
-        href: "/app/teammates/new",
-        label: "Agent",
+        href: "/app/personas/catalog",
+        label: "Persona",
         icon: Bot,
         tone: "bg-pink-500 text-white",
       },
