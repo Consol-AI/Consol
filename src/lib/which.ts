@@ -56,8 +56,8 @@ export function findOnPath(
         platform,
         pathext: options.pathext,
       })) {
-        const candidate = join(dir, file);
-        if (existsSync(candidate)) return candidate;
+        const candidate = join(/*turbopackIgnore: true*/ dir, file);
+        if (existsSync(/*turbopackIgnore: true*/ candidate)) return candidate;
       }
     }
   }

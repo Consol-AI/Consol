@@ -339,7 +339,9 @@ export async function hashLockfiles(cwd: string): Promise<Map<string, string>> {
   const hashes = new Map<string, string>();
   for (const name of LOCKFILES) {
     try {
-      const buf = await readFile(path.join(cwd, name));
+      // Runtime checkout paths; do not NFT-trace the whole project.
+      const lockPath = path.join(/*turbopackIgnore: true*/ cwd, name);
+      const buf = await readFile(/*turbopackIgnore: true*/ lockPath);
       hashes.set(name, createHash("sha256").update(buf).digest("hex"));
     } catch {
       // Absent lockfiles are not a hash, so adding or removing one counts.
@@ -427,7 +429,7 @@ async function listeningPid(port: number): Promise<number | null> {
 
 async function processCommand(pid: number): Promise<string> {
   try {
-    const raw = await readFile(`/proc/${pid}/cmdline`);
+    const raw = await readFile(/*turbopackIgnore: true*/ `/proc/${pid}/cmdline`);
     return raw.toString().replace(/\0/g, " ");
   } catch {
     return "";
@@ -441,7 +443,10 @@ async function isProcessOrAncestor(pid: number): Promise<boolean> {
     if (current === pid) return true;
     seen.add(current);
     try {
-      const status = await readFile(`/proc/${current}/status`, "utf8");
+      const status = await readFile(
+        /*turbopackIgnore: true*/ `/proc/${current}/status`,
+        "utf8",
+      );
       const match = status.match(/^PPid:\s+(\d+)/m);
       current = match ? Number(match[1]) : 0;
     } catch {
@@ -618,10 +623,14 @@ async function smokeCheck(
 
 async function resolveCheckoutDir(): Promise<{ dir: string } | { error: string }> {
   const explicit = process.env.CONSOL_CHECKOUT?.trim();
-  const dir = path.resolve(explicit || process.cwd());
+  // Runtime checkout path; do not NFT-trace the whole project.
+  const dir = path.resolve(/*turbopackIgnore: true*/ explicit || process.cwd());
   let raw = "";
   try {
-    raw = await readFile(path.join(dir, "package.json"), "utf8");
+    raw = await readFile(
+      /*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ dir, "package.json"),
+      "utf8",
+    );
   } catch {
     raw = "";
   }
@@ -636,8 +645,9 @@ async function resolveCheckoutDir(): Promise<{ dir: string } | { error: string }
         };
   }
   try {
-    await access(path.join(dir, ".git"));
-  } catch {
+    await access(
+      /*turbopackIgnore: true*/ path.join(/*turbopackIgnore: true*/ dir, ".git"),
+    );  } catch {
     return { error: `${dir} is not a git checkout.` };
   }
   return { dir };
