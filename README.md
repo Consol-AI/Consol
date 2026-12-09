@@ -57,24 +57,19 @@ docker compose up --build
 
 Open [http://localhost:3000](http://localhost:3000). Compose starts Postgres, applies migrations, then starts `web` and `worker`.
 
-### Agent sandboxes (optional)
+### Agent sandboxes (Vercel)
 
-Coding agents can run inside an isolated **sandbox image** instead of on the worker host:
+Builds run through the **Consol harness** (AI SDK tool loop via AI Gateway). Tool side-effects execute in a **Vercel Sandbox** VM:
 
 ```bash
-docker build -f Dockerfile.sandbox -t consol-sandbox:local .
-export CONSOL_SANDBOX_RUNNER=docker
-export CONSOL_SANDBOX_IMAGE=consol-sandbox:local
-# worker needs a Docker API — locally that is usually the default socket
+export AI_GATEWAY_API_KEY=…          # Forge chat + harness models
+export CONSOL_SANDBOX_RUNNER=vercel  # or omit when Vercel credentials are present
+# On Vercel: OIDC is used automatically. Locally you may need VERCEL_TOKEN.
 npm run worker
 ```
 
-- **Self-host:** build and run the same `Dockerfile.sandbox` image with Docker on a laptop, VPS, or any cloud that can schedule containers. Bring your own `GITHUB_TOKEN` / model keys.
-- **Hosted Consol (future plans):** same image on managed capacity, with quotas/metering around create — not a closed fork of the agent code.
-- **Cursor** remains a BYO remote option when you do not want to operate containers.
-- Host `claude-code` is still available for DIY demos; prefer sandbox for real isolation.
-
-The worker must be able to talk to a Docker Engine (`CONSOL_DOCKER_BIN`, default `docker`). Mounting `/var/run/docker.sock` into the worker container is a privileged trust boundary — document it for your deploy; sandbox containers isolate agent code from the app filesystem, but the worker that can create them is powerful. `npm run smoke:sandbox` checks create → exec → destroy when Docker is available.
+- Dry-run Builds without creating a sandbox: `CONSOL_SANDBOX_DRY_RUN=1`.
+- The model API key stays in the Consol worker; only scoped `GITHUB_TOKEN` is injected into the sandbox.
 
 ### Hosted on Railway
 
@@ -85,7 +80,7 @@ Create two services from this repo, both built from the `Dockerfile`, and point 
 | `web` | `deploy/railway/web.json` | `npm run start:web`, migrations as pre-deploy, health check at `/api/health` |
 | `worker` | `deploy/railway/worker.json` | `npm run worker` (scale with replicas) |
 
-Give both services the same variables: `DATABASE_URL` (reference the Railway Postgres), `CONNECTOR_TOKEN_SECRET`, model keys, GitHub/Cursor credentials. Set `CONSOL_WORKER=off` on `web`.
+Give both services the same variables: `DATABASE_URL` (reference the Railway Postgres), `CONNECTOR_TOKEN_SECRET`, `AI_GATEWAY_API_KEY`, GitHub credentials, and Vercel Sandbox auth as needed. Set `CONSOL_WORKER=off` on `web`.
 
 ### Railway Postgres (testing)
 
@@ -186,21 +181,15 @@ This is a **separate OAuth App** from Connectors → GitHub (`GITHUB_CLIENT_ID`,
 | `DATABASE_URL` | Postgres connection (Railway for testing, or Cursor Apps when published) |
 | `DATABASE_URL_UNPOOLED` | Direct Postgres URL for migrations |
 | `DATABASE_SSL` | Set `0` to accept Railway’s self-signed public proxy cert |
-| `ANTHROPIC_API_KEY` | Claude API key for Forge chat and agent stages (optional: the local `claude` CLI login is used otherwise) |
-| `CONSOL_MODEL` | Default model ref `<provider>:<model>` (e.g. `anthropic:claude-opus-5-5`, `claude-cli`, `grok-cli`, `openai:gpt-4o-mini`, `gateway:<model>`). Default: workspace preference, then `ANTHROPIC_API_KEY`, then the `claude` CLI, then the `grok` CLI, then OpenAI, then Gateway |
-| `CONSOL_MODEL_FALLBACKS` | Comma-separated model refs tried after the primary on rate-limit / capacity errors (other configured providers are also tried automatically) |
-| `CONSOL_CODING_AGENT` | Build-stage coding agent: `sandbox`, `cursor`, or `claude-code`. Default: sandbox if `CONSOL_SANDBOX_RUNNER` is set, else Cursor if `CURSOR_API_KEY` is set, else host Claude Code if the CLI is installed |
-| `CONSOL_CODING_AGENT_MODEL` | Optional `--model` for sandbox / host Claude Code runs |
-| `CONSOL_AGENT_ALLOWED_TOOLS` | Comma-separated tool allowlist for sandbox / host Claude Code runs (default: file edits plus git status/diff/log, npm ci/install/lint/test, npx tsc) |
-| `CONSOL_SANDBOX_RUNNER` | Sandbox backend: `docker` (or `none`). Enables isolated Build runs via `Dockerfile.sandbox` |
-| `CONSOL_SANDBOX_IMAGE` | Image tag for sandbox containers (default `consol-sandbox:local`) |
-| `CONSOL_SANDBOX_HARNESS` | Harness inside the sandbox (default `claude`) |
-| `CONSOL_SANDBOX_HARNESS_BIN` | Optional override for the harness binary |
-| `CONSOL_SANDBOX_TIMEOUT_MS` | Best-effort sandbox lifetime before destroy (default 2h) |
-| `CONSOL_SANDBOX_DRY_RUN` | Force dry-run sandbox launches without creating a container |
-| `CONSOL_DOCKER_BIN` | Docker CLI path (default `docker`) |
-| `AI_GATEWAY_API_KEY` | Vercel AI Gateway key (`gateway:` models) |
-| `OPENAI_API_KEY` | OpenAI key (`openai:` models) |
+| `AI_GATEWAY_API_KEY` | Vercel AI Gateway key — required for live Forge chat, agent stages, and the Consol build harness |
+| `CONSOL_MODEL` | Default model ref `gateway:<provider/model>` (e.g. `gateway:anthropic/claude-sonnet-4.5`). Default: workspace preference, then Gateway default model |
+| `CONSOL_MODEL_FALLBACKS` | Comma-separated Gateway model refs tried after the primary on rate-limit / capacity errors |
+| `CONSOL_HARNESS_MODEL` | Optional Gateway model id for the Consol coding harness (falls back to `CONSOL_CODING_AGENT_MODEL` / `CONSOL_MODEL`) |
+| `CONSOL_CODING_AGENT` | Build-stage coding agent (only `consol`). Default: `consol` |
+| `CONSOL_SANDBOX_RUNNER` | Sandbox backend: `vercel` (or `none`). Default: `vercel` when Vercel credentials / Gateway key are present |
+| `CONSOL_SANDBOX_TIMEOUT_MS` | Sandbox session timeout in ms (default 45m) |
+| `CONSOL_SANDBOX_DRY_RUN` | Force dry-run Builds without creating a Vercel Sandbox |
+| `VERCEL_TOKEN` / `VERCEL_OIDC_TOKEN` | Auth for Vercel Sandbox API (OIDC on Vercel deploys) |
 | `CONSOL_GITHUB_REPO` | Default `owner/repo` for software delivery (default: this checkout's `git remote get-url origin`) |
 | `CONSOL_GITHUB_BASE_BRANCH` | Base branch for PRs (default: the remote's default branch) |
 | `GITHUB_TOKEN` / `GH_TOKEN` | GitHub token for PRs/checks/merge (default: `gh auth token`) |
@@ -210,31 +199,24 @@ This is a **separate OAuth App** from Connectors → GitHub (`GITHUB_CLIENT_ID`,
 | `SEARCH_CONSOLE_OAUTH_REDIRECT_URI` | Optional Search Console connector callback override (reuses `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET`) |
 | `CONNECTOR_TOKEN_SECRET` | Encrypts stored OAuth tokens (falls back to `GITHUB_CLIENT_SECRET`). **Required on hosted deploys** — production encrypt fails closed without it; local/dev may use a reversible `plain.*` fallback |
 | `CONSOL_GITHUB_DRY_RUN` | Force dry-run PR opens (`1`) even when OAuth is connected |
-| `CURSOR_API_KEY` | Cursor Cloud Agents key for the Build stage |
-| `CONSOL_CURSOR_DRY_RUN` | Force dry-run Cursor builds (`1`) even when a key is set |
-| `CONSOL_LOCAL_CLIS` | Probe host for `claude` / `grok` / Cursor `agent` / `gh` on Connectors (`1` force on, `0` force off). Default: on in local/dev, off on production/Vercel/Railway |
-| `CONSOL_CLAUDE_BIN` | Optional absolute path to the `claude` CLI |
-| `CONSOL_GROK_BIN` | Optional absolute path to the `grok` CLI (also discovers `~/.grok/bin/grok`) |
-| `CONSOL_CURSOR_BIN` | Optional absolute path to the Cursor CLI (`agent` / `cursor-agent`) |
+| `CONSOL_LOCAL_CLIS` | Probe host for `gh` on Connectors (`1` force on, `0` force off). Default: on in local/dev, off on production/Vercel/Railway |
 
 ### Building Consol with Consol
 
 No OAuth app or UI setup needed — everything comes from your local checkout and `.env.local`:
 
 1. `gh auth login` (Consol uses `gh auth token` for PRs, checks, and merges), or set `GITHUB_TOKEN`.
-2. For isolated Builds, build the sandbox image and set `CONSOL_SANDBOX_RUNNER=docker` (see [Agent sandboxes](#agent-sandboxes-optional)). Otherwise log in to the `claude` or `grok` CLI for host-local models / Claude Code builds, or set `CURSOR_API_KEY` for Cursor Cloud Agents. `ANTHROPIC_API_KEY` switches text generation to the API.
+2. Set `AI_GATEWAY_API_KEY` for Forge chat and Builds. For live Builds also configure Vercel Sandbox (`CONSOL_SANDBOX_RUNNER=vercel`). Use `CONSOL_SANDBOX_DRY_RUN=1` to skip sandbox creation.
 3. The default repo is this checkout's `origin` (override with `CONSOL_GITHUB_REPO`, or per work item via the **Repository** input).
 4. From the Forge box on **Home** (or any session) ask for the work, e.g. "implement a footer changelog link in consol". Forge replies with a **work proposal** block (flow, title, goal, repository, acceptance). Edit it and press **Start**, or dismiss it. Nothing runs until you press Start. You can also use **Work → Start flow → Software delivery**. Without a model configured, only "ship: …" / "implement …" style messages are recognised.
-5. Approve the spec — the coding agent opens a PR, **Validate** waits on the repo's CI checks, then you approve ship and Consol merges.
-6. Without a Cursor key / GitHub token (or with `CONSOL_CURSOR_DRY_RUN=1` / `CONSOL_GITHUB_DRY_RUN=1`), those steps run as dry-runs.
-
-When running locally, Consol probes CLIs on this machine (`claude`, `grok`, Cursor `agent` / `cursor-agent`, and `gh`). The **Models** page lists Grok CLI alongside Claude Code / API providers for Forge chat, and shows each coding agent (Claude Code, Cursor, Sandbox) as a card with its command-line tool status (Ready / Sign-in needed / Not installed), install instructions when it's missing, and a **Refresh status** button to pick up a sign-in done in a terminal. It also shows which agent **Auto** picks and why. The GitHub connector page uses the `gh` probe. The local Cursor CLI is detected but not used by Builds yet; Cursor Builds need a Cloud Agents API key. Set `CONSOL_LOCAL_CLIS=0` to disable probing (it is off by default under `NODE_ENV=production`, Vercel and Railway).
+5. Approve the spec — Consol opens a PR, **Validate** waits on the repo's CI checks, then you approve ship and Consol merges.
+6. Without a Gateway key / GitHub token (or with `CONSOL_SANDBOX_DRY_RUN=1` / `CONSOL_GITHUB_DRY_RUN=1`), those steps run as mock / dry-runs.
 
 ### Models and coding agents
 
-- Text models are interchangeable via **Models**, the chat model picker, `CONSOL_MODEL`, or a per-stage `model` in a flow definition (`src/lib/models/`).
-- When Claude (or any primary) hits a rate limit or capacity error, Consol fails over to `CONSOL_MODEL_FALLBACKS` and then any other configured provider keys — so you can keep working instead of waiting out the hour.
-- The Build stage's coding agent is picked by the stage's `agent` config (`auto` by default; see `CONSOL_CODING_AGENT`; providers in `src/lib/coding-agents/` — `sandbox`, `cursor`, `claude-code`).
+- Text models use **Vercel AI Gateway only** (`src/lib/models/`). Pick a model on **Models**, via the chat picker, `CONSOL_MODEL`, or a per-stage `model`.
+- On rate limits, Consol tries `CONSOL_MODEL_FALLBACKS` (other Gateway model ids).
+- Builds use the Consol harness + Vercel Sandbox (`src/lib/coding-agents/consol.ts`, `src/lib/harness/`).
 
 Do not commit secrets. Published apps get `DATABASE_URL` from Cursor when `cursor-app.json` declares a Postgres database. For Railway testing, prefer `npm run db:railway-env`.
 
@@ -243,5 +225,6 @@ Do not commit secrets. Published apps get `DATABASE_URL` from Cursor when `curso
 - Next.js App Router + TypeScript + Tailwind + shadcn/ui
 - Cursor app identity for private/team viewers
 - Postgres via `pg`, with PGlite locally
-- Anthropic SDK (Claude) by default, Vercel AI SDK for OpenAI / Gateway models
+- Vercel AI Gateway (`@ai-sdk/gateway`) for all text models
+- Vercel Sandbox (`@vercel/sandbox`) for Build isolation
 - `@grok/agent-sdk` projects under `agents/` for teammate specialists

@@ -53,10 +53,8 @@ const SCRIPT_OPTIONS: ConfigOption[] = [
 ];
 
 const CODING_AGENT_OPTIONS: ConfigOption[] = [
-  { value: "auto", label: "Auto" },
-  { value: "cursor", label: "Cursor" },
-  { value: "sandbox", label: "Sandbox" },
-  { value: "claude-code", label: "Claude Code (host)" },
+  { value: "auto", label: "Auto (Consol)" },
+  { value: "consol", label: "Consol" },
 ];
 
 const HTTP_METHOD_OPTIONS: ConfigOption[] = [

@@ -14,10 +14,6 @@ import { writeStoredModelRef } from "@/components/model-picker";
 import { cn } from "@/lib/utils";
 
 const PROVIDER_BRANDS: Record<ModelProviderKey, BrandKey> = {
-  anthropic: "claude",
-  "claude-cli": "claude",
-  "grok-cli": "grok",
-  openai: "openai",
   gateway: "ai-gateway",
 };
 
@@ -80,7 +76,7 @@ export function ModelSettingsCard({
       id="text-models"
       brand="text-models"
       title="Text models"
-      description="Pick the primary provider for Forge chat and agent stages. When it hits a rate limit or capacity error, Consol automatically tries the rest of the failover chain."
+      description="Forge chat and agent stages use Vercel AI Gateway. Optional CONSOL_MODEL_FALLBACKS lists other Gateway model ids to try on rate limits."
       badge={
         options.length > 0 ? (
           <StatusBadge tone="ready">

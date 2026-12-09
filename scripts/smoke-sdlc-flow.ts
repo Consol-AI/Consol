@@ -1,14 +1,13 @@
 /**
  * End-to-end dry-run of chat-style software delivery:
- * Spec → Approve → Cursor build → Validate → Ship approve → Merge → Pull & run (skip)
+ * Spec → Approve → Consol build → Validate → Ship approve → Merge → Pull & run (skip)
  *
  * Run: npx tsx scripts/smoke-sdlc-flow.ts
  */
 process.env.CONSOL_GITHUB_DRY_RUN = "1";
-process.env.CONSOL_CURSOR_DRY_RUN = "1";
+process.env.CONSOL_SANDBOX_DRY_RUN = "1";
 delete process.env.DATABASE_URL;
 delete process.env.GITHUB_TOKEN;
-delete process.env.CURSOR_API_KEY;
 
 import { createId } from "../src/lib/id";
 import { sql } from "../src/lib/db";

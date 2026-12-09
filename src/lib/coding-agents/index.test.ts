@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import path from "node:path";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import {
   defaultCodingAgentKey,
@@ -10,12 +9,10 @@ const KEYS = [
   "CONSOL_CODING_AGENT",
   "CONSOL_SANDBOX_RUNNER",
   "CONSOL_SANDBOX_DRY_RUN",
-  "CURSOR_API_KEY",
-  "CONSOL_CURSOR_DRY_RUN",
-  "CONSOL_CLAUDE_BIN",
+  "AI_GATEWAY_API_KEY",
+  "VERCEL_TOKEN",
+  "VERCEL_OIDC_TOKEN",
 ] as const;
-
-const MISSING_BIN = path.join(process.cwd(), "definitely-not-a-claude-binary");
 
 describe("explainDefaultCodingAgent", () => {
   const saved: Partial<Record<(typeof KEYS)[number], string | undefined>> = {};
@@ -25,8 +22,6 @@ describe("explainDefaultCodingAgent", () => {
       saved[key] = process.env[key];
       delete process.env[key];
     }
-    // Hide any real claude CLI on this machine unless a test opts in.
-    process.env.CONSOL_CLAUDE_BIN = MISSING_BIN;
   });
 
   afterEach(() => {
@@ -43,43 +38,32 @@ describe("explainDefaultCodingAgent", () => {
     assert.equal(defaultCodingAgentKey(), choice.key);
   }
 
-  it("honours CONSOL_CODING_AGENT first", () => {
-    process.env.CONSOL_CODING_AGENT = "claude-code";
-    process.env.CONSOL_SANDBOX_RUNNER = "docker";
-    check("claude-code", /CONSOL_CODING_AGENT/);
+  it("honours CONSOL_CODING_AGENT=consol", () => {
+    process.env.CONSOL_CODING_AGENT = "consol";
+    check("consol", /CONSOL_CODING_AGENT/);
   });
 
-  it("ignores an unknown CONSOL_CODING_AGENT", () => {
+  it("ignores an unknown CONSOL_CODING_AGENT and still picks consol", () => {
     process.env.CONSOL_CODING_AGENT = "nope";
-    check("cursor", /dry run/);
+    check("consol", /only coding agent/);
   });
 
-  it("picks sandbox when a runner is set", () => {
-    process.env.CONSOL_SANDBOX_RUNNER = "docker";
-    check("sandbox", /CONSOL_SANDBOX_RUNNER/);
-  });
-
-  it("picks sandbox when sandbox dry run is forced", () => {
+  it("picks consol when sandbox dry run is forced", () => {
     process.env.CONSOL_SANDBOX_DRY_RUN = "1";
-    check("sandbox", /CONSOL_SANDBOX_DRY_RUN/);
+    check("consol", /CONSOL_SANDBOX_DRY_RUN/);
   });
 
-  it("picks Cursor when the deployment has a key", () => {
-    process.env.CURSOR_API_KEY = "key";
-    check("cursor", /CURSOR_API_KEY/);
+  it("picks consol when vercel runner is set", () => {
+    process.env.CONSOL_SANDBOX_RUNNER = "vercel";
+    check("consol", /vercel/i);
   });
 
-  it("picks Cursor when Cursor dry run is forced", () => {
-    process.env.CONSOL_CURSOR_DRY_RUN = "true";
-    check("cursor", /CONSOL_CURSOR_DRY_RUN/);
+  it("picks consol when AI Gateway is configured", () => {
+    process.env.AI_GATEWAY_API_KEY = "key";
+    check("consol", /AI_GATEWAY_API_KEY/);
   });
 
-  it("picks Claude Code when the claude CLI is installed", () => {
-    process.env.CONSOL_CLAUDE_BIN = process.execPath;
-    check("claude-code", /claude CLI/);
-  });
-
-  it("falls back to Cursor dry runs", () => {
-    check("cursor", /dry run/);
+  it("defaults to consol", () => {
+    check("consol", /only coding agent/);
   });
 });

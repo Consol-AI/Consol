@@ -30,7 +30,7 @@ export type AgentInvokeInput = {
   reviewerFeedback?: string;
   /** Workspace whose knowledge base notes are added to the prompt. */
   organizationId?: string;
-  /** Model ref "<provider>:<model>"; default CONSOL_MODEL / first configured key. */
+  /** Model ref "gateway:<provider/model>"; default CONSOL_MODEL / Gateway default. */
   model?: string;
   /** Aborts the model call / agent turn (flow stopped). */
   signal?: AbortSignal;

@@ -50,7 +50,7 @@ type ChatBody = {
   organizationId?: string;
   /** Home chat session; omitted on the first message of a new session. */
   sessionId?: string;
-  /** Optional model ref override ("openai:gpt-4o-mini", etc.). */
+  /** Optional model ref override ("gateway:anthropic/claude-sonnet-4.5", etc.). */
   model?: string;
   /** When true, never reply with a work proposal. */
   skipProposal?: boolean;

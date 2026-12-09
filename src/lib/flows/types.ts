@@ -40,7 +40,7 @@ export type ScriptStage = {
   path?: string;
   /** Optional inline script source (simple predicate language). */
   inline?: string;
-  /** Coding agent for the coding-agent script: "cursor", "sandbox", "claude-code", or "auto" (default). */
+  /** Coding agent for the coding-agent script: "consol" or "auto" (default). */
   agent?: string;
   /**
    * When true, entering the stage waits for a person to run it or skip it.

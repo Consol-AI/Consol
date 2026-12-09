@@ -27,7 +27,7 @@ function agentRun(overrides: Partial<AgentRun>): AgentRun {
     id: "run_1",
     work_item_id: "item_1",
     process_id: "proc_1",
-    provider: "cursor",
+    provider: "consol",
     external_agent_id: "bc-123",
     external_run_id: "",
     status: "RUNNING",
@@ -86,7 +86,7 @@ const buildStage = stage({
   stage_type: "script",
   // The description stored by older software-delivery processes.
   description:
-    "A coding agent (Cursor Cloud Agent, or Claude Code locally) implements the change and opens a PR.",
+    "Consol harness implements the change in a Vercel Sandbox and opens a PR.",
   config: { path: "coding-agent", agent: "auto" },
 });
 
@@ -97,8 +97,8 @@ describe("work item agent status", () => {
         current={buildStage}
         jobState={idleJob}
         latestAgentRun={agentRun({
-          provider: "claude-code",
-          result_summary: "Cursor agent started (bc-123).",
+          provider: "consol",
+          result_summary: "Consol harness started.",
         })}
         agentRunActive
       />,
@@ -118,13 +118,13 @@ describe("work item agent status", () => {
         <WorkingNowPanel
           current={buildStage}
           jobState={runningJob}
-          latestAgentRun={agentRun({ provider: "cursor" })}
+          latestAgentRun={agentRun({ provider: "consol" })}
           agentRunActive
         />
         <ActivityList
           runEvents={[
-            event({ summary: "Claude Code build failed: timeout", outcome: "failure" }),
-            event({ summary: "Cursor agent started (bc-123). Track progress at x." }),
+            event({ summary: "Consol build failed: timeout", outcome: "failure" }),
+            event({ summary: "Consol harness started. Track progress at x." }),
           ]}
         />
       </>,

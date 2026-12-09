@@ -56,8 +56,8 @@ export function findOnPath(
         platform,
         pathext: options.pathext,
       })) {
-        const candidate = join(dir, file);
-        if (existsSync(candidate)) return candidate;
+        const candidate = join(/*turbopackIgnore: true*/ dir, file);
+        if (existsSync(/*turbopackIgnore: true*/ candidate)) return candidate;
       }
     }
   }
@@ -80,7 +80,7 @@ export function commandLine(args: readonly string[]): string {
  * `cmd.exe`. `windowsHide` defaults to true so no console window opens on
  * Windows, even when the parent process has no console of its own.
  *
- * Keep in sync with `spawnExecutable` in scripts/local-agent-runner.mjs.
+ * Generic executable resolution for local CLI probes.
  */
 export function spawnTarget(
   bin: string,
@@ -109,7 +109,12 @@ export function spawnExecutable(
   options: SpawnOptions,
 ): ChildProcessWithoutNullStreams {
   const target = spawnTarget(bin, args, options);
-  return spawn(target.file, target.args, target.options) as ChildProcessWithoutNullStreams;
+  // Dynamic bin paths would otherwise make Turbopack/Vercel trace the whole repo.
+  return spawn(
+    /*turbopackIgnore: true*/ target.file,
+    target.args,
+    target.options,
+  ) as ChildProcessWithoutNullStreams;
 }
 
 /**

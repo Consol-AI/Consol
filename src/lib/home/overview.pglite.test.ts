@@ -69,9 +69,9 @@ describe("Home overview against Postgres (PGlite)", { skip }, () => {
          'old failure', now() - interval '5 minutes'),
         ('job_build', 'stage.execute', '{"stageId":"stg_build"}', 'running', 'wit_build', '', now());
       insert into agent_runs (id, work_item_id, process_id, provider, status, branch, pr_url, result_summary, created_at, updated_at) values
-        ('run_live', 'wit_agent', 'prc_1', 'cursor', 'RUNNING', 'feat/spec',
+        ('run_live', 'wit_agent', 'prc_1', 'consol', 'RUNNING', 'feat/spec',
          'https://github.com/o/r/pull/7', '', now() - interval '3 minutes', now() - interval '3 minutes'),
-        ('run_done', 'wit_merge', 'prc_1', 'claude-code', 'FINISHED', 'feat/merge',
+        ('run_done', 'wit_merge', 'prc_1', 'consol', 'FINISHED', 'feat/merge',
          'https://github.com/o/r/pull/8', 'Opened PR', now() - interval '2 minutes', now() - interval '2 minutes');
       insert into stage_run_events (id, work_item_id, process_id, stage_key, stage_type, outcome, summary, created_at) values
         ('ev_1', 'wit_agent', 'prc_1', 'spec', 'agent', 'done', 'Spec drafted', now() - interval '10 minutes'),
@@ -238,7 +238,7 @@ describe("Home overview against Postgres (PGlite)", { skip }, () => {
     const overview = await getHomeOverview({ organizationId: ORG, viewerSub: ME });
     const agent = overview.inProgress.find((i) => i.id === "wit_agent");
     assert.ok(agent, "agent-stage item is in progress");
-    assert.equal(agent.provider, "cursor");
+    assert.equal(agent.provider, "consol");
     assert.equal(agent.pr_url, "https://github.com/o/r/pull/7");
     assert.equal(agent.branch, "feat/spec");
     assert.ok(Date.now() - new Date(agent.since).getTime() >= 2 * 60_000);

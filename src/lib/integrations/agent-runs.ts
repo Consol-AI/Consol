@@ -39,7 +39,7 @@ export async function createAgentRun(input: {
       id,
       input.workItemId,
       input.processId,
-      input.provider ?? "cursor",
+      input.provider ?? "consol",
       input.externalAgentId ?? "",
       input.externalRunId ?? "",
       input.status ?? "pending",

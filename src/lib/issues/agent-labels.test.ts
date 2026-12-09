@@ -35,7 +35,7 @@ describe("agentLabelForStage", () => {
       agentLabelForStage({
         stage_key: "build",
         stage_type: "script",
-        config: { path: "coding-agent", agent: "cursor" },
+        config: { path: "coding-agent", agent: "consol" },
       }),
       BUILD_AGENT_LABEL,
     );
@@ -43,7 +43,7 @@ describe("agentLabelForStage", () => {
       agentLabelForStage({
         stage_key: "implement",
         stage_type: "script",
-        config: JSON.stringify({ path: "coding-agent", agent: "claude-code" }),
+        config: JSON.stringify({ path: "coding-agent", agent: "consol" }),
       }),
       BUILD_AGENT_LABEL,
     );

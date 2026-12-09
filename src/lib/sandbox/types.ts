@@ -1,7 +1,6 @@
 /**
  * Pluggable sandbox runtime: create an isolated workspace, exec commands,
- * move files, destroy. Backends (docker today; k8s / hosted fleets later)
- * schedule the same consol-sandbox image.
+ * move files, destroy. Production backend is Vercel Sandbox (`vercel`).
  */
 
 export type SandboxNetworkMode = "default" | "none";

@@ -11,8 +11,9 @@ const ENV_KEYS = [
   "CONSOL_SANDBOX_RUNNER",
   "CONSOL_CODING_AGENT",
   "CONSOL_SANDBOX_DRY_RUN",
-  "CONSOL_CURSOR_DRY_RUN",
-  "CURSOR_API_KEY",
+  "AI_GATEWAY_API_KEY",
+  "VERCEL_TOKEN",
+  "VERCEL_OIDC_TOKEN",
 ] as const;
 
 const saved: Partial<Record<(typeof ENV_KEYS)[number], string | undefined>> = {};
@@ -35,24 +36,25 @@ describe("sandbox runtime registry", () => {
     else process.env[key] = value;
   }
 
-  it("treats unset runner as disabled", () => {
+  it("treats unset runner as disabled when no Vercel creds", () => {
     setEnv("CONSOL_SANDBOX_RUNNER", undefined);
+    setEnv("AI_GATEWAY_API_KEY", undefined);
+    setEnv("VERCEL_TOKEN", undefined);
+    setEnv("VERCEL_OIDC_TOKEN", undefined);
     assert.equal(configuredSandboxRunnerKey(), null);
     assert.equal(getSandboxRuntime(), null);
   });
 
-  it("resolves the docker runner when configured", () => {
-    setEnv("CONSOL_SANDBOX_RUNNER", "docker");
-    assert.equal(configuredSandboxRunnerKey(), "docker");
-    assert.equal(getSandboxRuntime()?.key, "docker");
+  it("resolves the vercel runner when configured", () => {
+    setEnv("CONSOL_SANDBOX_RUNNER", "vercel");
+    assert.equal(configuredSandboxRunnerKey(), "vercel");
+    assert.equal(getSandboxRuntime()?.key, "vercel");
   });
 
-  it("prefers sandbox in default coding-agent selection when runner is set", () => {
+  it("defaults coding agent to consol", () => {
     setEnv("CONSOL_CODING_AGENT", undefined);
-    setEnv("CONSOL_SANDBOX_RUNNER", "docker");
-    setEnv("CURSOR_API_KEY", undefined);
-    setEnv("CONSOL_CURSOR_DRY_RUN", undefined);
-    assert.equal(defaultCodingAgentKey(), "sandbox");
+    setEnv("CONSOL_SANDBOX_RUNNER", "vercel");
+    assert.equal(defaultCodingAgentKey(), "consol");
   });
 
   it("fake runtime supports write/read/exec/destroy", async () => {

@@ -1,7 +1,6 @@
 export type ConnectorKey =
   | "github"
   | "gitlab"
-  | "cursor"
   | "linear"
   | "jira"
   | "slack"
@@ -101,17 +100,6 @@ export const CONNECTOR_DEFINITIONS: ConnectorDefinition[] = [
     available: false,
     href: "/app/connectors/gitlab",
     capabilities: ["Merge requests", "Pipelines"],
-  },
-  {
-    key: "cursor",
-    name: "Cursor",
-    description:
-      "Launch Cursor Cloud Agents to implement approved specs and open pull requests.",
-    category: "coding-agents",
-    available: true,
-    href: "/app/models#cursor",
-    capabilities: ["Cloud Agents", "Pull requests"],
-    listed: false,
   },
   {
     key: "linear",

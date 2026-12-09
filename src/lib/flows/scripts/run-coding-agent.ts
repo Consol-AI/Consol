@@ -76,7 +76,7 @@ async function linkPr(input: {
 
 /**
  * Launch (or resume) a coding agent build for the work item. The provider
- * comes from stage config `agent` (default: cursor).
+ * comes from stage config `agent` (default: consol / auto).
  */
 export async function runCodingAgentBuild(
   input: ScriptRunInput,
