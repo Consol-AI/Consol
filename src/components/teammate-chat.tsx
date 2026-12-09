@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { Bot } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -20,9 +20,12 @@ type ChatMessage = {
 export function TeammateChat({
   teammate,
   starterPrompt,
+  autoSendTask = false,
 }: {
   teammate: TeammateRecord;
   starterPrompt: string;
+  /** When opened from a persona task request, send the task once. */
+  autoSendTask?: boolean;
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState(starterPrompt);
@@ -33,6 +36,7 @@ export function TeammateChat({
   );
   const [pending, startTransition] = useTransition();
   const [pinKey, setPinKey] = useState(0);
+  const autoSent = useRef(false);
 
   function send(contentOverride?: string) {
     const content = (contentOverride ?? draft).trim();
@@ -84,6 +88,15 @@ export function TeammateChat({
       }
     });
   }
+
+  useEffect(() => {
+    if (!autoSendTask || autoSent.current) return;
+    if (!starterPrompt.trim()) return;
+    autoSent.current = true;
+    send(starterPrompt);
+    // Intentionally once on mount for persona task handoff.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoSendTask, starterPrompt]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
