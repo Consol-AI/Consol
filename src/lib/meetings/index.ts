@@ -22,3 +22,4 @@ export {
   startMeetingNow,
   updateMeetingTopics,
 } from "@/lib/meetings/store";
+export { startAiMeetingNow } from "@/lib/meetings/start";

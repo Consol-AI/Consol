@@ -111,6 +111,13 @@ export function HomeOverview({
               </Link>
             )}
             <Link
+              href="/app/meetings/new"
+              className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+            >
+              <Users className="size-3.5" aria-hidden />
+              AI meeting
+            </Link>
+            <Link
               href="/app/new"
               className={cn(buttonVariants({ size: "sm" }))}
             >

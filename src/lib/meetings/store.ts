@@ -123,20 +123,23 @@ export async function createMeeting(input: {
   processId: string;
   createdBy: string;
   draft: MeetingProposalDraft;
+  /** Defaults to proposed. Use active when the human starts a meeting now. */
+  status?: MeetingStatus;
 }): Promise<Meeting> {
   const duration = input.draft.durationMinutes ?? 30;
   const id = createId("mtg");
   const topics = materializeTopics(input.draft.topics);
   const slots = materializeSlots(input.draft.suggestedSlots, duration);
+  const status: MeetingStatus = input.status ?? "proposed";
   const rows = await sql(
     `insert into meetings (
        id, organization_id, work_item_id, process_id,
        title, reason, topics, suggested_slots, duration_minutes,
-       status, created_by
+       status, scheduled_at, created_by
      ) values (
        $1, $2, $3, $4,
        $5, $6, $7::jsonb, $8::jsonb, $9,
-       'proposed', $10
+       $10, $11, $12
      )
      returning *`,
     [
@@ -149,6 +152,8 @@ export async function createMeeting(input: {
       JSON.stringify(topics),
       JSON.stringify(slots),
       duration,
+      status,
+      status === "active" ? new Date().toISOString() : null,
       input.createdBy,
     ],
   );

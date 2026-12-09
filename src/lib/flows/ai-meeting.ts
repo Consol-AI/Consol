@@ -3,13 +3,14 @@ import type { FlowDefinition } from "@/lib/flows/types";
 /**
  * AI meeting loop: propose a meeting with discussion topics and time slots →
  * human confirms or meets now → discuss → go ahead or keep working (loop).
+ * Humans can also start at the meet stage via /app/meetings/new.
  */
 export const aiMeetingFlow: FlowDefinition = {
   key: "ai-meeting",
   name: "AI meeting",
   domain: "product",
   description:
-    "AI sets up a meeting with you to discuss specific topics, then keeps working from your feedback until you give the go-ahead.",
+    "AI sets up a meeting with you to discuss specific topics, or you start one now — then keep working from feedback until go-ahead.",
   entry: "prepare",
   inputs: [
     {

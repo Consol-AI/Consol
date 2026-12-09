@@ -337,6 +337,50 @@ export async function finishMeetingAction(input: {
   return meeting;
 }
 
+export type StartAiMeetingState = {
+  error?: string;
+};
+
+/** Start an AI meeting immediately (skip AI propose / schedule). */
+export async function startAiMeetingNowAction(
+  _prev: StartAiMeetingState,
+  formData: FormData,
+): Promise<StartAiMeetingState> {
+  const viewer = await requireViewer();
+  const org = await ensureWorkspace(viewer);
+  if (!(await assertOrgAccess(org.id, viewer.sub))) {
+    return { error: "Forbidden" };
+  }
+
+  const title = String(formData.get("title") ?? "").trim();
+  const goal = String(formData.get("goal") ?? "").trim();
+  const context = String(formData.get("context") ?? "").trim();
+  const topicsText = String(formData.get("topics") ?? "").trim();
+  if (!title) return { error: "Title is required" };
+  if (!goal) return { error: "Goal is required" };
+
+  let item;
+  try {
+    const { startAiMeetingNow } = await import("@/lib/meetings");
+    ({ item } = await startAiMeetingNow({
+      organizationId: org.id,
+      actorSub: viewer.sub,
+      title,
+      goal,
+      context: context || undefined,
+      topicsText: topicsText || undefined,
+    }));
+  } catch (error) {
+    return {
+      error: error instanceof Error ? error.message : "Could not start meeting",
+    };
+  }
+
+  revalidateWorkPaths({ itemId: item.id });
+  revalidatePath("/app");
+  redirect(workItemHref(item));
+}
+
 export type FlowControlResult = {
   ok: boolean;
   summary: string;
