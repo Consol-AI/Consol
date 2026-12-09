@@ -49,7 +49,7 @@ const PROJECT_LEAVES: ProjectLeaf[] = [
   },
   { href: "/app/targets", label: "Targets", icon: Crosshair },
   { href: "/app/connectors", label: "Connectors", icon: Cable },
-  { href: "/app/teammates", label: "Agents", icon: Users },
+  { href: "/app/personas", label: "Personas", icon: Users },
   { href: "/app/knowledge", label: "Knowledge", icon: BookOpen },
   { href: "/app/work", label: "Work", icon: Briefcase },
 ];

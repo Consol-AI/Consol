@@ -276,15 +276,19 @@ export function WorkspaceHub({
             </h2>
           </div>
           <Link
-            href="/app/teammates"
+            href="/app/personas"
             className="text-[12px] text-[var(--console-ink)] underline-offset-2 hover:underline"
           >
-            All agents
+            All personas
           </Link>
         </div>
         {recommendedAgents.length === 0 ? (
           <p className="mt-3 text-[13px] text-[var(--console-muted)]">
-            Activate a capability below and Consol will pair specialist agents.
+            Activate a capability below, or{" "}
+            <Link href="/app/personas/catalog" className="underline">
+              add a craft persona
+            </Link>{" "}
+            (e.g. WordPress developer) with its skillsets and requirements.
           </p>
         ) : (
           <ul className="mt-3 space-y-2">
@@ -302,10 +306,10 @@ export function WorkspaceHub({
                   </p>
                 </div>
                 <Link
-                  href="/app/teammates"
+                  href="/app/personas/catalog"
                   className="shrink-0 text-[12px] text-[var(--console-ink)] underline-offset-2 hover:underline"
                 >
-                  Open
+                  Add
                 </Link>
               </li>
             ))}

@@ -20,9 +20,12 @@ type ChatMessage = {
 export function TeammateChat({
   teammate,
   starterPrompt,
+  fromPersonaTask = false,
 }: {
   teammate: TeammateRecord;
   starterPrompt: string;
+  /** Opened from a persona task request — prompt is the task brief. */
+  fromPersonaTask?: boolean;
 }) {
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [draft, setDraft] = useState(starterPrompt);
@@ -129,12 +132,14 @@ export function TeammateChat({
           {messages.length === 0 ? (
             <div className="rounded-2xl bg-[var(--console-surface)] px-5 py-5 shadow-[var(--chat-shadow-bubble)] ring-1 ring-[var(--console-line)]">
               <p className="text-[13px] font-medium text-[var(--console-ink)]">
-                First message
+                {fromPersonaTask ? "Persona task ready" : "First message"}
               </p>
               <p className="mt-1 text-[12px] leading-relaxed text-[var(--console-muted)]">
-                {teammate.presetId
-                  ? "Send a starter task for this role, or edit the draft below."
-                  : "Brief this blank teammate: job, sources, output, and approval stops."}
+                {fromPersonaTask
+                  ? "Review the task brief in the composer (skills + requirements included), then send it."
+                  : teammate.presetId
+                    ? "Send a starter task for this role, or edit the draft below."
+                    : "Brief this blank teammate: job, sources, output, and approval stops."}
               </p>
               <Button
                 type="button"
@@ -144,7 +149,7 @@ export function TeammateChat({
                 onClick={() => send(starterPrompt)}
                 disabled={pending}
               >
-                Send starter prompt
+                {fromPersonaTask ? "Send task" : "Send starter prompt"}
               </Button>
             </div>
           ) : null}
