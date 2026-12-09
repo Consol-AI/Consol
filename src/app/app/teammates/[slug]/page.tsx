@@ -28,12 +28,14 @@ export default async function TeammateChatPage({
   const teammate = await refreshTeammateRuntimeStatus(found);
   const preset = teammate.presetId ? getPreset(teammate.presetId) : undefined;
   let starterPrompt = preset?.starterPrompt ?? BLANK_DEFAULTS.starterPrompt;
+  let fromPersonaTask = false;
 
   if (taskId) {
     const task = await getPersonaTask(taskId);
     if (task) {
       const persona = await getWorkspacePersonaById(task.workspacePersonaId);
       if (persona && persona.teammateSlug === slug) {
+        fromPersonaTask = true;
         starterPrompt = formatPersonaTaskMessage({
           persona,
           title: task.title,
@@ -48,7 +50,7 @@ export default async function TeammateChatPage({
       <TeammateChat
         teammate={teammate}
         starterPrompt={starterPrompt}
-        autoSendTask={Boolean(taskId)}
+        fromPersonaTask={fromPersonaTask}
       />
       <p className="sr-only">
         Agent path {teammate.agentPath}.{" "}
