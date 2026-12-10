@@ -18,8 +18,6 @@ export type FlowNodeData = {
   nodeType: string;
   typeVersion: number;
   config: Record<string, unknown>;
-  /** Unconnected failure/reject ports that finish the flow. */
-  endPorts?: string[];
 };
 
 export type EditorNode = Node<FlowNodeData, "consol">;
@@ -48,9 +46,11 @@ export type TriggerNodeData = {
 export type TriggerCanvasNode = Node<TriggerNodeData, "trigger">;
 export type CanvasNode = EditorNode | TriggerCanvasNode;
 
-/** Flow-level settings that live outside the canvas elements. */
+/**
+ * Flow-level settings that live outside the canvas elements. There's no first
+ * step here: the editor infers it, and drops a legacy pinned `entry` on load.
+ */
 export type FlowGraphMeta = {
-  entry?: string;
   inputs?: FlowInputsConfig;
   triggerLayout?: Record<string, GraphPosition>;
 };
@@ -84,7 +84,6 @@ export function isTriggerEdge(edge: EditorEdge): boolean {
 
 export function graphMeta(graph: FlowGraph): FlowGraphMeta {
   const meta: FlowGraphMeta = {};
-  if (graph.entry) meta.entry = graph.entry;
   if (graph.inputs) meta.inputs = graph.inputs;
   if (graph.triggerLayout && Object.keys(graph.triggerLayout).length) {
     meta.triggerLayout = graph.triggerLayout;
@@ -106,7 +105,6 @@ export function graphToElements(graph: FlowGraph): {
         nodeType: node.type,
         typeVersion: node.typeVersion,
         config: node.config,
-        ...(node.endPorts?.length ? { endPorts: node.endPorts } : {}),
       },
     })),
     edges: graph.edges.map((edge) => ({
@@ -133,7 +131,6 @@ export function elementsToGraph(
     (node): node is EditorNode => node.type !== TRIGGER_NODE_TYPE,
   );
   const edges = allEdges.filter((edge) => !isTriggerEdge(edge));
-  const ids = new Set(nodes.map((node) => node.id));
   const graph: FlowGraph = {
     schemaVersion: FLOW_GRAPH_SCHEMA_VERSION,
     nodes: nodes.map((node) => ({
@@ -145,7 +142,6 @@ export function elementsToGraph(
         y: Math.round(node.position.y),
       },
       config: node.data.config,
-      ...(node.data.endPorts?.length ? { endPorts: node.data.endPorts } : {}),
     })),
     edges: edges.map((edge) => ({
       id: edge.id,
@@ -155,8 +151,6 @@ export function elementsToGraph(
       targetPort: edge.targetHandle ?? "",
     })),
   };
-  // Deleting the first step clears it, so the editor falls back to inference.
-  if (meta.entry && ids.has(meta.entry)) graph.entry = meta.entry;
   if (meta.inputs) graph.inputs = meta.inputs;
   if (meta.triggerLayout && Object.keys(meta.triggerLayout).length) {
     graph.triggerLayout = Object.fromEntries(

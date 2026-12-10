@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { nodeRegistry, validateGraph } from "@/lib/flows/graph";
+import { nodeRegistry, resolveEntry, validateGraph } from "@/lib/flows/graph";
 import { draftFlowGraph, parseDraftJson } from "@/lib/flows/graph/draft";
 import type { TextModel } from "@/lib/models/types";
 
@@ -29,7 +29,6 @@ const valid = JSON.stringify({
       type: "stage.human",
       // No person was named: left empty for the user.
       config: { name: "Notify on-call", responsible: "", approves: "" },
-      endPorts: ["reject"],
     },
   ],
   edges: [{ source: "check", sourcePort: "failure", target: "notify" }],
@@ -44,8 +43,9 @@ describe("draftFlowGraph", () => {
     assert.equal(result.attempts, 1);
     const notify = result.graph.nodes.find((n) => n.id === "notify")!;
     assert.equal(notify.config.responsible, "");
-    assert.deepEqual(notify.endPorts, ["reject"]);
-    assert.equal(result.graph.entry, "check");
+    // The first step isn't stored; the named entry is laid out top-left.
+    assert.equal(result.graph.entry, undefined);
+    assert.deepEqual(resolveEntry(result.graph, nodeRegistry), { ok: true, id: "check" });
     assert.equal(result.graph.nodes.some((n) => n.type.startsWith("flow.")), false);
     assert.ok(result.issues.some((i) => i.code === "missing_value" && i.nodeId === "notify"));
     const xs = new Set(result.graph.nodes.map((n) => n.position.x));

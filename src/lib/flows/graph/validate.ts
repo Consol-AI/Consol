@@ -6,7 +6,6 @@ import {
 } from "@/lib/flows/graph/registry";
 import { upgradeGraphSchema } from "@/lib/flows/graph/schema";
 import {
-  AUTO_END_OUTCOMES,
   type ConfigField,
   type FlowGraph,
   type GraphEdge,
@@ -293,25 +292,17 @@ export function validateGraph(
       continue;
     }
     for (const port of spec.outputs) {
+      if (!port.required) continue;
       const connected = graph.edges.some(
         (e) => e.source === node.id && e.sourcePort === port.id,
       );
       if (connected) continue;
-      if (port.required) {
-        issues.push({
-          severity: "error",
-          code: "unconnected_output",
-          message: `${nodeDisplayName(node.config, spec)}: connect ${port.label}`,
-          nodeId: node.id,
-        });
-      } else if (port.dataType === WORK_PORT && !portEndsFlow(node, port)) {
-        issues.push({
-          severity: "warning",
-          code: "unconnected_output",
-          message: `${nodeDisplayName(node.config, spec)}: ${port.label} isn't connected — work stops there. Connect it or set it to end the flow.`,
-          nodeId: node.id,
-        });
-      }
+      issues.push({
+        severity: "error",
+        code: "unconnected_output",
+        message: `${nodeDisplayName(node.config, spec)}: connect ${port.label}`,
+        nodeId: node.id,
+      });
     }
   }
 
@@ -324,28 +315,25 @@ export function validateGraph(
   return issues;
 }
 
-/**
- * Whether an unconnected output finishes the flow: success/approve/default
- * always do; failure/reject only when the node lists the port in `endPorts`.
- */
-export function portEndsFlow(
-  node: Pick<GraphNode, "endPorts">,
-  port: { id: string; outcome: string; dataType: string },
-): boolean {
-  if (port.dataType !== WORK_PORT) return false;
-  return (
-    AUTO_END_OUTCOMES.includes(port.outcome) ||
-    (node.endPorts ?? []).includes(port.id)
-  );
+/** An unconnected work output finishes the flow, whatever its outcome. */
+export function portEndsFlow(port: { dataType: string }): boolean {
+  return port.dataType === WORK_PORT;
 }
 
 export type EntryResolution =
-  | { ok: true; id: string; explicit: boolean }
-  | { ok: false; message: string; candidates: string[] };
+  | { ok: true; id: string }
+  | { ok: false; message: string };
+
+/** Left to right, then top to bottom. */
+function byPosition(a: GraphNode, b: GraphNode): number {
+  return a.position.x - b.position.x || a.position.y - b.position.y;
+}
 
 /**
- * The flow's first step: an explicit `graph.entry`, else the only step, else
- * the only step nothing connects into. Several candidates need a choice.
+ * The flow's first step, inferred — nobody picks it. Among the steps nothing
+ * connects into, the leftmost (then topmost) on the canvas; if every step is
+ * part of a loop, the leftmost step. A legacy `graph.entry` still wins so
+ * stored versions keep starting where they did.
  */
 export function resolveEntry(
   graph: FlowGraph,
@@ -355,30 +343,18 @@ export function resolveEntry(
     const spec = registry.get(n.type);
     return spec?.role === "step" && !spec.deprecated;
   });
-  if (graph.entry) {
-    if (steps.some((n) => n.id === graph.entry)) {
-      return { ok: true, id: graph.entry, explicit: true };
-    }
-    return {
-      ok: false,
-      message: "The first step was removed. Choose the first step.",
-      candidates: steps.map((n) => n.id),
-    };
-  }
   if (steps.length === 0) {
-    return { ok: false, message: "Add a step to begin", candidates: [] };
+    return { ok: false, message: "Add a step to begin" };
   }
-  if (steps.length === 1) return { ok: true, id: steps[0]!.id, explicit: false };
+  if (graph.entry && steps.some((n) => n.id === graph.entry)) {
+    return { ok: true, id: graph.entry };
+  }
   const targets = new Set(
     graph.edges.filter((e) => e.source !== e.target).map((e) => e.target),
   );
   const roots = steps.filter((n) => !targets.has(n.id));
-  if (roots.length === 1) return { ok: true, id: roots[0]!.id, explicit: false };
-  return {
-    ok: false,
-    message: "Choose the first step",
-    candidates: (roots.length ? roots : steps).map((n) => n.id),
-  };
+  const [first] = [...(roots.length ? roots : steps)].sort(byPosition);
+  return { ok: true, id: first!.id };
 }
 
 /** Back edges (cycles) and nodes not reachable from the first step. */
