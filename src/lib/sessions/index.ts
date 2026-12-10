@@ -5,12 +5,17 @@ import { deriveTitle, TITLE_MAX, UNTITLED_SESSION } from "@/lib/sessions/turns";
 
 export { deriveTitle, toChatTurns, UNTITLED_SESSION } from "@/lib/sessions/turns";
 
-/** A Home chat thread. Shown as a "Session" in the UI. */
+/** room = shared Workspace Room; topic = deep-work from the Room; session = private. */
+export type ChatSessionKind = "room" | "topic" | "session";
+
+/** A Home chat thread. Shown as a "Session" in the UI (or Workspace Room). */
 export type ChatSession = {
   id: string;
   organization_id: string;
-  /** Creator's sub; null means shared with the org (e.g. the legacy thread). */
+  /** Creator's sub; null means shared with the org (Room / legacy). */
   created_by: string | null;
+  kind: ChatSessionKind;
+  parent_session_id: string | null;
   title: string;
   archived_at: string | null;
   last_message_at: string;
@@ -31,8 +36,19 @@ function iso(value: string | Date): string {
 }
 
 function toSession(row: ChatSessionRow): ChatSession {
+  const kind = (row as ChatSessionRow & { kind?: string }).kind;
+  const parent = (row as ChatSessionRow & { parent_session_id?: string | null })
+    .parent_session_id;
   return {
-    ...row,
+    id: row.id,
+    organization_id: row.organization_id,
+    created_by: row.created_by,
+    kind:
+      kind === "room" || kind === "topic" || kind === "session"
+        ? kind
+        : "session",
+    parent_session_id: parent ?? null,
+    title: row.title,
     archived_at: row.archived_at === null ? null : iso(row.archived_at),
     last_message_at: iso(row.last_message_at),
     created_at: iso(row.created_at),
@@ -47,14 +63,95 @@ export async function createChatSession(input: {
   organizationId: string;
   createdBy: string | null;
   title: string;
+  kind?: ChatSessionKind;
+  parentSessionId?: string | null;
 }): Promise<ChatSession> {
   const id = createId("ses");
+  const kind = input.kind ?? "session";
   await sql(
-    `insert into chat_sessions (id, organization_id, created_by, title)
-     values ($1, $2, $3, $4)`,
-    [id, input.organizationId, input.createdBy, cleanTitle(input.title)],
+    `insert into chat_sessions (
+       id, organization_id, created_by, title, kind, parent_session_id
+     ) values ($1, $2, $3, $4, $5, $6)`,
+    [
+      id,
+      input.organizationId,
+      input.createdBy,
+      cleanTitle(input.title),
+      kind,
+      input.parentSessionId ?? null,
+    ],
   );
   return (await getChatSession(id))!;
+}
+
+/**
+ * The org's shared Workspace Room. Creates one if missing (after migrating
+ * legacy shared threads via 030_workspace_room.sql when present).
+ */
+export async function ensureWorkspaceRoom(
+  organizationId: string,
+): Promise<ChatSession> {
+  const existing = await sql<ChatSessionRow>(
+    `select * from chat_sessions
+     where organization_id = $1 and kind = 'room'
+     limit 1`,
+    [organizationId],
+  );
+  if (existing[0]) return toSession(existing[0]);
+
+  // Prefer promoting an existing shared (created_by null) thread.
+  const shared = await sql<ChatSessionRow>(
+    `select * from chat_sessions
+     where organization_id = $1 and created_by is null
+     order by last_message_at desc
+     limit 1`,
+    [organizationId],
+  );
+  if (shared[0]) {
+    await sql(
+      `update chat_sessions
+       set kind = 'room',
+           title = case
+             when title = '' or title = 'Earlier conversation' then 'Workspace Room'
+             else title
+           end
+       where id = $1`,
+      [shared[0].id],
+    );
+    return (await getChatSession(shared[0].id))!;
+  }
+
+  return createChatSession({
+    organizationId,
+    createdBy: null,
+    title: "Workspace Room",
+    kind: "room",
+  });
+}
+
+/** Private / topic sessions for the sidebar — excludes the Workspace Room. */
+export async function listTopicSessions(input: {
+  organizationId: string;
+  viewerSub: string;
+  limit?: number;
+  archived?: boolean;
+}): Promise<ChatSession[]> {
+  const rows = await sql<ChatSessionRow>(
+    `select * from chat_sessions
+     where organization_id = $1
+       and kind <> 'room'
+       and (created_by = $2 or created_by is null)
+       and (archived_at is not null) = $3
+     order by last_message_at desc, created_at desc
+     limit $4`,
+    [
+      input.organizationId,
+      input.viewerSub,
+      Boolean(input.archived),
+      input.limit ?? 200,
+    ],
+  );
+  return rows.map(toSession);
 }
 
 export async function getChatSession(id: string): Promise<ChatSession | null> {

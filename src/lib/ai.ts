@@ -23,6 +23,7 @@ const FORGE_FLOW_REVIEW_INSTRUCTIONS = [
  */
 export function buildForgeSystemPrompt(input: {
   workspaceBrief?: string;
+  contextPicture?: string;
   contextLabel: string;
   stageNames?: string[];
   flows?: readonly FlowDefinition[];
@@ -35,6 +36,7 @@ export function buildForgeSystemPrompt(input: {
         "When useful, point to a work item by name and suggest the next decision or handoff.",
         'Users can start work from chat by asking for it, e.g. "implement a footer changelog link in owner/repo". Forge then shows a work proposal they confirm; you never start work yourself.',
         'Users can also ask Forge to document things in the knowledge base, e.g. "document this work item in the knowledge base". Forge then shows a draft entry (create or update) they review and save. You never write to the knowledge base yourself in this reply, and you must never say an entry was saved or updated unless the user confirmed it and a "Saved …" message appears in the conversation.',
+        "The Workspace Room builds a shared Context Picture (goals, decisions, requirements, open questions). When the discussion settles something durable, Consol may show a Context Picture update for the user to confirm — you never claim the picture changed until they confirm.",
         "Do not invent work that is not in the workspace brief unless the user asks to draft something new.",
         "The workspace brief lists open work items only. Flow steps live in the registered catalog below, not in that brief.",
         "",
@@ -53,7 +55,10 @@ export function buildForgeSystemPrompt(input: {
         .join("\n");
 
   const catalog = formatRegisteredFlowsForPrompt(input.flows);
-  return `${intro}\n\n${FORGE_FLOW_REVIEW_INSTRUCTIONS}\n\n${catalog}`;
+  const picture = input.contextPicture
+    ? `\n\n${input.contextPicture}`
+    : "";
+  return `${intro}${picture}\n\n${FORGE_FLOW_REVIEW_INSTRUCTIONS}\n\n${catalog}`;
 }
 
 function mockFlowReview(message: string, flows: readonly FlowDefinition[]): string {

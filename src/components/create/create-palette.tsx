@@ -48,8 +48,8 @@ export const CREATE_GROUPS: CreateGroup[] = [
         tone: "bg-teal-700 text-white",
       },
       {
-        href: "/app/sessions/new",
-        label: "Session",
+        href: "/app/room",
+        label: "Room",
         icon: MessageSquare,
         tone: "bg-sky-500 text-white",
       },

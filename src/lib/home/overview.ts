@@ -3,7 +3,7 @@ import { listWorkspaceAttention, type AttentionRow } from "@/lib/factory";
 import { getFlow } from "@/lib/flows";
 import { isActiveAgentRunStatus } from "@/lib/integrations/agent-runs-shared";
 import { workActivity } from "@/lib/jobs/queue";
-import { listChatSessions } from "@/lib/sessions";
+import { listTopicSessions } from "@/lib/sessions";
 
 /**
  * Home: one server pass that answers "what's going on, and what needs me?".
@@ -359,7 +359,7 @@ export async function getHomeOverview(input: {
       listWorkspaceAttention(organizationId, limit),
       activeAgentRuns(organizationId, limit),
       listOpenProposals({ organizationId, viewerSub }),
-      listChatSessions({
+      listTopicSessions({
         organizationId,
         viewerSub,
         limit: HOME_LIMITS.sessions,

@@ -3,6 +3,7 @@ import { describe, it } from "node:test";
 import { statusLine } from "@/lib/home/status";
 import {
   newSessionHref,
+  workspaceRoomHref,
   QUICK_START_MAX,
   scheduleOnce,
 } from "@/lib/sessions/suggestions";
@@ -80,6 +81,16 @@ describe("newSessionHref", () => {
     assert.equal(newSessionHref("   "), "/app/sessions/new");
     const long = newSessionHref("x".repeat(QUICK_START_MAX + 50));
     assert.equal(long, `/app/sessions/new?q=${"x".repeat(QUICK_START_MAX)}`);
+  });
+});
+
+describe("workspaceRoomHref", () => {
+  it("opens the shared Room with an optional prompt", () => {
+    assert.equal(workspaceRoomHref(), "/app/room");
+    assert.equal(
+      workspaceRoomHref("  We decided: ship the room  "),
+      "/app/room?q=We%20decided%3A%20ship%20the%20room",
+    );
   });
 });
 
