@@ -56,7 +56,7 @@ export function ProjectFeatureTabs({ className }: { className?: string }) {
         role="tablist"
         aria-label="Project features"
         data-testid="project-feature-tabs"
-        className="mx-auto flex w-full max-w-[720px] gap-1 overflow-x-auto rounded-xl bg-muted/80 p-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        className="mx-auto flex w-full max-w-[720px] gap-0.5 overflow-x-auto rounded-xl bg-muted/70 p-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {PROJECT_FEATURE_TABS.map((tab) => {
           const active = tabActive(pathname, tab);
@@ -69,10 +69,10 @@ export function ProjectFeatureTabs({ className }: { className?: string }) {
               aria-selected={active}
               data-testid={`project-tab-${tab.label.toLowerCase()}`}
               className={cn(
-                "relative inline-flex shrink-0 items-center justify-center rounded-lg px-3.5 py-1.5 text-[13px] tracking-tight transition-[color,background-color,box-shadow] duration-150",
+                "relative inline-flex min-w-0 flex-1 items-center justify-center rounded-lg px-2.5 py-1.5 text-[12.5px] tracking-tight transition-[color,background-color,box-shadow,transform] duration-150 sm:text-[13px]",
                 active
-                  ? "bg-card font-medium text-foreground shadow-[var(--console-shadow)] ring-1 ring-border/80"
-                  : "font-medium text-muted-foreground hover:bg-background/60 hover:text-foreground",
+                  ? "bg-card font-medium text-foreground shadow-[var(--console-shadow)] ring-1 ring-border/70"
+                  : "font-medium text-muted-foreground hover:bg-background/70 hover:text-foreground",
               )}
             >
               {tab.label}
