@@ -63,42 +63,44 @@ export function ProjectFeatureTabs({ className }: { className?: string }) {
         className,
       )}
     >
-      <div
-        role="tablist"
-        aria-label="Project features"
-        data-testid="project-feature-tabs"
-        className="mx-auto flex w-full max-w-[840px] gap-0.5 overflow-x-auto rounded-xl bg-muted/70 p-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
-        {PROJECT_FEATURE_TABS.map((tab) => {
-          const Icon = tab.icon;
-          const active = tabActive(pathname, tab);
-          return (
-            <Link
-              key={tab.href}
-              href={tab.href}
-              prefetch
-              role="tab"
-              aria-selected={active}
-              data-testid={`project-tab-${tab.label.toLowerCase()}`}
-              className={cn(
-                "relative inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] tracking-tight transition-[color,background-color,box-shadow] duration-150 sm:px-3 sm:text-[13px]",
-                active
-                  ? "bg-card font-medium text-foreground shadow-[var(--console-shadow)] ring-1 ring-border/70"
-                  : "font-medium text-muted-foreground hover:bg-background/70 hover:text-foreground",
-              )}
-            >
-              <Icon
+      <div className="mx-auto flex w-full max-w-[720px] justify-center">
+        <div
+          role="tablist"
+          aria-label="Project features"
+          data-testid="project-feature-tabs"
+          className="inline-flex max-w-full gap-0.5 overflow-x-auto rounded-xl bg-muted/70 p-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
+          {PROJECT_FEATURE_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const active = tabActive(pathname, tab);
+            return (
+              <Link
+                key={tab.href}
+                href={tab.href}
+                prefetch
+                role="tab"
+                aria-selected={active}
+                data-testid={`project-tab-${tab.label.toLowerCase()}`}
                 className={cn(
-                  "size-3.5 shrink-0",
-                  active ? "opacity-90" : "opacity-60",
+                  "relative inline-flex shrink-0 items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[12.5px] tracking-tight transition-[color,background-color,box-shadow] duration-150 sm:text-[13px]",
+                  active
+                    ? "bg-card font-medium text-foreground shadow-[var(--console-shadow)] ring-1 ring-border/70"
+                    : "font-medium text-muted-foreground hover:bg-background/70 hover:text-foreground",
                 )}
-                aria-hidden
-              />
-              <span className="truncate">{tab.label}</span>
-              <NavPending />
-            </Link>
-          );
-        })}
+              >
+                <Icon
+                  className={cn(
+                    "size-3.5 shrink-0",
+                    active ? "opacity-90" : "opacity-60",
+                  )}
+                  aria-hidden
+                />
+                <span>{tab.label}</span>
+                <NavPending />
+              </Link>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
