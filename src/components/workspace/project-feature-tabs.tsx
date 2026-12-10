@@ -96,7 +96,7 @@ export function ProjectFeatureTabs({ className }: { className?: string }) {
                   aria-hidden
                 />
                 <span>{tab.label}</span>
-                <NavPending />
+                <NavPending className="pointer-events-none absolute right-1.5 top-1/2 ml-0 -translate-y-1/2" />
               </Link>
             );
           })}
