@@ -4,7 +4,7 @@ import { SessionRow } from "@/components/session-nav";
 import { buttonVariants } from "@/components/ui/button";
 import { requirePageViewer } from "@/lib/auth";
 import { ensureWorkspace } from "@/lib/factory";
-import { listChatSessions } from "@/lib/sessions";
+import { listTopicSessions } from "@/lib/sessions";
 import { cn } from "@/lib/utils";
 
 export default async function SessionsPage({
@@ -16,7 +16,7 @@ export default async function SessionsPage({
   const { archived } = await searchParams;
   const showArchived = archived === "1";
   const org = await ensureWorkspace(viewer);
-  const sessions = await listChatSessions({
+  const sessions = await listTopicSessions({
     organizationId: org.id,
     viewerSub: viewer.sub,
     archived: showArchived,
@@ -35,11 +35,15 @@ export default async function SessionsPage({
       <div className="flex items-start justify-between gap-4">
         <div>
           <h1 className="text-[18px] font-semibold tracking-tight text-foreground">
-            Sessions
+            Topic deep-work
           </h1>
           <p className="mt-1 text-[12px] text-muted-foreground">
-            Each session is its own chat with Forge, with its own history and
-            work proposals.
+            Focused Forge threads that inherit the Workspace Room&apos;s Context
+            Picture. Shared discussion lives in the{" "}
+            <Link href="/app/room" className="text-primary hover:underline">
+              Room
+            </Link>
+            .
           </p>
         </div>
         <Link
@@ -47,7 +51,7 @@ export default async function SessionsPage({
           className={cn(buttonVariants({ size: "sm" }), "shrink-0")}
         >
           <Plus className="size-3.5" aria-hidden />
-          New session
+          New topic
         </Link>
       </div>
 

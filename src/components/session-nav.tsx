@@ -6,6 +6,7 @@ import { useRef, useState, useTransition } from "react";
 import {
   Archive,
   ArchiveRestore,
+  MessagesSquare,
   MoreHorizontal,
   Pencil,
   Plus,
@@ -36,10 +37,11 @@ export function activeSessionId(pathname: string): string | null {
   return match && match[1] !== "new" ? match[1] : null;
 }
 
-/** "Sessions" block in the desktop sidebar: + New, recent list, Show all. */
+/** "Sessions" block in the desktop sidebar: Room, + topic, recent list. */
 export function SidebarSessions({ sessions }: { sessions: SessionNavItem[] }) {
   const pathname = usePathname();
   const activeId = activeSessionId(pathname);
+  const onRoom = pathname === "/app/room";
   const onNew = pathname === "/app/sessions/new";
 
   return (
@@ -57,6 +59,26 @@ export function SidebarSessions({ sessions }: { sessions: SessionNavItem[] }) {
         </Link>
       </div>
       <Link
+        href="/app/room"
+        prefetch
+        className={cn(
+          "flex items-center gap-2.5 rounded-md px-2.5 py-[7px] text-[13px] transition-colors",
+          onRoom
+            ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
+            : "text-muted-foreground hover:bg-muted hover:text-foreground",
+        )}
+      >
+        <MessagesSquare
+          className={cn(
+            "size-[15px] shrink-0",
+            onRoom ? "text-primary" : "opacity-70",
+          )}
+          aria-hidden
+        />
+        Workspace Room
+        <NavPending />
+      </Link>
+      <Link
         href="/app/sessions/new"
         prefetch
         className={cn(
@@ -73,7 +95,7 @@ export function SidebarSessions({ sessions }: { sessions: SessionNavItem[] }) {
           )}
           aria-hidden
         />
-        New session
+        Topic deep-work
         <NavPending />
       </Link>
       {sessions.length === 0 ? (

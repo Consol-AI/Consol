@@ -15,7 +15,7 @@ import {
 } from "@/lib/teammates/registry";
 import { scaffoldTeammateAgent } from "@/lib/teammates/scaffold";
 import type { CreateTeammateInput } from "@/lib/teammates/types";
-import { newSessionHref } from "@/lib/sessions/suggestions";
+import { workspaceRoomHref } from "@/lib/sessions/suggestions";
 
 export type ActivatePackResult = {
   pack: CapabilityPack;
@@ -213,7 +213,7 @@ export async function activatePack(input: {
     seededKnowledgeKeys,
     seededFactKeys,
     flowKeys: pack.flowKeys,
-    sessionHref: newSessionHref(starter),
+    sessionHref: workspaceRoomHref(starter),
     alreadyActivated,
   };
 }

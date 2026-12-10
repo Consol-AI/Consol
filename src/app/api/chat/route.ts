@@ -4,6 +4,15 @@ import {
   mockAssistantReply,
 } from "@/lib/ai";
 import { getRequestViewer } from "@/lib/auth";
+import {
+  contextPicturePromptFor,
+  createContextPictureProposal,
+  getOrCreateContextPicture,
+} from "@/lib/context-picture";
+import {
+  inferContextPicturePatch,
+  mightUpdateContextPicture,
+} from "@/lib/context-picture/infer";
 import { getFlow, listFlows } from "@/lib/flows";
 import { knowledgeContextFor } from "@/lib/knowledge";
 import {
@@ -35,6 +44,7 @@ import {
   assertSessionAccess,
   createChatSession,
   deriveTitle,
+  ensureWorkspaceRoom,
   toChatTurns,
 } from "@/lib/sessions";
 
@@ -115,13 +125,17 @@ export async function POST(request: Request) {
       }
       sessionId = access.session.id;
     } else {
-      // First message of a new session: the row is created only now, so
-      // abandoned "New session" screens never leave empty sessions behind.
+      // First message of a topic thread: created only now so abandoned
+      // "New" screens never leave empty sessions behind. Topics link to
+      // the Workspace Room and inherit its Context Picture via prompts.
+      const room = await ensureWorkspaceRoom(organizationId);
       sessionId = (
         await createChatSession({
           organizationId,
           createdBy: viewer.sub,
           title: deriveTitle(message),
+          kind: "topic",
+          parentSessionId: room.id,
         })
       ).id;
     }
@@ -154,6 +168,49 @@ export async function POST(request: Request) {
   });
 
   const model = getTextModel(body.model?.trim() || null);
+
+  // Home / Room: durable decisions → Context Picture proposal (confirm first).
+  // Checked before knowledge/work proposals so "we decided …" lands here.
+  if (
+    organizationId &&
+    sessionId &&
+    !body.skipProposal &&
+    mightUpdateContextPicture(message)
+  ) {
+    const recent = history
+      .slice(-8)
+      .map((m) => ({ role: m.role, content: m.content }));
+    const picture = await getOrCreateContextPicture(organizationId);
+    const patch = await inferContextPicturePatch({
+      message,
+      history: recent,
+      picture: picture.content,
+      model,
+    });
+    if (patch) {
+      const reply =
+        "Here's how I'd update the **Context Picture** — the shared understanding beside this Room. Confirm to apply it for the whole workspace; nothing changes until you do.";
+      const assistantMessage = await addMessage({
+        organizationId,
+        sessionId,
+        role: "assistant",
+        content: reply,
+        authorName: "Forge AI",
+      });
+      const pictureProposal = await createContextPictureProposal({
+        organizationId,
+        sessionId,
+        messageId: assistantMessage.id,
+        sourceMessageId: userMessage.id,
+        patch,
+        createdBy: viewer.sub,
+      });
+      return Response.json(
+        { reply, message: assistantMessage, pictureProposal, sessionId },
+        { headers: sessionHeaders },
+      );
+    }
+  }
 
   // Home chat: "document this in the knowledge base" → a knowledge base
   // proposal block. Checked before work proposals, whose verbs ("add",
@@ -303,9 +360,11 @@ export async function POST(request: Request) {
     message,
     contextLabel,
   ]);
+  const contextPictureText = await contextPicturePromptFor(organizationId);
 
   const baseSystem = buildForgeSystemPrompt({
     workspaceBrief: workspaceBriefText,
+    contextPicture: contextPictureText ?? undefined,
     contextLabel,
     stageNames,
   });

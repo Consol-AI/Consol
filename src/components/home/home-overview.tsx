@@ -125,11 +125,11 @@ export function HomeOverview({
               New
             </Link>
             <Link
-              href="/app/sessions/new"
+              href="/app/room"
               className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
             >
               <MessageSquareText className="size-3.5" aria-hidden />
-              New session
+              Workspace Room
             </Link>
           </div>
         </div>
@@ -495,12 +495,13 @@ function InProgress({
 function RecentSessions({ sessions }: { sessions: HomeSession[] }) {
   return (
     <Panel
-      title="Recent sessions"
-      action={<ViewAll href="/app/sessions" label="All sessions" />}
+      title="Recent topics"
+      action={<ViewAll href="/app/sessions" label="All topics" />}
     >
       {sessions.length === 0 ? (
         <p className="px-4 py-6 text-[12px] text-muted-foreground">
-          No sessions yet. Ask Forge above to start one.
+          No topic threads yet. Use the Room above, or start deep-work from the
+          sidebar.
         </p>
       ) : (
         <ul className="divide-y divide-border">
@@ -621,10 +622,10 @@ function Onboarding({ workspaceReady }: { workspaceReady: boolean }) {
           body: "Describe goals → review recommended agents and connectors → confirm.",
         },
         {
-          href: "/app/sessions/new",
+          href: "/app/room",
           icon: MessageSquareText,
-          title: "Start a session with Forge",
-          body: "Describe a goal in plain words; Forge proposes the work for you to confirm.",
+          title: "Open the Workspace Room",
+          body: "Describe goals with Forge; confirmed decisions fill the shared Context Picture.",
         },
         {
           href: "/app/connectors",

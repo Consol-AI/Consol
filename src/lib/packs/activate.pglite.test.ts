@@ -83,7 +83,7 @@ describe("activate capability pack (PGlite)", { skip }, () => {
       actorSub: ME,
     });
     assert.equal(first.alreadyActivated, false);
-    assert.ok(first.sessionHref.includes("/app/sessions/new?q="));
+    assert.ok(first.sessionHref.includes("/app/room?q="));
     assert.ok(first.seededKnowledgeKeys.includes("seo-content-playbook"));
     assert.ok(first.seededFactKeys.includes("organic_sessions_7d"));
     assert.deepEqual(first.createdTeammateSlugs, [SLUG]);

@@ -39,10 +39,18 @@ export function scheduleOnce(
   return () => timers.clear(id);
 }
 
-/** URL that opens a new session and sends `prompt` as its first message. */
+/** URL that opens a new topic session and sends `prompt` as its first message. */
 export function newSessionHref(prompt?: string): string {
   const text = prompt?.trim().slice(0, QUICK_START_MAX);
   return text
     ? `/app/sessions/new?q=${encodeURIComponent(text)}`
     : "/app/sessions/new";
+}
+
+/** URL that opens the shared Workspace Room, optionally with a first message. */
+export function workspaceRoomHref(prompt?: string): string {
+  const text = prompt?.trim().slice(0, QUICK_START_MAX);
+  return text
+    ? `/app/room?q=${encodeURIComponent(text)}`
+    : "/app/room";
 }

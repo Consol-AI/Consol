@@ -5,11 +5,14 @@ import { useState } from "react";
 import { ArrowRight, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { FORGE_SUGGESTIONS, newSessionHref } from "@/lib/sessions/suggestions";
+import {
+  FORGE_SUGGESTIONS,
+  workspaceRoomHref,
+} from "@/lib/sessions/suggestions";
 
 /**
- * One-line Forge launcher. Home stays an overview: submitting opens a new
- * session that sends the text as its first message.
+ * One-line Forge launcher. Home stays an overview: submitting opens the
+ * shared Workspace Room and sends the text as a message there.
  */
 export function HomeQuickStart() {
   const router = useRouter();
@@ -19,7 +22,7 @@ export function HomeQuickStart() {
   function start(prompt: string) {
     if (!prompt.trim() || going) return;
     setGoing(true);
-    router.push(newSessionHref(prompt));
+    router.push(workspaceRoomHref(prompt));
   }
 
   return (
@@ -38,8 +41,8 @@ export function HomeQuickStart() {
         <Input
           value={text}
           onChange={(e) => setText(e.target.value)}
-          placeholder="Ask Forge to coordinate a task or decision…"
-          aria-label="Ask Forge"
+          placeholder="Ask Forge in the Workspace Room…"
+          aria-label="Ask Forge in the Workspace Room"
           className="h-8 border-0 bg-transparent px-0 text-[13px] shadow-none focus-visible:border-transparent focus-visible:ring-0"
         />
         <Button

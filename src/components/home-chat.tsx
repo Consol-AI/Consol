@@ -9,6 +9,7 @@ import {
   ModelPicker,
   usePreferredModelRef,
 } from "@/components/model-picker";
+import { ContextPictureProposalBlock } from "@/components/context-picture-proposal-block";
 import { KnowledgeProposalBlock } from "@/components/knowledge-proposal-block";
 import { WorkProposalBlock } from "@/components/work-proposal-block";
 import { useRouter } from "next/navigation";
@@ -21,6 +22,7 @@ import {
   useTransition,
 } from "react";
 import { ArrowUpRight, MessageSquareText, Sparkles } from "lucide-react";
+import type { ContextPictureProposalView } from "@/lib/context-picture";
 import type { Message } from "@/lib/factory";
 import { statusLine, type StatusCounts } from "@/lib/home/status";
 import type { KnowledgeProposalView } from "@/lib/knowledge-proposals/types";
@@ -72,12 +74,15 @@ type Props = {
   /** null = a new session; the row is created on the first send. */
   sessionId: string | null;
   title: string;
+  /** Shared Workspace Room vs private/topic deep-work. */
+  variant?: "session" | "room";
   initialMessages: Message[];
   initialProposals: WorkProposalView[];
   initialKnowledgeProposals: KnowledgeProposalView[];
+  initialPictureProposals?: ContextPictureProposalView[];
   flows: ProposalFlowOption[];
   knownRepos: string[];
-  /** New sessions only: sent once, as the first message, on mount. */
+  /** Sent once as the first message on mount (Room quick-start or new session). */
   initialPrompt?: string | null;
   /** Workspace counts for the header; same numbers as Home. */
   status: StatusCounts;
@@ -94,9 +99,11 @@ export function SessionChat({
   orgName,
   sessionId,
   title,
+  variant = "session",
   initialMessages,
   initialProposals,
   initialKnowledgeProposals,
+  initialPictureProposals = [],
   flows,
   knownRepos,
   initialPrompt = null,
@@ -104,6 +111,7 @@ export function SessionChat({
   modelOptions,
   defaultModelRef,
 }: Props) {
+  const isRoom = variant === "room";
   const router = useRouter();
   const [messages, setMessages] = useState(initialMessages);
   const [proposals, setProposals] = useState(initialProposals);
@@ -197,6 +205,36 @@ export function SessionChat({
     });
   }, []);
 
+  const [pictureProposals, setPictureProposals] = useState(
+    initialPictureProposals,
+  );
+
+  const pictureByMessage = useMemo(() => {
+    const map = new Map<string, ContextPictureProposalView>();
+    for (const proposal of pictureProposals) {
+      if (proposal.message_id) map.set(proposal.message_id, proposal);
+    }
+    return map;
+  }, [pictureProposals]);
+
+  const upsertPictureProposal = useCallback(
+    (next: ContextPictureProposalView) => {
+      setPictureProposals((prev) => {
+        const others = prev.filter((p) => p.id !== next.id);
+        const updated =
+          next.state === "proposed"
+            ? others.map((p) =>
+                p.state === "proposed"
+                  ? { ...p, state: "superseded" as const }
+                  : p,
+              )
+            : others;
+        return [...updated, next];
+      });
+    },
+    [],
+  );
+
   const appendMessage = useCallback((message: Message) => {
     setMessages((prev) =>
       prev.some((m) => m.id === message.id) ? prev : [...prev, message],
@@ -256,6 +294,7 @@ export function SessionChat({
             message?: Message;
             proposal?: WorkProposalView;
             knowledgeProposal?: KnowledgeProposalView;
+            pictureProposal?: ContextPictureProposalView;
             sessionId?: string;
           };
           savedSessionId = data.sessionId ?? savedSessionId;
@@ -263,6 +302,9 @@ export function SessionChat({
           if (data.proposal) upsertProposal(data.proposal);
           if (data.knowledgeProposal) {
             upsertKnowledgeProposal(data.knowledgeProposal);
+          }
+          if (data.pictureProposal) {
+            upsertPictureProposal(data.pictureProposal);
           }
         } else {
           const reader = res.body?.getReader();
@@ -332,20 +374,21 @@ export function SessionChat({
     controller.abort();
   }
 
-  // Home's quick start lands here with `?q=`: send it once as the first
-  // message and drop it from the URL so a reload can't post it again.
+  // Quick start (`?q=`) — new sessions or Room: send once, then drop from URL.
   const sendRef = useRef(send);
   useEffect(() => {
     sendRef.current = send;
   });
   const initialPromptSent = useRef(false);
   useEffect(() => {
-    if (sessionId || !initialPrompt) return;
+    if (!initialPrompt) return;
+    // New session: only when no sessionId yet. Room: sessionId already exists.
+    if (!isRoom && sessionId) return;
     return scheduleOnce(initialPromptSent, () => {
       window.history.replaceState(null, "", window.location.pathname);
       sendRef.current(initialPrompt);
     });
-  }, [sessionId, initialPrompt]);
+  }, [sessionId, initialPrompt, isRoom]);
 
   return (
     <div className="flex min-h-0 flex-1 flex-col">
@@ -364,9 +407,11 @@ export function SessionChat({
                 {title}
               </h1>
               <p className="text-[12px] text-[var(--console-muted)]">
-                {sessionId
-                  ? "Session with Forge"
-                  : "New session · Forge coordinates tasks and decisions across the factory"}
+                {isRoom
+                  ? "Workspace Room · shared with the team"
+                  : sessionId
+                    ? "Topic deep-work with Forge"
+                    : "New topic · inherits the Context Picture from the Room"}
               </p>
             </div>
           </div>
@@ -398,12 +443,14 @@ export function SessionChat({
                     </span>
                     <div className="min-w-0">
                       <p className="text-[13px] font-medium text-[var(--console-ink)]">
-                        Ask Forge to coordinate
+                        {isRoom
+                          ? "Describe the work together"
+                          : "Ask Forge to coordinate"}
                       </p>
                       <p className="mt-1 text-[12px] leading-relaxed text-[var(--console-muted)]">
-                        Clear decisions, prioritize open work, brief a new
-                        initiative, or steer agent stages. Each session keeps
-                        its own context — start a new one any time.
+                        {isRoom
+                          ? "Ask questions, capture requirements, and settle decisions. Forge updates the Context Picture as understanding grows — confirm each change so the whole team stays aligned."
+                          : "Deep-work topics inherit the Context Picture from the Workspace Room. Write decisions back by confirming picture updates here."}
                       </p>
                     </div>
                   </div>
@@ -426,14 +473,28 @@ export function SessionChat({
               {messages.map((m) => {
                 const proposal = proposalsByMessage.get(m.id);
                 const knowledgeProposal = knowledgeByMessage.get(m.id);
+                const pictureProposal = pictureByMessage.get(m.id);
                 // The streaming bubble appears with its first text; until
                 // then the typing indicator stands in for it.
-                if (!m.content && !proposal && !knowledgeProposal) return null;
+                if (
+                  !m.content &&
+                  !proposal &&
+                  !knowledgeProposal &&
+                  !pictureProposal
+                ) {
+                  return null;
+                }
                 return (
                   <div key={m.id} className="flex flex-col gap-2">
                     <ChatMessage
                       role={m.role === "user" ? "user" : "assistant"}
-                      label={m.role === "user" ? "You" : "Forge"}
+                      label={
+                        m.role === "user"
+                          ? m.author_name && m.author_name !== "You"
+                            ? m.author_name
+                            : "You"
+                          : "Forge"
+                      }
                       content={m.content}
                       isNew={!initialIds.has(m.id)}
                     />
@@ -450,6 +511,13 @@ export function SessionChat({
                       <KnowledgeProposalBlock
                         proposal={knowledgeProposal}
                         onChange={upsertKnowledgeProposal}
+                        onMessage={appendMessage}
+                      />
+                    ) : null}
+                    {pictureProposal ? (
+                      <ContextPictureProposalBlock
+                        proposal={pictureProposal}
+                        onChange={upsertPictureProposal}
                         onMessage={appendMessage}
                       />
                     ) : null}

@@ -8,7 +8,7 @@ import { AppSidebar } from "@/components/app-sidebar";
 import { ProjectFeatureTabs } from "@/components/workspace/project-feature-tabs";
 import { getViewer, hasAppSession } from "@/lib/auth";
 import { ensureWorkspace } from "@/lib/factory";
-import { listChatSessions } from "@/lib/sessions";
+import { listTopicSessions } from "@/lib/sessions";
 import {
   listWorkspaceProfiles,
   resolveActiveWorkspace,
@@ -21,7 +21,7 @@ async function DesktopSidebar() {
   if (!viewer) return null;
   const org = await ensureWorkspace(viewer);
   const [sessions, active, workspaces] = await Promise.all([
-    listChatSessions({
+    listTopicSessions({
       organizationId: org.id,
       viewerSub: viewer.sub,
       limit: SIDEBAR_SESSIONS,
