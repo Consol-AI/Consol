@@ -43,8 +43,59 @@ function pgConnection(connectionString) {
   }
 }
 
-const client = new pg.Client(pgConnection(rawUrl));
-await client.connect();
+const TRANSIENT = new Set([
+  "ECONNRESET",
+  "ECONNREFUSED",
+  "ETIMEDOUT",
+  "EPIPE",
+  "ENOTFOUND",
+]);
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function connectWithRetry(connectionString, attempts = 5) {
+  let lastError;
+  for (let i = 1; i <= attempts; i++) {
+    const client = new pg.Client(pgConnection(connectionString));
+    try {
+      await client.connect();
+      return client;
+    } catch (error) {
+      lastError = error;
+      try {
+        await client.end().catch(() => {});
+      } catch {
+        // ignore
+      }
+      const code = error?.code;
+      if (!TRANSIENT.has(code) || i === attempts) break;
+      const wait = Math.min(8000, 400 * 2 ** (i - 1));
+      console.warn(
+        `migrate: connect failed (${code}); retry ${i}/${attempts} in ${wait}ms`,
+      );
+      await sleep(wait);
+    }
+  }
+  throw lastError;
+}
+
+let client;
+try {
+  client = await connectWithRetry(rawUrl);
+} catch (error) {
+  // Preview builds often hit cold-start / pooled-proxy resets; don't fail the
+  // Vercel deploy when the schema is already applied on shared preview DBs.
+  if (process.env.VERCEL_ENV === "preview" && TRANSIENT.has(error?.code)) {
+    console.warn(
+      `migrate: skipping after transient connect failure on preview (${error.code})`,
+    );
+    process.exit(0);
+  }
+  throw error;
+}
+
 try {
   await client.query("set lock_timeout = '60s'");
   await client.query("select pg_advisory_lock(7272741)");
