@@ -149,6 +149,14 @@ export function WorkspaceHub({
 
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-8 px-5 py-8 md:px-8 md:py-10">
+      {workspaces.length > 0 ? (
+        <WorkspaceSwitcher
+          activeId={profile.id}
+          activeName={profile.name}
+          workspaces={workspaces}
+        />
+      ) : null}
+
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-[12px] text-[var(--console-faint)]">{orgName}</p>
@@ -163,23 +171,12 @@ export function WorkspaceHub({
               "Describe goals for this project, then attach the connectors and agents that move them."}
           </p>
         </div>
-        <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
-          {workspaces.length > 0 ? (
-            <div className="w-full min-w-[200px] sm:w-56">
-              <WorkspaceSwitcher
-                activeId={profile.id}
-                activeName={profile.name}
-                workspaces={workspaces}
-              />
-            </div>
-          ) : null}
-          <Link
-            href="/app/workspace/setup"
-            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-white px-3 text-[12px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] hover:bg-[var(--console-hover)]"
-          >
-            Update goals
-          </Link>
-        </div>
+        <Link
+          href="/app/workspace/setup"
+          className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md bg-white px-3 text-[12px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] hover:bg-[var(--console-hover)]"
+        >
+          Update goals
+        </Link>
       </header>
 
       <section>
