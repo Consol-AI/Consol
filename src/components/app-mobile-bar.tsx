@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { MessagesSquare, Plus } from "lucide-react";
+import { Briefcase, Crosshair, Plus } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
 import { SignOutButton } from "@/components/sign-out-button";
 import { buttonVariants } from "@/components/ui/button";
@@ -46,12 +46,20 @@ export function AppMobileBar({
           New
         </Link>
         <Link
-          href="/app/sessions"
+          href="/app/targets"
           prefetch
           className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
         >
-          <MessagesSquare className="size-3.5" aria-hidden />
-          Sessions
+          <Crosshair className="size-3.5" aria-hidden />
+          Targets
+        </Link>
+        <Link
+          href="/app/work"
+          prefetch
+          className={cn(buttonVariants({ variant: "outline", size: "sm" }))}
+        >
+          <Briefcase className="size-3.5" aria-hidden />
+          Work
         </Link>
         <p className="hidden truncate text-[12px] text-muted-foreground sm:block">
           {viewerName}

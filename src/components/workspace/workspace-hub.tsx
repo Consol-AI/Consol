@@ -20,10 +20,6 @@ import {
   enableProjectConnectorAction,
   type WorkspaceActionState,
 } from "@/app/workspace-actions";
-import {
-  WorkspaceSwitcher,
-  type WorkspaceOption,
-} from "@/components/workspace/workspace-switcher";
 import type { PackStatus } from "@/lib/packs/types";
 import type { WorkspaceProfile } from "@/lib/workspace/types";
 import type { WorkspaceConnector } from "@/lib/workspace/connectors";
@@ -113,7 +109,6 @@ export function WorkspaceHub({
   profile,
   packStatuses,
   targets = [],
-  workspaces = [],
   projectConnectors = [],
   recommendedAgents = [],
   recommendedConnectors = [],
@@ -122,7 +117,6 @@ export function WorkspaceHub({
   profile: WorkspaceProfile;
   packStatuses: PackStatus[];
   targets?: TargetWithProgress[];
-  workspaces?: WorkspaceOption[];
   projectConnectors?: WorkspaceConnector[];
   recommendedAgents?: RecommendedAgent[];
   recommendedConnectors?: RecommendedConnector[];
@@ -149,14 +143,6 @@ export function WorkspaceHub({
 
   return (
     <div className="mx-auto flex w-full max-w-[720px] flex-col gap-8 px-5 py-8 md:px-8 md:py-10">
-      {workspaces.length > 0 ? (
-        <WorkspaceSwitcher
-          activeId={profile.id}
-          activeName={profile.name}
-          workspaces={workspaces}
-        />
-      ) : null}
-
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0">
           <p className="text-[12px] text-[var(--console-faint)]">{orgName}</p>

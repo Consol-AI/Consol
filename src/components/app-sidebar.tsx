@@ -6,7 +6,6 @@ import {
   Cable,
   Cpu,
   Home,
-  MessagesSquare,
   Plus,
 } from "lucide-react";
 import { BrandMark } from "@/components/brand-mark";
@@ -28,7 +27,6 @@ const TOP_LINKS: {
   exact?: boolean;
 }[] = [
   { href: "/app", label: "Home", icon: Home, exact: true },
-  { href: "/app/sessions", label: "Sessions", icon: MessagesSquare },
   { href: "/app/new", label: "New", icon: Plus },
 ];
 

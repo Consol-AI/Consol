@@ -7,7 +7,6 @@ import { listActivatedPacks } from "@/lib/packs/store";
 import { listTargetsWithProgress } from "@/lib/targets";
 import {
   listWorkspaceConnectors,
-  listWorkspaceProfiles,
   recommendAgentsForPacks,
   recommendConnectorsForPacks,
   resolveActiveWorkspace,
@@ -16,13 +15,10 @@ import {
 export default async function WorkspacePage() {
   const viewer = await requirePageViewer();
   const org = await ensureWorkspace(viewer);
-  const [active, workspaces] = await Promise.all([
-    resolveActiveWorkspace({
-      organizationId: org.id,
-      actorSub: viewer.sub,
-    }),
-    listWorkspaceProfiles(org.id),
-  ]);
+  const active = await resolveActiveWorkspace({
+    organizationId: org.id,
+    actorSub: viewer.sub,
+  });
 
   if (active.setupStatus !== "ready") {
     redirect("/app/workspace/setup");
@@ -47,11 +43,6 @@ export default async function WorkspacePage() {
         profile={active}
         packStatuses={packStatuses}
         targets={targets}
-        workspaces={workspaces.map((w) => ({
-          id: w.id,
-          name: w.name,
-          setupStatus: w.setupStatus,
-        }))}
         projectConnectors={projectConnectors}
         recommendedAgents={recommendedAgents}
         recommendedConnectors={recommendedConnectors}
