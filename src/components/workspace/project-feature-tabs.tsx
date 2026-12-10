@@ -2,21 +2,12 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import {
-  BookOpen,
-  Briefcase,
-  Cable,
-  Crosshair,
-  LayoutDashboard,
-  Users,
-} from "lucide-react";
 import { NavPending } from "@/components/nav-pending";
 import { cn } from "@/lib/utils";
 
 export type ProjectFeatureTab = {
   href: string;
   label: string;
-  icon: typeof Briefcase;
   match?: (pathname: string) => boolean;
 };
 
@@ -25,15 +16,14 @@ export const PROJECT_FEATURE_TABS: ProjectFeatureTab[] = [
   {
     href: "/app/workspace",
     label: "Overview",
-    icon: LayoutDashboard,
     match: (pathname) =>
       pathname === "/app/workspace" || pathname.startsWith("/app/workspace/"),
   },
-  { href: "/app/targets", label: "Targets", icon: Crosshair },
-  { href: "/app/work", label: "Work", icon: Briefcase },
-  { href: "/app/connectors", label: "Connectors", icon: Cable },
-  { href: "/app/teammates", label: "Agents", icon: Users },
-  { href: "/app/knowledge", label: "Knowledge", icon: BookOpen },
+  { href: "/app/targets", label: "Targets" },
+  { href: "/app/work", label: "Work" },
+  { href: "/app/connectors", label: "Connectors" },
+  { href: "/app/teammates", label: "Agents" },
+  { href: "/app/knowledge", label: "Knowledge" },
 ];
 
 export function isProjectFeaturePath(pathname: string): boolean {
@@ -49,7 +39,7 @@ function tabActive(pathname: string, tab: ProjectFeatureTab) {
   return pathname === tab.href || pathname.startsWith(`${tab.href}/`);
 }
 
-/** Horizontal feature tabs for the project window (Targets, Work, …). */
+/** Segmented project feature tabs — quiet chip track, raised active state. */
 export function ProjectFeatureTabs({ className }: { className?: string }) {
   const pathname = usePathname();
 
@@ -57,38 +47,40 @@ export function ProjectFeatureTabs({ className }: { className?: string }) {
 
   return (
     <div
-      role="tablist"
-      aria-label="Project features"
-      data-testid="project-feature-tabs"
       className={cn(
-        "flex w-full flex-wrap items-end gap-1 border-b border-[var(--console-line)] bg-background px-4 pt-3 md:px-6",
+        "sticky top-0 z-20 border-b border-border/70 bg-background/90 px-4 py-3 backdrop-blur-md md:px-6",
         className,
       )}
     >
-      {PROJECT_FEATURE_TABS.map((tab) => {
-        const Icon = tab.icon;
-        const active = tabActive(pathname, tab);
-        return (
-          <Link
-            key={tab.href}
-            href={tab.href}
-            prefetch
-            role="tab"
-            aria-selected={active}
-            data-testid={`project-tab-${tab.label.toLowerCase()}`}
-            className={cn(
-              "relative -mb-px inline-flex max-w-full items-center gap-1.5 border-b-2 px-3 py-2 text-[13px] transition-colors",
-              active
-                ? "border-[var(--console-ink)] font-semibold text-[var(--console-ink)]"
-                : "border-transparent font-medium text-[var(--console-muted)] hover:text-[var(--console-ink)]",
-            )}
-          >
-            <Icon className="size-3.5 shrink-0 opacity-70" aria-hidden />
-            <span className="truncate">{tab.label}</span>
-            <NavPending />
-          </Link>
-        );
-      })}
+      <div
+        role="tablist"
+        aria-label="Project features"
+        data-testid="project-feature-tabs"
+        className="mx-auto flex w-full max-w-[720px] gap-1 overflow-x-auto rounded-xl bg-muted/80 p-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {PROJECT_FEATURE_TABS.map((tab) => {
+          const active = tabActive(pathname, tab);
+          return (
+            <Link
+              key={tab.href}
+              href={tab.href}
+              prefetch
+              role="tab"
+              aria-selected={active}
+              data-testid={`project-tab-${tab.label.toLowerCase()}`}
+              className={cn(
+                "relative inline-flex shrink-0 items-center justify-center rounded-lg px-3.5 py-1.5 text-[13px] tracking-tight transition-[color,background-color,box-shadow] duration-150",
+                active
+                  ? "bg-card font-medium text-foreground shadow-[var(--console-shadow)] ring-1 ring-border/80"
+                  : "font-medium text-muted-foreground hover:bg-background/60 hover:text-foreground",
+              )}
+            >
+              {tab.label}
+              <NavPending />
+            </Link>
+          );
+        })}
+      </div>
     </div>
   );
 }
