@@ -14,7 +14,7 @@ import {
   isPictureEmpty,
   type ContextPictureContent,
   type ContextPictureView,
-} from "@/lib/context-picture";
+} from "@/lib/context-picture/types";
 import { cn } from "@/lib/utils";
 import { formatRelativeTime } from "@/lib/issues/stage-meta";
 

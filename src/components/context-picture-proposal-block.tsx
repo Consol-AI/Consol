@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { Check, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import type { ContextPictureProposalView } from "@/lib/context-picture";
+import type { ContextPictureProposalView } from "@/lib/context-picture/types";
 import type { Message } from "@/lib/factory";
 import { cn } from "@/lib/utils";
 

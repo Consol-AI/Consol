@@ -22,7 +22,7 @@ import {
   useTransition,
 } from "react";
 import { ArrowUpRight, MessageSquareText, Sparkles } from "lucide-react";
-import type { ContextPictureProposalView } from "@/lib/context-picture";
+import type { ContextPictureProposalView } from "@/lib/context-picture/types";
 import type { Message } from "@/lib/factory";
 import { statusLine, type StatusCounts } from "@/lib/home/status";
 import type { KnowledgeProposalView } from "@/lib/knowledge-proposals/types";
