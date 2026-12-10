@@ -5,6 +5,7 @@ import {
   SidebarSkeleton,
 } from "@/components/app-chrome-skeleton";
 import { AppSidebar } from "@/components/app-sidebar";
+import { ProjectFeatureTabs } from "@/components/workspace/project-feature-tabs";
 import { getViewer, hasAppSession } from "@/lib/auth";
 import { ensureWorkspace } from "@/lib/factory";
 import { listChatSessions } from "@/lib/sessions";
@@ -102,6 +103,7 @@ export function AppChrome({ children }: { children: React.ReactNode }) {
           <MobileChrome />
         </Suspense>
         <main className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+          <ProjectFeatureTabs />
           {children}
         </main>
       </div>

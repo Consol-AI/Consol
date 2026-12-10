@@ -20,10 +20,6 @@ import {
   enableProjectConnectorAction,
   type WorkspaceActionState,
 } from "@/app/workspace-actions";
-import {
-  WorkspaceSwitcher,
-  type WorkspaceOption,
-} from "@/components/workspace/workspace-switcher";
 import type { PackStatus } from "@/lib/packs/types";
 import type { WorkspaceProfile } from "@/lib/workspace/types";
 import type { WorkspaceConnector } from "@/lib/workspace/connectors";
@@ -113,7 +109,6 @@ export function WorkspaceHub({
   profile,
   packStatuses,
   targets = [],
-  workspaces = [],
   projectConnectors = [],
   recommendedAgents = [],
   recommendedConnectors = [],
@@ -122,7 +117,6 @@ export function WorkspaceHub({
   profile: WorkspaceProfile;
   packStatuses: PackStatus[];
   targets?: TargetWithProgress[];
-  workspaces?: WorkspaceOption[];
   projectConnectors?: WorkspaceConnector[];
   recommendedAgents?: RecommendedAgent[];
   recommendedConnectors?: RecommendedConnector[];
@@ -163,23 +157,12 @@ export function WorkspaceHub({
               "Describe goals for this project, then attach the connectors and agents that move them."}
           </p>
         </div>
-        <div className="flex shrink-0 flex-col items-stretch gap-2 sm:items-end">
-          {workspaces.length > 0 ? (
-            <div className="w-full min-w-[200px] sm:w-56">
-              <WorkspaceSwitcher
-                activeId={profile.id}
-                activeName={profile.name}
-                workspaces={workspaces}
-              />
-            </div>
-          ) : null}
-          <Link
-            href="/app/workspace/setup"
-            className="inline-flex h-8 items-center justify-center gap-1.5 rounded-md bg-white px-3 text-[12px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] hover:bg-[var(--console-hover)]"
-          >
-            Update goals
-          </Link>
-        </div>
+        <Link
+          href="/app/workspace/setup"
+          className="inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-md bg-white px-3 text-[12px] text-[var(--console-ink)] ring-1 ring-[var(--console-line)] hover:bg-[var(--console-hover)]"
+        >
+          Update goals
+        </Link>
       </header>
 
       <section>
