@@ -2,12 +2,22 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import {
+  BookOpen,
+  Briefcase,
+  Cable,
+  Crosshair,
+  LayoutDashboard,
+  Users,
+  type LucideIcon,
+} from "lucide-react";
 import { NavPending } from "@/components/nav-pending";
 import { cn } from "@/lib/utils";
 
 export type ProjectFeatureTab = {
   href: string;
   label: string;
+  icon: LucideIcon;
   match?: (pathname: string) => boolean;
 };
 
@@ -16,14 +26,15 @@ export const PROJECT_FEATURE_TABS: ProjectFeatureTab[] = [
   {
     href: "/app/workspace",
     label: "Overview",
+    icon: LayoutDashboard,
     match: (pathname) =>
       pathname === "/app/workspace" || pathname.startsWith("/app/workspace/"),
   },
-  { href: "/app/targets", label: "Targets" },
-  { href: "/app/work", label: "Work" },
-  { href: "/app/connectors", label: "Connectors" },
-  { href: "/app/teammates", label: "Agents" },
-  { href: "/app/knowledge", label: "Knowledge" },
+  { href: "/app/targets", label: "Targets", icon: Crosshair },
+  { href: "/app/work", label: "Work", icon: Briefcase },
+  { href: "/app/connectors", label: "Connectors", icon: Cable },
+  { href: "/app/teammates", label: "Agents", icon: Users },
+  { href: "/app/knowledge", label: "Knowledge", icon: BookOpen },
 ];
 
 export function isProjectFeaturePath(pathname: string): boolean {
@@ -59,6 +70,7 @@ export function ProjectFeatureTabs({ className }: { className?: string }) {
         className="mx-auto flex w-full max-w-[720px] gap-0.5 overflow-x-auto rounded-xl bg-muted/70 p-1 [-ms-overflow-style:none] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
         {PROJECT_FEATURE_TABS.map((tab) => {
+          const Icon = tab.icon;
           const active = tabActive(pathname, tab);
           return (
             <Link
@@ -69,13 +81,20 @@ export function ProjectFeatureTabs({ className }: { className?: string }) {
               aria-selected={active}
               data-testid={`project-tab-${tab.label.toLowerCase()}`}
               className={cn(
-                "relative inline-flex min-w-0 flex-1 items-center justify-center rounded-lg px-2.5 py-1.5 text-[12.5px] tracking-tight transition-[color,background-color,box-shadow,transform] duration-150 sm:text-[13px]",
+                "relative inline-flex min-w-0 flex-1 items-center justify-center gap-1.5 rounded-lg px-2 py-1.5 text-[12.5px] tracking-tight transition-[color,background-color,box-shadow] duration-150 sm:px-2.5 sm:text-[13px]",
                 active
                   ? "bg-card font-medium text-foreground shadow-[var(--console-shadow)] ring-1 ring-border/70"
                   : "font-medium text-muted-foreground hover:bg-background/70 hover:text-foreground",
               )}
             >
-              {tab.label}
+              <Icon
+                className={cn(
+                  "size-3.5 shrink-0",
+                  active ? "opacity-90" : "opacity-60",
+                )}
+                aria-hidden
+              />
+              <span className="truncate">{tab.label}</span>
               <NavPending />
             </Link>
           );
