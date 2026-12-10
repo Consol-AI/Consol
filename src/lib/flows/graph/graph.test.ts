@@ -106,7 +106,8 @@ describe("validateGraph", () => {
   it("starts new flows with a single Agent step and no Start/Done", () => {
     const graph = starterGraph(nodeRegistry);
     assert.deepEqual(graph.nodes.map((n) => n.type), ["stage.agent"]);
-    assert.equal(graph.entry, graph.nodes[0]!.id);
+    assert.equal(graph.entry, undefined);
+    assert.deepEqual(resolveEntry(graph, nodeRegistry), { ok: true, id: graph.nodes[0]!.id });
   });
 
   it("asks for a step when the canvas is empty", () => {
@@ -114,27 +115,36 @@ describe("validateGraph", () => {
     assert.deepEqual(issues.map((i) => i.message), ["Add a step to begin"]);
   });
 
-  it("infers the first step, and requires a choice when ambiguous", () => {
+  it("infers the first step from edges, then position", () => {
     const graph = linear();
     delete graph.entry;
-    // spec has an incoming loop-back edge, review has one from spec: no root.
-    assert.ok(errors(graph).some((i) => i.code === "entry"));
-
-    graph.edges = [edge("spec", "done", "review")];
-    assert.deepEqual(resolveEntry(graph, nodeRegistry), { ok: true, id: "spec", explicit: false });
-
-    graph.nodes.push(node("other", "stage.agent", { name: "Other", rolePrompt: "x" }));
-    const issue = errors(graph).find((i) => i.code === "entry");
-    assert.equal(issue?.message, "Choose the first step");
-
-    graph.entry = "other";
+    graph.nodes[0]!.position = { x: 0, y: 0 };
+    graph.nodes[1]!.position = { x: 300, y: 0 };
+    // Every step has an incoming edge (reject loops back): leftmost wins.
+    assert.deepEqual(resolveEntry(graph, nodeRegistry), { ok: true, id: "spec" });
     assert.deepEqual(errors(graph), []);
+
+    // Only review has nothing connected into it: it wins despite being right.
+    graph.edges = [edge("review", "approve", "spec")];
+    assert.deepEqual(resolveEntry(graph, nodeRegistry), { ok: true, id: "review" });
+
+    // Several unconnected steps: leftmost, then topmost.
+    graph.edges = [];
+    graph.nodes.push(node("other", "stage.agent", { name: "Other", rolePrompt: "x" }));
+    graph.nodes[2]!.position = { x: -200, y: 400 };
+    assert.deepEqual(resolveEntry(graph, nodeRegistry), { ok: true, id: "other" });
+    graph.nodes[2]!.position = { x: 0, y: -100 };
+    assert.deepEqual(resolveEntry(graph, nodeRegistry), { ok: true, id: "other" });
+    graph.nodes[2]!.position = { x: 0, y: 100 };
+    assert.deepEqual(resolveEntry(graph, nodeRegistry), { ok: true, id: "spec" });
   });
 
-  it("flags a first step that no longer exists", () => {
+  it("keeps a legacy pinned first step, and infers when it's gone", () => {
     const graph = linear();
+    graph.nodes[1]!.position = { x: -300, y: 0 };
+    assert.deepEqual(resolveEntry(graph, nodeRegistry), { ok: true, id: "spec" });
     graph.entry = "gone";
-    assert.ok(errors(graph).some((i) => i.code === "entry"));
+    assert.deepEqual(resolveEntry(graph, nodeRegistry), { ok: true, id: "review" });
   });
 
   it("flags missing required config as needing input, per field", () => {
@@ -166,33 +176,21 @@ describe("validateGraph", () => {
     assert.equal(cycle?.edgeId, "e-polish-done");
   });
 
-  it("warns about unreachable nodes and dangling reject ports, unless set to end", () => {
+  it("warns about unreachable nodes", () => {
     const graph = linear();
-    graph.edges = graph.edges.filter((e) => e.id !== "e-review-reject");
     graph.nodes.push(node("orphan", "stage.agent", { name: "Orphan", rolePrompt: "x" }));
     const issues = validateGraph(graph, nodeRegistry);
     assert.ok(issues.some((i) => i.code === "unreachable" && i.nodeId === "orphan" && i.severity === "warning"));
-    assert.ok(issues.some((i) => i.code === "unconnected_output" && i.nodeId === "review" && i.severity === "warning"));
     assert.deepEqual(errors(graph), []);
-
-    graph.nodes[1]!.endPorts = ["reject"];
-    assert.equal(
-      validateGraph(graph, nodeRegistry).some((i) => i.code === "unconnected_output"),
-      false,
-    );
   });
 
-  it("does not warn about unconnected success/approve/default outputs", () => {
+  it("does not warn about any unconnected output: they all end the flow", () => {
     const graph: FlowGraph = {
       schemaVersion: 2,
       nodes: [node("build", "stage.script", { name: "Build", path: "coding-agent" })],
       edges: [],
     };
-    const issues = validateGraph(graph, nodeRegistry);
-    assert.deepEqual(
-      issues.map((i) => i.message),
-      ["Build: Failure isn't connected — work stops there. Connect it or set it to end the flow."],
-    );
+    assert.deepEqual(validateGraph(graph, nodeRegistry), []);
   });
 
   it("reports unknown types and nodes saved by a newer registry version", () => {
@@ -290,21 +288,20 @@ describe("compileGraph", () => {
     assert.equal(stage.url, "https://hooks.example.com/{{brief}}");
     assert.equal(stage.headers, "Content-Type: application/json");
     assert.equal(stage.body, '{"ok":true}');
-    // Failure stays unconnected unless the editor marks it as an end port.
-    assert.deepEqual(flow.transitions.ping, [{ next: "after", when: "success" }]);
+    // Unconnected failure ends the flow.
+    assert.deepEqual(flow.transitions.ping, [
+      { next: "after", when: "success" },
+      { next: "done", when: "failure" },
+    ]);
     assert.ok(availableNodeTypes(nodeRegistry).some((s) => s.type === "stage.http"));
   });
 
-  it("ends the flow on an unconnected success, and on failure only when set", () => {
+  it("ends the flow on every unconnected output", () => {
     const graph: FlowGraph = {
       schemaVersion: 2,
       nodes: [node("build", "stage.script", { name: "Build", path: "coding-agent" })],
       edges: [],
     };
-    assert.deepEqual(compileGraph(graph, meta, nodeRegistry).transitions.build, [
-      { next: "done", when: "success" },
-    ]);
-    graph.nodes[0]!.endPorts = ["failure"];
     assert.deepEqual(compileGraph(graph, meta, nodeRegistry).transitions.build, [
       { next: "done", when: "success" },
       { next: "done", when: "failure" },
@@ -317,10 +314,12 @@ describe("compileGraph", () => {
     assert.throws(() => compileGraph(graph, meta, nodeRegistry));
   });
 
-  it("refuses to compile when the first step is ambiguous", () => {
+  it("compiles the inferred first step as the entry", () => {
     const graph = linear();
     delete graph.entry;
-    assert.throws(() => compileGraph(graph, meta, nodeRegistry), /first step/);
+    graph.edges = [];
+    graph.nodes[0]!.position = { x: 300, y: 0 };
+    assert.equal(compileGraph(graph, meta, nodeRegistry).entry, "review");
   });
 
   it("compiles an AI meeting node to a human stage with kind meeting", () => {
@@ -363,6 +362,7 @@ describe("compileGraph", () => {
   for (const template of [softwareDeliveryFlow, productManagementFlow, aiMeetingFlow]) {
     it(`round-trips the ${template.key} template through the graph format`, () => {
       const graph = graphFromFlowDefinition(template, nodeRegistry);
+      assert.equal(graph.entry, undefined);
       assert.equal(graph.nodes.some((n) => nodeRegistry.get(n.type)?.deprecated), false);
       assert.deepEqual(errors(graph), []);
       const compiled = compileGraph(graph, meta, nodeRegistry);
@@ -461,7 +461,7 @@ describe("v1 graphs (Start/Done nodes)", () => {
       ],
     };
     const upgraded = upgradeGraphSchema(graph);
-    assert.deepEqual(upgraded.nodes.find((n) => n.id === "build")!.endPorts, ["failure"]);
+    assert.equal(upgraded.edges.some((e) => e.sourcePort === "failure"), false);
     const flow = compileGraph(graph, meta, nodeRegistry);
     assert.equal(flow.entry, "build");
     assert.deepEqual(transitionsOf(flow), {
@@ -573,7 +573,7 @@ describe("extensibility", () => {
       registry,
     );
     assert.deepEqual(errors(graph, registry), []);
-    assert.equal(graph.entry, "ping");
+    assert.deepEqual(resolveEntry(graph, registry), { ok: true, id: "ping" });
     assert.deepEqual(graph.nodes[0]!.config, { name: "Ping", channel: "email" });
   });
 
@@ -593,7 +593,7 @@ describe("extensibility", () => {
       registry,
     );
     assert.deepEqual(graph.nodes.map((n) => n.id), ["ping"]);
-    assert.equal(graph.entry, "ping");
+    assert.equal(graph.entry, undefined);
     assert.deepEqual(errors(graph, registry), []);
   });
 
@@ -617,7 +617,7 @@ describe("layout, diff, parse", () => {
     assert.ok(positions.review!.x < positions.ship!.x);
   });
 
-  it("diffs added, removed, and changed nodes (including end ports)", () => {
+  it("diffs added, removed, and changed nodes", () => {
     const before = linear();
     const after = linear();
     after.nodes = after.nodes.filter((n) => n.id !== "review");
@@ -628,10 +628,6 @@ describe("layout, diff, parse", () => {
     assert.deepEqual(diff.addedNodes, ["retry"]);
     assert.deepEqual(diff.removedNodes, ["review"]);
     assert.deepEqual(diff.changedNodes, ["spec"]);
-
-    const ended = linear();
-    ended.nodes[1] = { ...ended.nodes[1]!, endPorts: ["reject"] };
-    assert.deepEqual(diffGraphs(linear(), ended).changedNodes, ["review"]);
   });
 
   it("parses stored definitions defensively", () => {
@@ -644,7 +640,7 @@ describe("layout, diff, parse", () => {
     );
     assert.equal(parsed.nodes.length, 1);
     assert.equal(parsed.nodes[0]!.typeVersion, 1);
-    assert.deepEqual(parsed.nodes[0]!.endPorts, ["x"]);
+    assert.equal("endPorts" in parsed.nodes[0]!, false);
     assert.deepEqual(parsed.edges, []);
     assert.equal(parsed.entry, undefined);
   });

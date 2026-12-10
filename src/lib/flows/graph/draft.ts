@@ -66,8 +66,7 @@ function systemPrompt(registry: NodeRegistry, extra?: string): string {
   const lines = [
     "You design Consol flows: directed graphs of step nodes that move a work item from its first step to completion.",
     "Use ONLY the node types listed below. There are no start or end nodes: set \"entry\" to the id of the first step.",
-    "Leave an output port unconnected to finish the flow there. Each output port connects to at most one node. Only node types marked as allowed may loop back to earlier steps.",
-    "To make a failure or reject output finish the flow, leave it unconnected and list its port id in that node's \"endPorts\".",
+    "Leave any output port unconnected (including failure or reject) to finish the flow there. Each output port connects to at most one node. Only node types marked as allowed may loop back to earlier steps.",
     "",
     "Rules:",
     "- Node ids: short lowercase slugs (e.g. \"spec\", \"review\"). When editing, KEEP the ids of nodes you don't change.",
@@ -170,21 +169,13 @@ export function graphFromDraft(
     ids.add(id);
     const type = typeof raw.type === "string" ? raw.type : "";
     const spec = registry.get(type);
-    const node: GraphNode = {
+    nodes.push({
       id,
       type,
       typeVersion: spec?.version ?? 1,
       position: { x: 0, y: 0 },
       config: spec ? coerceConfig(spec, raw.config) : {},
-    };
-    const endPorts = Array.isArray(raw.endPorts)
-      ? raw.endPorts.filter(
-          (port): port is string =>
-            typeof port === "string" && Boolean(spec?.outputs.some((p) => p.id === port)),
-        )
-      : [];
-    if (endPorts.length) node.endPorts = [...new Set(endPorts)].sort();
-    nodes.push(node);
+    });
   }
 
   const byId = new Map(nodes.map((n) => [n.id, n]));
@@ -214,15 +205,12 @@ export function graphFromDraft(
   }
 
   const drafted: FlowGraph = { schemaVersion: FLOW_GRAPH_SCHEMA_VERSION, nodes, edges };
-  const entry = slug(json.entry, "");
-  if (entry && byId.has(entry)) {
-    drafted.entry = entry;
-  } else if (current?.entry && byId.has(current.entry)) {
-    drafted.entry = current.entry;
-  }
   if (current?.inputs) drafted.inputs = current.inputs;
-  // Models sometimes still emit Start/Done; fold them into entry/endPorts.
-  const graph = upgradeGraphSchema(drafted);
+  // Models sometimes still emit Start/Done; drop them. The first step is
+  // never stored: a named one (or Start's target) only steers the layout.
+  const { entry: startTarget, ...graph } = upgradeGraphSchema(drafted);
+  const named = slug(json.entry, "");
+  const hint = byId.has(named) ? named : startTarget;
   const currentPositions = new Map(
     (current?.nodes ?? []).map((n) => [n.id, n.position]),
   );
@@ -236,7 +224,7 @@ export function graphFromDraft(
       nodes: graph.nodes.map((n) => ({ ...n, position: currentPositions.get(n.id)! })),
     };
   }
-  const root = resolveEntry(graph, registry);
+  const root = hint ? { ok: true as const, id: hint } : resolveEntry(graph, registry);
   return applyLayout(graph, root.ok ? root.id : undefined);
 }
 
@@ -249,10 +237,7 @@ function blockingIssues(issues: ValidationIssue[]): ValidationIssue[] {
 
 function currentForPrompt(graph: FlowGraph): string {
   return JSON.stringify({
-    entry: graph.entry,
-    nodes: graph.nodes.map(({ id, type, config, endPorts }) =>
-      endPorts?.length ? { id, type, config, endPorts } : { id, type, config },
-    ),
+    nodes: graph.nodes.map(({ id, type, config }) => ({ id, type, config })),
     edges: graph.edges.map(({ source, sourcePort, target, targetPort }) => ({
       source,
       sourcePort,

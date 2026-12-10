@@ -31,8 +31,8 @@ export class FlowCompileError extends Error {}
 
 /**
  * Compile a valid graph into the runtime's stage/transition definition.
- * Step nodes become stages (node id = stage key), the first step becomes the
- * entry, and an unconnected output that ends the flow becomes "done".
+ * Step nodes become stages (node id = stage key), the inferred first step
+ * becomes the entry, and every unconnected output becomes "done".
  * v1 graphs (Start/Done nodes) are upgraded first and compile to the same
  * entry, inputs and transitions they always did.
  */
@@ -68,7 +68,7 @@ export function compileGraph(
       );
       if (edge) {
         edges.push({ next: edge.target, when: port.outcome });
-      } else if (portEndsFlow(node, port)) {
+      } else if (portEndsFlow(port)) {
         edges.push({ next: "done", when: port.outcome });
       }
     }
@@ -160,7 +160,6 @@ export function graphFromFlowDefinition(
       config: { ...spec.defaults, ...stageConfig(stage) },
     };
     const used = new Set<string>();
-    const ends = new Set<string>();
     for (const transition of normalizeTransitions(flow.transitions, stage.id)) {
       const port =
         spec.outputs.find((p) => p.outcome === transition.when) ??
@@ -169,11 +168,8 @@ export function graphFromFlowDefinition(
           : undefined);
       if (!port || used.has(port.id)) continue;
       used.add(port.id);
-      if (transition.next === "done") {
-        // Unconnected success/approve/default already end the flow.
-        if (!portEndsFlow({}, port)) ends.add(port.id);
-        continue;
-      }
+      // Left unconnected, the port ends the flow.
+      if (transition.next === "done") continue;
       edges.push({
         id: `e-${stage.id}-${port.id}`,
         source: stage.id,
@@ -182,18 +178,12 @@ export function graphFromFlowDefinition(
         targetPort: "in",
       });
     }
-    if (ends.size) node.endPorts = [...ends].sort();
     nodes.push(node);
   }
 
+  // Layout puts the template's entry top-left, so it's inferred as the first step.
   return applyLayout(
-    {
-      schemaVersion: FLOW_GRAPH_SCHEMA_VERSION,
-      nodes,
-      edges,
-      entry: flow.entry,
-      inputs,
-    },
+    { schemaVersion: FLOW_GRAPH_SCHEMA_VERSION, nodes, edges, inputs },
     flow.entry,
   );
 }
@@ -218,20 +208,13 @@ export function starterGraph(registry: NodeRegistry): FlowGraph {
       },
     ],
     edges: [],
-    entry: "draft",
     inputs: { ...DEFAULT_FLOW_INPUTS },
   };
 }
 
-function stringList(value: unknown): string[] | undefined {
-  if (!Array.isArray(value)) return undefined;
-  const list = value.filter((entry): entry is string => typeof entry === "string");
-  return list.length ? list : undefined;
-}
-
 /**
  * Parse a stored definition, tolerating JSON strings and missing arrays, and
- * upgrade it to the current schema (v1 Start/Done → entry/inputs/endPorts).
+ * upgrade it to the current schema (v1 Start/Done → entry/inputs).
  */
 export function parseGraph(raw: unknown): FlowGraph {
   const value =
@@ -248,7 +231,7 @@ export function parseGraph(raw: unknown): FlowGraph {
       const node = entry as Record<string, unknown>;
       if (typeof node.id !== "string" || typeof node.type !== "string") return [];
       const position = (node.position ?? {}) as Record<string, unknown>;
-      const parsed: GraphNode = {
+      return [{
         id: node.id,
         type: node.type,
         typeVersion: typeof node.typeVersion === "number" ? node.typeVersion : 1,
@@ -260,10 +243,7 @@ export function parseGraph(raw: unknown): FlowGraph {
           node.config && typeof node.config === "object" && !Array.isArray(node.config)
             ? (node.config as Record<string, unknown>)
             : {},
-      };
-      const endPorts = stringList(node.endPorts);
-      if (endPorts) parsed.endPorts = endPorts;
-      return [parsed];
+      }];
     }),
     edges: edges.flatMap((entry): GraphEdge[] => {
       if (!entry || typeof entry !== "object") return [];

@@ -5,7 +5,7 @@ import {
   type GraphNode,
 } from "@/lib/flows/graph/types";
 
-/** v1 node types that v2 replaces with `entry`, `inputs` and `endPorts`. */
+/** v1 node types that v2 replaces with `entry`, `inputs` and open outputs. */
 export const LEGACY_START_TYPE = "flow.start";
 export const LEGACY_DONE_TYPE = "flow.done";
 
@@ -18,9 +18,8 @@ function isLegacy(node: GraphNode): boolean {
  * a registry, so stored versions never need a data migration:
  *
  * - the Start node's config becomes `inputs`, and its target becomes `entry`;
- * - every port wired into a Done node gets listed in that node's `endPorts`,
- *   so failure → Done keeps finishing the flow;
- * - Start/Done nodes and their edges are removed.
+ * - Start/Done nodes and their edges are removed; a port that was wired into
+ *   Done is left unconnected, which finishes the flow.
  *
  * Idempotent; also cleans Start/Done out of v2 graphs (e.g. AI drafts).
  */
@@ -33,30 +32,12 @@ export function upgradeGraphSchema(graph: FlowGraph): FlowGraph {
   }
 
   const removed = new Set(legacy.map((n) => n.id));
-  const doneIds = new Set(
-    legacy.filter((n) => n.type === LEGACY_DONE_TYPE).map((n) => n.id),
-  );
   const start = legacy.find((n) => n.type === LEGACY_START_TYPE);
   const startTarget = start
     ? graph.edges.find((e) => e.source === start.id && !removed.has(e.target))?.target
     : undefined;
 
-  const endPorts = new Map<string, Set<string>>();
-  for (const edge of graph.edges) {
-    if (!doneIds.has(edge.target) || removed.has(edge.source)) continue;
-    const ports = endPorts.get(edge.source) ?? new Set<string>();
-    ports.add(edge.sourcePort);
-    endPorts.set(edge.source, ports);
-  }
-
-  const nodes = graph.nodes
-    .filter((node) => !removed.has(node.id))
-    .map((node) => {
-      const ends = endPorts.get(node.id);
-      if (!ends) return node;
-      const merged = [...new Set([...(node.endPorts ?? []), ...ends])].sort();
-      return { ...node, endPorts: merged };
-    });
+  const nodes = graph.nodes.filter((node) => !removed.has(node.id));
 
   const entry =
     graph.entry && !removed.has(graph.entry) ? graph.entry : startTarget;
