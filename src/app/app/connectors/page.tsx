@@ -3,6 +3,7 @@ import {
   type ConnectorStatus,
 } from "@/components/connectors-catalog";
 import { requirePageViewer } from "@/lib/auth";
+import { discordBotConfigured } from "@/lib/discord/config";
 import { ensureWorkspace } from "@/lib/factory";
 import { listConnectorsByCategory } from "@/lib/integrations/catalog";
 import { listOrganizationConnections } from "@/lib/integrations/connections";
@@ -67,6 +68,14 @@ export default async function ConnectorsPage() {
       connected: true,
       via: "Google account",
       account: calendar.account_login || null,
+    };
+  }
+
+  if (discordBotConfigured()) {
+    statuses.discord = {
+      connected: true,
+      via: "Server env",
+      account: null,
     };
   }
 

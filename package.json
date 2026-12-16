@@ -20,7 +20,8 @@
     "smoke:worker": "tsx scripts/smoke-worker.ts",
     "smoke:stop": "tsx scripts/smoke-stop.ts",
     "smoke:sessions": "tsx scripts/smoke-sessions.ts",
-    "smoke:auth": "tsx scripts/smoke-auth.ts"
+    "smoke:auth": "tsx scripts/smoke-auth.ts",
+    "discord:register": "node scripts/discord-register-commands.mjs"
   },
   "dependencies": {
     "@ai-sdk/gateway": "^4.0.165",
