@@ -12,7 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
   BLANK_DEFAULTS,
-  TEAMMATE_PRESETS,
+  listAllPresets,
   slugifyName,
   type TeammatePreset,
 } from "@/lib/teammates/presets";
@@ -38,9 +38,11 @@ export function CreateTeammateWizard() {
     initialState,
   );
 
+  const allPresets = useMemo(() => listAllPresets(), []);
+
   const preset: TeammatePreset | undefined = useMemo(
-    () => TEAMMATE_PRESETS.find((p) => p.id === presetId),
-    [presetId],
+    () => allPresets.find((p) => p.id === presetId),
+    [allPresets, presetId],
   );
 
   const tools = preset?.tools ?? BLANK_DEFAULTS.tools;
@@ -121,7 +123,7 @@ export function CreateTeammateWizard() {
               Choose how to start. Preset and blank are equal paths.
             </p>
             <div className="grid gap-3 sm:grid-cols-2">
-              {TEAMMATE_PRESETS.map((p) => (
+              {allPresets.map((p) => (
                 <button
                   key={p.id}
                   type="button"

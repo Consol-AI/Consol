@@ -33,7 +33,16 @@ export const PROJECT_FEATURE_TABS: ProjectFeatureTab[] = [
   { href: "/app/targets", label: "Targets", icon: Crosshair },
   { href: "/app/work", label: "Work", icon: Briefcase },
   { href: "/app/connectors", label: "Connectors", icon: Cable },
-  { href: "/app/teammates", label: "Agents", icon: Users },
+  {
+    href: "/app/personas",
+    label: "Personas",
+    icon: Users,
+    match: (pathname) =>
+      pathname === "/app/personas" ||
+      pathname.startsWith("/app/personas/") ||
+      pathname === "/app/teammates" ||
+      pathname.startsWith("/app/teammates/"),
+  },
   { href: "/app/knowledge", label: "Knowledge", icon: BookOpen },
 ];
 

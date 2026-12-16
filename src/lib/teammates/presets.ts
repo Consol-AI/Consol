@@ -1,3 +1,7 @@
+import {
+  getPersonaDefinition,
+  listPersonaDefinitions,
+} from "@/lib/personas/catalog";
 import type { TeammateModel } from "./types";
 
 export type TeammatePreset = {
@@ -153,8 +157,35 @@ You are a partnerships and outreach specialist on Consol.
   },
 ];
 
+function personaAsPreset(id: string): TeammatePreset | undefined {
+  const persona = getPersonaDefinition(id);
+  if (!persona) return undefined;
+  return {
+    id: persona.key,
+    label: persona.label,
+    role: persona.role,
+    description: persona.summary,
+    model: { id: persona.modelId, params: DEFAULT_PARAMS },
+    tools: persona.tools,
+    briefTemplate: persona.briefTemplate,
+    instructions: persona.instructions,
+    starterPrompt: persona.starterPrompt,
+  };
+}
+
 export function getPreset(id: string): TeammatePreset | undefined {
-  return TEAMMATE_PRESETS.find((p) => p.id === id);
+  return TEAMMATE_PRESETS.find((p) => p.id === id) ?? personaAsPreset(id);
+}
+
+/** Presets plus craft personas (e.g. WordPress developer) for create flows. */
+export function listAllPresets(): TeammatePreset[] {
+  const fromTeammates = TEAMMATE_PRESETS;
+  const known = new Set(fromTeammates.map((p) => p.id));
+  const fromPersonas = listPersonaDefinitions()
+    .filter((p) => !known.has(p.key))
+    .map((p) => personaAsPreset(p.key)!)
+    .filter(Boolean);
+  return [...fromTeammates, ...fromPersonas];
 }
 
 export const BLANK_DEFAULTS = {
